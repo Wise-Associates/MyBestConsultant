@@ -80,6 +80,8 @@ const COUNTER_PREFIX = {
   criteriaJudgeOrg: 'kj', criteriaJudgeAll: 'kk',
   // CV importés dans les viviers (ADR 0067) : par organisation, pour toutes.
   vivierImportOrg: 'vi', vivierImportAll: 'vj',
+  // Demandes à l'assistant des critères de matching (ADR 0062) : par organisation, pour toutes.
+  criteriaChatOrg: 'kc', criteriaChatAll: 'kd',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 
