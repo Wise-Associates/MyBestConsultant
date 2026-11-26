@@ -88,9 +88,9 @@ export async function runApplicationMatchingAction(jobId: string, applicationId:
 // Population 1 (platform candidate pool) on demand : « Rafraîchir » du Matching IA appelle 'all' (refait les scores
 // déjà calculés) puis 'new' (note seulement les candidats pas encore notés pour l'offre), une requête chacun.
 export async function refreshPoolMatchingAction(jobId: string, mode: unknown = 'new'): Promise<{ matched?: number; error?: string }> {
-  await requireJobAccess(jobId)
+  const { tenantId } = await requireJobAccess(jobId)
   if (mode !== 'new' && mode !== 'all') return { error: 'Demande invalide.' }
-  const result = await runPoolMatching(jobId, undefined, mode)
+  const result = await runPoolMatching(jobId, undefined, mode, tenantId)
   revalidatePath(`/recruiter/pipeline/${jobId}/matching`)
   return result
 }
@@ -437,8 +437,8 @@ export async function saveOfferCriteriaAction(jobId: unknown, input: unknown): P
       throw e
     }
     // Renotation par l'IA : après la réponse ; recalcul des seuls poids : quelques écritures, attendues.
-    if (rescoring) after(() => rescoreGeneral(jobId, previous, parsed.data))
-    else await rescoreGeneral(jobId, previous, parsed.data)
+    if (rescoring) after(() => rescoreGeneral(jobId, previous, parsed.data, access.tenantId))
+    else await rescoreGeneral(jobId, previous, parsed.data, access.tenantId)
     revalidatePath(MATCHING_PATH(jobId))
     return { rescoring }
   } catch (e) {
@@ -460,7 +460,7 @@ export async function reviseCriteriaAction(jobId: unknown, input: unknown): Prom
   if ('error' in read) return read
   const refusal = await takeCriteriaChatSlot(emailVerified, tenantId)
   if (refusal) return { error: refusal }
-  return reviseCriteria({ title: job.title, description: job.description, skills: job.skills ?? [], location: job.location ?? '', experience: '' }, read.input, jobId)
+  return reviseCriteria({ title: job.title, description: job.description, skills: job.skills ?? [], location: job.location ?? '', experience: '' }, read.input, jobId, tenantId)
 }
 
 /** Autres intitulés proposés (ADR 0062), comptés sur la base candidats et le vivier personnel du recruteur ; sans IA. */
