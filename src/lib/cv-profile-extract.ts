@@ -22,13 +22,19 @@ async function extractCVText(cvFileId: string, bucketId: string): Promise<string
   }
 }
 
-/** `timeoutMs` : délai de la réponse de l'IA (traitement par lots, npm run cv:profiles) ; sans lui, celui de callLLM. */
-export async function extractCvProfile(cvFileId: string, bucketId: string = BUCKETS.CVS, options: { timeoutMs?: number } = {}): Promise<CvProfile | null> {
+/**
+ * Profil tiré du CV par l'IA ; null si le texte est trop court ou l'IA en échec. `tenantId` : organisation du vivier
+ * (« admin » pour la plateforme), vide pour un candidat ou un chasseur (journal de consommation de l'IA, ADR 0064).
+ * `timeoutMs` : délai de la réponse de l'IA (traitement par lots, npm run cv:profiles) ; sans lui, celui de callLLM.
+ */
+export async function extractCvProfile(cvFileId: string, bucketId: string = BUCKETS.CVS, tenantId = '', options: { timeoutMs?: number } = {}): Promise<CvProfile | null> {
   const text = await extractCVText(cvFileId, bucketId)
   if (text.length < CV_PROFILE_MIN_TEXT) return null
 
   try {
-    const { content } = await callLLM([{ role: 'user', content: text }], CV_PROFILE_SYSTEM, options.timeoutMs ? { timeoutMs: options.timeoutMs } : undefined)
+    const { content } = await callLLM([{ role: 'user', content: text }], CV_PROFILE_SYSTEM, {
+      ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}), usage: { feature: 'cv-profile-extract', tenantId },
+    })
     return parseCvProfileResponse(content, new Date())
   } catch {
     return null

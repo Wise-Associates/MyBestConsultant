@@ -159,7 +159,7 @@ async function processItem(item: Item): Promise<Outcome> {
   const fileId = str(before.cvFileId)
   // extractCvProfile rend null sans dire pourquoi : un CV sans texte (PDF scanné) s'arrête avant l'IA, sans frais, et
   // ne compte pas comme une panne ; sinon l'IA n'a pas répondu ou sa réponse était illisible.
-  const profile = await extractCvProfile(fileId, item.bucket, { timeoutMs: AI_TIMEOUT_MS })
+  const profile = await extractCvProfile(fileId, item.bucket, item.label === 'vivier' ? PLATFORM_TENANT_ID : '', { timeoutMs: AI_TIMEOUT_MS })
   if (!profile) return (await readCvForScoring(fileId, item.bucket)) ? OUTCOME.aiFailed : OUTCOME.scanned
   // Relu juste avant l'écriture : un CV remplacé (son profil serait celui de l'ancien) ou un profil complété entre-temps
   // n'est pas écrasé. Reste une fenêtre de quelques millisecondes : Appwrite 1.7 n'a pas d'écriture conditionnelle.

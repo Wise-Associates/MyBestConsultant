@@ -21,11 +21,11 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  * Extraction du profil : null si le CV n'a pas pu être lu (fichier illisible, IA indisponible), raison journalisée ; le
  * CV reste importé et consultable.
  */
-export async function buildVivierProfile(docId: string, fileId: string): Promise<CvProfile | null> {
+export async function buildVivierProfile(docId: string, fileId: string, tenantId: string): Promise<CvProfile | null> {
   try {
     const { databases } = createAdminClient()
     const { extractCvProfile } = await import('@/lib/cv-profile-extract')
-    const profile = await extractCvProfile(fileId, BUCKETS.VIVIER_CVS)
+    const profile = await extractCvProfile(fileId, BUCKETS.VIVIER_CVS, tenantId)
     if (!profile) return null
     await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId, {
       cvProfileJson: JSON.stringify(profile),
@@ -67,7 +67,7 @@ export async function compareVivierCvWithNewOffers(tenantId: string, emailVerifi
   const cvText = await vivierCvText(doc.cvFileId as string | undefined, profile)
   const { scores, failed } = await scoreCvAgainstOffers(cvText, toCompare.map(j => ({
     $id: j.$id, title: j.title ?? '', skills: j.skills, location: j.location ?? '', description: j.description ?? '',
-  })))
+  })), tenantId)
 
   // Scores du CV et correspondances lues par le Matching IA des offres (ADR 0026), CV relu juste avant l'écriture.
   const openIds = new Set(offers.map(o => o.$id))
@@ -104,7 +104,7 @@ export async function createVivierCvProfile(
 ): Promise<{ ok: boolean; notice: string | null }> {
   const tenantId = String(doc.tenantId ?? '')
   const jobId = (doc.jobId as string | null) || null
-  const profile = await buildVivierProfile(doc.$id, String(doc.cvFileId ?? ''))
+  const profile = await buildVivierProfile(doc.$id, String(doc.cvFileId ?? ''), tenantId)
   if (!profile) return { ok: false, notice: null }
   const notice = await matchVivierProfile(tenantId, emailVerified, jobId, doc.$id, profile)
   if (classify === 'after') after(() => classifySourceInBackground('vivier', doc.$id))
