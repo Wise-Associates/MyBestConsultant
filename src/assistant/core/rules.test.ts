@@ -71,6 +71,15 @@ describe('assistant : consignes du modèle', () => {
     assert.match(prompt, /vous/)
   })
 
+  it("répond dans la langue de l'utilisateur, avec les libellés du site tels qu'ils sont", () => {
+    const prompt = buildSystemPrompt('Mon Site', 'AIDE-123')
+    assert.match(prompt, /toute la réponse dans la langue du dernier message de l'utilisateur, en français par défaut/)
+    assert.match(prompt, /If the user's last message is in English, write your whole answer in English/)
+    assert.match(prompt, /Seuls les libellés des pages et des boutons restent en français, exactement comme dans le contenu d'aide/)
+    // Rappel après le contenu d'aide, tout en français : sans lui, Claude Sonnet répondait en français à 7 questions anglaises sur 45.
+    assert.match(prompt, /AIDE-123\n\nRappel : toute la réponse dans la langue du dernier message/)
+  })
+
   it('reste identique d\'un appel à l\'autre (aucune date, aucun identifiant : mise en cache possible)', () => {
     assert.equal(buildSystemPrompt('S', 'K'), buildSystemPrompt('S', 'K'))
   })

@@ -78,3 +78,13 @@ alors plus jamais supprimées).
   ou de ce code.
 - Une fenêtre de chat sur un autre site = ses adaptateurs, sa collection ou table, son contenu d'aide, ses
   variables de style : voir `src/assistant/README.md`.
+
+## Addendum (2026-11-27) : langue des réponses
+
+Jusqu'ici, les consignes imposaient le français : une question posée en anglais recevait une réponse en français, quel
+que soit le modèle (Claude Sonnet compris). Demande de l'utilisateur : un assistant bon en anglais. Les consignes
+(`buildSystemPrompt`) disent désormais de répondre dans la langue du dernier message de l'utilisateur (en anglais s'il
+écrit en anglais, en français par défaut, en vouvoyant), et de citer les pages et boutons avec leur libellé exact du
+contenu d'aide, en français, même dans une réponse en anglais (l'interface n'existe qu'en français ; une traduction
+entre parenthèses est possible). Le contenu d'aide reste en français. Le modèle 3B affiné apprend cette règle en
+version 5 (ADR 0063).

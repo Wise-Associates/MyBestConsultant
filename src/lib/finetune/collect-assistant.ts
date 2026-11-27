@@ -3,6 +3,7 @@ import { createAdminClient } from '../appwrite/client'
 import { COLLECTIONS, DB_ID } from '../appwrite/config'
 import { listAllByValues, listAllDocuments } from '../appwrite/list-all'
 import { ASSISTANT_QUESTIONS, assistantSystemPrompt } from './assistant-questions'
+import { ASSISTANT_QUESTIONS_EN } from './assistant-questions-en'
 import type { CollectStats } from './collect-scoring'
 import { maskLeftoverContacts } from './cv-classification-dataset'
 import { itemId, type DatasetItem } from './mbc-dataset'
@@ -13,12 +14,15 @@ import { itemId, type DatasetItem } from './mbc-dataset'
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-function assistantItem(project: string, role: 'candidate' | 'recruiter', question: string, followUp?: string): DatasetItem {
+function assistantItem(project: string, role: 'candidate' | 'recruiter', question: string, followUps?: string[]): DatasetItem {
+  const system = assistantSystemPrompt(role)
   return {
-    id: itemId('assistant', role, question), group: `assistant:${role}:${question}`, project,
-    system: assistantSystemPrompt(role),
+    // Consignes dans l'identifiant : quand elles changent (règle, contenu d'aide), l'enseignant répond à nouveau au lieu
+    // de reprendre une réponse écrite pour d'anciennes consignes (en v4, une question anglaise avait sa réponse en français).
+    id: itemId('assistant', role, question, system), group: `assistant:${role}:${question}`, project,
+    system,
     messages: [{ role: 'user', content: question }],
-    ctx: { task: 'assistant', role, ...(followUp ? { followUp } : {}) },
+    ctx: { task: 'assistant', role, ...(followUps?.length ? { followUps } : {}) },
   }
 }
 
@@ -32,7 +36,7 @@ export async function collectAssistant(project: string): Promise<{ items: Datase
     const question = maskLeftoverContacts(str(t.question)).trim()
     return (role === 'candidate' || role === 'recruiter') && question ? [assistantItem(project, role, question)] : []
   })
-  const invented = ASSISTANT_QUESTIONS.map(q => assistantItem('fictif', q.role, q.question, q.followUp))
+  const invented = [...ASSISTANT_QUESTIONS, ...ASSISTANT_QUESTIONS_EN].map(q => assistantItem('fictif', q.role, q.question, q.followUps))
   return {
     items: [...invented, ...real],
     stats: { tasks: { assistant: { kept: invented.length + real.length, skipped: {} } }, info: [`${real.length} question(s) réelle(s), ${invented.length} inventée(s)`] },
