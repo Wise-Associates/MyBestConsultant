@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ASSISTANT_EVAL_QUESTIONS, acceptable, evalQuestionsInTraining, judgeCostUsd, judgeSystem, judgeUser, parseVerdict, summarizeVerdicts,
+  ASSISTANT_EVAL_QUESTIONS, ASSISTANT_EVAL_QUESTIONS_EN, acceptable, conversationQuestions, evalQuestionsInTraining, judgeCostUsd, judgeSystem,
+  judgeUser, parseVerdict, summarizeVerdicts,
 } from './assistant-judge'
 
 const verdict = (exactitude: string, invention = false, consignes = true) => JSON.stringify({ exactitude, invention, consignes, motif: 'm' })
@@ -12,9 +13,27 @@ describe("mesure de l'assistant IA par un juge", () => {
     assert.deepEqual(evalQuestionsInTraining([{ role: 'candidate', question: 'Faut-il être connecté pour passer l’entretien IA ?!' }]), ['Faut-il être connecté pour passer l’entretien IA ?'])
   })
 
-  it('pose des questions aux deux rôles', () => {
-    assert.ok(ASSISTANT_EVAL_QUESTIONS.some(q => q.role === 'candidate'))
-    assert.ok(ASSISTANT_EVAL_QUESTIONS.some(q => q.role === 'recruiter'))
+  it('vérifie aussi les questions de suite et les questions anglaises', () => {
+    assert.deepEqual(evalQuestionsInTraining([{ role: 'recruiter', question: 'x', followUps: ['Can I keep it online longer?'] }]), ['Can I keep it online longer?'])
+    assert.deepEqual(evalQuestionsInTraining([{ role: 'candidate', question: 'Is the platform FREE for candidates' }]), ['Is the platform free for candidates?'])
+  })
+
+  it('pose des questions aux deux rôles, en français et en anglais, avec des conversations de trois tours', () => {
+    for (const set of [ASSISTANT_EVAL_QUESTIONS, ASSISTANT_EVAL_QUESTIONS_EN]) {
+      assert.ok(set.some(q => q.role === 'candidate'))
+      assert.ok(set.some(q => q.role === 'recruiter'))
+    }
+    assert.ok(ASSISTANT_EVAL_QUESTIONS_EN.some(q => conversationQuestions(q).length === 3))
+  })
+
+  it('donne les questions d’une conversation dans l’ordre', () => {
+    assert.deepEqual(conversationQuestions({ role: 'candidate', question: 'Q1', followUps: ['Q2', 'Q3'] }), ['Q1', 'Q2', 'Q3'])
+    assert.deepEqual(conversationQuestions({ role: 'candidate', question: 'Q1' }), ['Q1'])
+  })
+
+  it('demande au juge la langue de l’utilisateur et les libellés exacts du site', () => {
+    assert.match(judgeSystem('candidate'), /pas dans la langue du dernier message de l'utilisateur/)
+    assert.match(judgeSystem('candidate'), /libellé exact en français/)
   })
 
   it('donne au juge les consignes et le contenu d’aide du rôle', () => {

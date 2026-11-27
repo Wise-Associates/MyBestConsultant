@@ -98,8 +98,8 @@ export type TaskContext =
   | { task: 'title-check'; count: number }
   | { task: 'cv-export-extract'; mode: AnonymizationMode }
   | { task: 'cv-export-translate'; source: CvContent; target: CvLang }
-  /** `followUp` : question suivante, posée après la réponse (conversation à deux tours). */
-  | { task: 'assistant'; role: 'candidate' | 'recruiter'; followUp?: string }
+  /** `followUps` : questions suivantes, chacune posée après la réponse précédente (conversation de plusieurs tours). */
+  | { task: 'assistant'; role: 'candidate' | 'recruiter'; followUps?: string[] }
   | { task: 'interview-closing' | 'interview-followup-candidate' | 'interview-followup-recruiter' | 'interview-analysis-recruiter' | 'interview-analysis-end' }
   | { task: 'interview-questions'; count: number }
   | { task: 'interview-tuning'; given: number; target: number }
@@ -337,13 +337,14 @@ export function translationItem(item: DatasetItem, answer: string): DatasetItem 
   }
 }
 
-/** Seconde question d'une conversation avec l'assistant, après sa première réponse (historique comme turn.ts). */
+/** Question suivante d'une conversation avec l'assistant, après sa réponse précédente (historique comme turn.ts). */
 export function assistantFollowUpItem(item: DatasetItem, answer: string): DatasetItem | null {
-  if (item.ctx.task !== 'assistant' || !item.ctx.followUp) return null
+  if (item.ctx.task !== 'assistant' || !item.ctx.followUps?.length) return null
+  const [next, ...rest] = item.ctx.followUps
   return {
-    id: itemId('assistant', item.id, item.ctx.followUp), group: item.group, project: item.project, system: item.system,
-    messages: [...item.messages, { role: 'assistant', content: answer }, { role: 'user', content: item.ctx.followUp }],
-    ctx: { task: 'assistant', role: item.ctx.role },
+    id: itemId('assistant', item.id, next), group: item.group, project: item.project, system: item.system,
+    messages: [...item.messages, { role: 'assistant', content: answer }, { role: 'user', content: next }],
+    ctx: { task: 'assistant', role: item.ctx.role, ...(rest.length ? { followUps: rest } : {}) },
   }
 }
 
@@ -424,6 +425,47 @@ export const cvTextOfRequest = (item: DatasetItem) => item.messages[0]?.content.
  * 85 % plutôt que 90 % : un dossier fidèle laisse de côté l'identité et les coordonnées. Le test garde tous les dossiers.
  */
 export const MIN_EXAMPLE_COVERAGE = 0.85
+
+// Mots-outils propres à une langue (sans les mots communs aux deux, comme « a », « on », « me ») : de quoi reconnaître
+// la langue d'une question courte comme d'une réponse.
+const LANG_WORDS: Record<'fr' | 'en', ReadonlySet<string>> = {
+  fr: new Set(['le', 'la', 'les', 'des', 'du', 'de', 'et', 'je', 'vous', 'est', 'une', 'un', 'pour', 'comment', 'quel', 'quelle', 'quels', 'quelles',
+    'mon', 'ma', 'mes', 'où', 'pourquoi', 'dans', 'sur', 'avec', 'pas', 'ne', 'au', 'aux', 'il', 'elle', 'faut', 'peux', 'puis', 'merci', 'votre',
+    'vos', 'ce', 'cette', 'qui', 'que', 'quoi', 'sont', 'mais', 'bonjour', 'oui', 'peut', 'être', 'avez', 'êtes', 'ou', 'leur', 'nous',
+    'cliquez', 'ensuite', 'aussi', 'alors', 'ici', 'depuis', 'chaque']),
+  en: new Set(['the', 'is', 'are', 'how', 'what', 'can', 'my', 'do', 'does', 'i', 'you', 'your', 'to', 'of', 'an', 'it', 'where', 'why', 'which',
+    'when', 'there', 'have', 'has', 'for', 'and', 'in', 'with', 'please', 'thanks', 'thank', 'be', 'will', 'would', 'should', 'could', 'this',
+    'that', 'not', 'if', 'or', 'yes', 'hi', 'hello', 'they', 'them', 'we', 'our', 'from', 'by', 'at', 'once', 'only',
+    'click', 'then', 'also', 'here', 'into', 'each', 'need', 'get', 'see', 'its', 'their', 'about', 'than']),
+}
+
+/**
+ * Langue d'un texte d'après ses mots-outils, ou null s'ils ne tranchent pas (question de deux mots, « cv size limit? »).
+ * Les libellés du site cités entre « » restent en français dans une réponse anglaise : ils ne comptent pas.
+ */
+export function textLang(text: string): 'fr' | 'en' | null {
+  const words = text.replace(/«[^»]*»/g, ' ').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)
+  const fr = words.filter(w => LANG_WORDS.fr.has(w)).length
+  const en = words.filter(w => LANG_WORDS.en.has(w)).length
+  if (fr >= 2 && fr >= 2 * en) return 'fr'
+  if (en >= 2 && en >= 2 * fr) return 'en'
+  return null
+}
+
+/**
+ * Réponse de l'enseignant lisible par l'application, mais mauvais modèle pour l'élève ; null si elle convient. Assistant :
+ * réponse (ou l'un de ses paragraphes) dans une autre langue que le dernier message de l'utilisateur — avec des consignes
+ * et un contenu d'aide en français, Claude Sonnet répondait parfois en français à une question anglaise, ou mêlait les deux.
+ */
+export function teacherRefusal(item: DatasetItem, answer: string): string | null {
+  if (item.ctx.task !== 'assistant') return null
+  const last = item.messages.at(-1)
+  const asked = last?.role === 'user' ? textLang(last.content) : null
+  if (!asked) return null
+  const other = asked === 'fr' ? 'en' : 'fr'
+  const paragraphs = [answer, ...answer.split(/\n+/)]
+  return paragraphs.some(p => textLang(p) === other) ? `réponse en ${other === 'fr' ? 'français' : 'anglais'} à une question en ${asked === 'fr' ? 'français' : 'anglais'}` : null
+}
 
 /** Raison d'écarter une réponse acceptée des exemples d'entraînement et de contrôle ; null si elle y va. */
 export function exampleRefusal(item: DatasetItem, answer: string): string | null {

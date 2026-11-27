@@ -99,10 +99,14 @@ tâche. Déroulé du 25 novembre 2026 (environ 26 $ en tout) :
    même chose avec `--model ministral-3-3b-bf16` (modèle de base) pour comparer.
    **Assistant IA** : `eval` ne vérifie que la lecture de la réponse ; sa justesse se mesure avec
    `judge-assistant --out <dossier> --url <adresse>/v1 --model ft-<affinage> --label <nom> --max-usd 4` (et `--teacher`
-   pour le repère Sonnet) : 40 questions jamais vues à l'entraînement (`assistant-judge.ts`, à ne jamais ajouter aux
-   exemples), chaque réponse jugée par Claude Opus 5.5 d'après le contenu d'aide (juste, incomplète ou fausse ;
-   invention ; consignes). Environ 0,30 $ pour l'élève, 0,50 $ pour Sonnet. Quand `src/lib/assistant/knowledge.ts`
-   change beaucoup, refaire les réponses de l'assistant : l'élève a appris sur l'ancien contenu.
+   pour le repère Sonnet) : 40 conversations françaises et 34 anglaises jamais vues à l'entraînement
+   (`assistant-judge.ts`, à ne jamais ajouter aux exemples ; `--lang fr` ou `--lang en` pour une seule liste), chaque
+   réponse jugée par Claude Opus 5.5 d'après le contenu d'aide (juste, incomplète ou fausse ; invention ; consignes,
+   dont la langue de la réponse), résultat par langue. Environ 0,65 $ pour l'élève, 0,45 $ par langue pour Sonnet.
+   L'identifiant d'une demande de l'assistant contient ses consignes : quand `src/lib/assistant/knowledge.ts` ou les
+   règles (`buildSystemPrompt`) changent, un nouvel export redemande toutes les réponses de l'assistant à l'enseignant.
+   Une réponse de l'enseignant qui n'est pas dans la langue de la question (ou qui mêle les deux) est écartée
+   (`teacherRefusal`, `mbc-dataset.ts`) : Claude Sonnet répond parfois en français à une question anglaise.
 6. **Copie** sur Hugging Face (dépôt privé), puis **suppression du dossier d'export** une fois l'adaptateur gardé.
 
 ## 6. Avant la production (un humain)

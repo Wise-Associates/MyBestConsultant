@@ -14,7 +14,8 @@
 //          de classification déjà répartis (ADR 0058) sont ajoutés tels quels, test inchangé
 //   npm run finetune:mbc-dataset -- judge-assistant --out <dossier> --url <…/v1> --model <id> --label ft3b --max-usd 5
 //        → assistant IA : questions de mesure (assistant-judge.ts) posées au modèle déployé (ou à l'enseignant avec
-//          --teacher), chaque réponse jugée par Claude Opus 5.5 (payant, clé FT_ANTHROPIC_API_KEY) ; judge-assistant-<nom>-*.json
+//          --teacher), chaque réponse jugée par Claude Opus 5.5 (payant, clé FT_ANTHROPIC_API_KEY) ; judge-assistant-<nom>-*.json ;
+//          questions françaises et anglaises (--lang fr ou en : une seule des deux listes), résultat par langue
 // Aucune donnée de CV ni valeur secrète n'est affichée : seulement des nombres.
 import Anthropic from '@anthropic-ai/sdk'
 import { appendFileSync, existsSync, readFileSync, readdirSync, renameSync } from 'node:fs'
@@ -22,7 +23,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensurePrivateDir, readEnv, refuseGitOutDir, writePrivate } from './finetune-shared.mjs'
 import {
-  TASKS, TEACHER, chatExample, estimateCost, estimateTokens, exampleRefusal, followUpItems, splitOf, teacherAnswer, type DatasetItem,
+  TASKS, TEACHER, chatExample, estimateCost, estimateTokens, exampleRefusal, followUpItems, splitOf, teacherAnswer, teacherRefusal, type DatasetItem,
 } from '../src/lib/finetune/mbc-dataset'
 import { claudeProblem, openAiProblem } from '../src/lib/ao/ai-failures'
 import { mapLimit } from '../src/lib/concurrency'
@@ -31,7 +32,7 @@ const DEV_PROJECT_ID = 'bestconsultant-dev'
 const USAGE = 'Usage : npm run finetune:mbc-dataset -- collect <fichier .env> [--prod] [--tasks scoring,cv-export,assistant,interviews,jobs,content,ao,mbc-search] [--cv-limit N] --out <dossier> | ' +
   'teach --out <dossier> [--sample N] [--apply --max-usd <dollars>] [--teacher openai] [--key-env <fichier>] | split --out <dossier> [--classification <dossier>] | ' +
   'eval --out <dossier> --url <…/v1> --model <id> --label <nom> [--tasks a,b] [--limit N] [--temperature T] | ' +
-  'judge-assistant --out <dossier> (--url <…/v1> --model <id> | --teacher) --label <nom> --max-usd <dollars>'
+  'judge-assistant --out <dossier> (--url <…/v1> --model <id> | --teacher) --label <nom> --max-usd <dollars> [--lang fr|en]'
 /** Familles de tâches exportées par `collect` (--tasks), et leurs demandes par projet (avant le retrait des doublons). */
 const FAMILIES = {
   scoring: async (project: string) => (await import('../src/lib/finetune/collect-scoring')).collectScoring(project, { matching: 160, final: 120, criteria: 80, vivierBatch: 60 }),
@@ -196,6 +197,7 @@ if (command === 'teach') {
           const verdict = teacherAnswer(item.ctx, text)
           // L'élève répond sans réfléchir, dans la limite de l'application : une réponse plus longue n'est pas un modèle.
           if ('answer' in verdict && estimateTokens(verdict.answer) > TASKS[item.ctx.task].appMaxTokens) line = { id: item.id, reason: 'réponse plus longue que la limite de l’application', ...usage }
+          else if ('answer' in verdict && teacherRefusal(item, verdict.answer)) line = { id: item.id, reason: teacherRefusal(item, verdict.answer)!, ...usage }
           else line = { id: item.id, ...verdict, ...usage, teacher: TEACHER.model }
         }
       }
@@ -353,16 +355,20 @@ if (command === 'eval') {
 }
 
 if (command === 'judge-assistant') {
-  const { ASSISTANT_EVAL_QUESTIONS, JUDGE, acceptable, judgeCostUsd, judgeSystem, judgeUser, parseVerdict, summarizeVerdicts } = await import('../src/lib/finetune/assistant-judge')
+  const { EVAL_SETS, JUDGE, acceptable, conversationQuestions, judgeCostUsd, judgeSystem, judgeUser, parseVerdict, summarizeVerdicts } = await import('../src/lib/finetune/assistant-judge')
   const { assistantSystemPrompt } = await import('../src/lib/finetune/assistant-questions')
   type Turn = import('../src/lib/finetune/assistant-judge').Turn
   type Verdict = import('../src/lib/finetune/assistant-judge').AssistantVerdict
+  type EvalLang = import('../src/lib/finetune/assistant-judge').EvalLang
   const teacherMode = args.includes('--teacher')
   const url = (option('--url') ?? '').replace(/\/+$/, '')
   const model = teacherMode ? TEACHER.model : option('--model') ?? ''
   const label = option('--label') ?? ''
   const maxUsd = Number(option('--max-usd'))
-  if (!/^[\w.-]+$/.test(label) || !(maxUsd > 0) || (!teacherMode && (!/^https:\/\/[^\s]+\/v1$/.test(url) || !model))) { console.error(USAGE); process.exit(1) }
+  const langArg = option('--lang')
+  if (!/^[\w.-]+$/.test(label) || !(maxUsd > 0) || (!teacherMode && (!/^https:\/\/[^\s]+\/v1$/.test(url) || !model)) || (langArg && !(langArg in EVAL_SETS))) { console.error(USAGE); process.exit(1) }
+  const langs = (langArg ? [langArg] : Object.keys(EVAL_SETS)) as EvalLang[]
+  const conversations = langs.flatMap(lang => EVAL_SETS[lang].map(q => ({ ...q, lang })))
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const keyFile = resolve(option('--key-env') ?? join(repoRoot, '..', 'nosana-llm-deployer', '.env'))
   const env = existsSync(keyFile) ? readEnv(keyFile) : {}
@@ -413,37 +419,42 @@ if (command === 'judge-assistant') {
     return res.stop_reason === 'end_turn' ? parseVerdict(textOf(res.content)) : null
   }
 
-  interface Line { role: string; question: string; turn: 1 | 2; answer: string; latencyMs: number; verdict: Verdict | null; error?: string }
+  interface Line { lang: EvalLang; role: string; question: string; turn: number; answer: string; latencyMs: number; verdict: Verdict | null; error?: string }
   const lines: Line[] = []
   let stopped = ''
-  console.log(`${ASSISTANT_EVAL_QUESTIONS.length} conversations, réponses de « ${model} », juge ${JUDGE.model}, plafond ${maxUsd} $…`)
-  await mapLimit(ASSISTANT_EVAL_QUESTIONS, 2, async q => {
+  console.log(`${conversations.length} conversations (${langs.join(', ')}), réponses de « ${model} », juge ${JUDGE.model}, plafond ${maxUsd} $…`)
+  await mapLimit(conversations, 2, async q => {
     const conversation: Turn[] = []
-    for (const [turn, question] of [[1, q.question], [2, q.followUp]] as const) {
-      if (!question) break
+    for (const [index, question] of conversationQuestions(q).entries()) {
+      const turn = index + 1
+      const lang = q.lang
       if (spent >= maxUsd) { stopped = `plafond --max-usd ${maxUsd} atteint`; return }
       conversation.push({ role: 'user', content: question })
       try {
         const a = await ask(q.role, conversation)
         // Réponse refusée par l'application (vide) : comptée, non jugée, et pas de second tour sans première réponse.
-        if (!a.text) { lines.push({ role: q.role, question, turn, answer: '', latencyMs: a.latencyMs, verdict: null }); return }
+        if (!a.text) { lines.push({ lang, role: q.role, question, turn, answer: '', latencyMs: a.latencyMs, verdict: null }); return }
         conversation.push({ role: 'assistant', content: a.text })
-        lines.push({ role: q.role, question, turn, answer: a.text, latencyMs: a.latencyMs, verdict: await judge(q.role, conversation) })
+        lines.push({ lang, role: q.role, question, turn, answer: a.text, latencyMs: a.latencyMs, verdict: await judge(q.role, conversation) })
       } catch (err) {
-        lines.push({ role: q.role, question, turn, answer: '', latencyMs: 0, verdict: null, error: err instanceof Error ? err.message : String(err) })
+        lines.push({ lang, role: q.role, question, turn, answer: '', latencyMs: 0, verdict: null, error: err instanceof Error ? err.message : String(err) })
         return
       }
     }
   })
   ensurePrivateDir(outDir)
   const summary = summarizeVerdicts(lines.map(l => l.verdict))
-  writePrivate(join(outDir, `judge-assistant-${label}-${Date.now()}.json`), JSON.stringify({ label, model, judge: JUDGE.model, at: new Date().toISOString(), spentUsd: spent, summary, lines }, null, 1))
+  // Par langue : le français reste comparable aux mesures des versions précédentes (mêmes 40 questions).
+  const byLang = Object.fromEntries(langs.map(lang => [lang, summarizeVerdicts(lines.filter(l => l.lang === lang).map(l => l.verdict))]))
+  writePrivate(join(outDir, `judge-assistant-${label}-${Date.now()}.json`), JSON.stringify({ label, model, judge: JUDGE.model, at: new Date().toISOString(), spentUsd: spent, summary, byLang, lines }, null, 1))
   for (const l of lines) {
     const v = l.verdict
-    console.log(`  ${v ? (acceptable(v) ? 'OK ' : 'NON') : '—  '} ${l.role.padEnd(9)} t${l.turn} ${l.question.slice(0, 70).padEnd(70)} ${v ? `${v.exactitude}${v.invention ? ', invention' : ''}${v.consignes ? '' : ', hors consignes'}` : l.error ?? 'réponse vide ou non jugée'}`)
+    console.log(`  ${v ? (acceptable(v) ? 'OK ' : 'NON') : '—  '} ${l.lang} ${l.role.padEnd(9)} t${l.turn} ${l.question.slice(0, 70).padEnd(70)} ${v ? `${v.exactitude}${v.invention ? ', invention' : ''}${v.consignes ? '' : ', hors consignes'}` : l.error ?? 'réponse vide ou non jugée'}`)
   }
-  const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, summary.judged))} %`
-  console.log(`\n${summary.answers} réponses, ${summary.judged} jugées : utilisables ${summary.acceptable} (${pct(summary.acceptable)}) ; justes ${summary.juste}, incomplètes ${summary.incomplete}, fausses ${summary.fausse} ; inventions ${summary.inventions} ; hors consignes ${summary.offRules}.`)
+  for (const [lang, s] of [...Object.entries(byLang), ['toutes', summary] as const]) {
+    const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, s.judged))} %`
+    console.log(`${lang === 'toutes' ? '' : '\n'}${lang.padEnd(6)} : ${s.answers} réponses, ${s.judged} jugées : utilisables ${s.acceptable} (${pct(s.acceptable)}) ; justes ${s.juste}, incomplètes ${s.incomplete}, fausses ${s.fausse} ; inventions ${s.inventions} ; hors consignes ${s.offRules}.`)
+  }
   const latencies = lines.filter(l => l.latencyMs).map(l => l.latencyMs).sort((a, b) => a - b)
   console.log(`Temps médian d'une réponse ${((latencies[Math.floor(latencies.length / 2)] ?? 0) / 1000).toFixed(1)} s ; coût Claude ${spent.toFixed(2)} $${stopped ? ` ; arrêt : ${stopped}` : ''}.`)
   process.exit(0)
@@ -492,9 +503,11 @@ async function teachWithOpenAi(items: DatasetItem[], maxUsd: number) {
     spent += (usage.inputTokens * OPENAI.inputPerMTok + usage.outputTokens * OPENAI.outputPerMTok) / 1e6
     if (spent >= maxUsd) stop = `plafond --max-usd ${maxUsd} atteint`
     const choice = data.choices?.[0]
+    const verdict = teacherAnswer(item.ctx, choice?.message?.content ?? '')
+    const refusal = 'answer' in verdict ? teacherRefusal(item, verdict.answer) : null
     const line: AnswerLine = choice?.finish_reason === 'length'
       ? { id: item.id, reason: 'réponse coupée', ...usage, teacher: model }
-      : { id: item.id, ...teacherAnswer(item.ctx, choice?.message?.content ?? ''), ...usage, teacher: model }
+      : refusal ? { id: item.id, reason: refusal, ...usage, teacher: model } : { id: item.id, ...verdict, ...usage, teacher: model }
     if (line.answer) counts.accepted++
     else counts.rejected++
     appendFileSync(ANSWERS(), JSON.stringify(line) + '\n', { mode: 0o600 })

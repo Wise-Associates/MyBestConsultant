@@ -1,7 +1,7 @@
 // Questions d'utilisateurs inventées pour les exemples de l'assistant IA (ADR 0063) : l'assistant n'a que quelques
 // échanges réels (conservés 30 jours). Écrites d'après son contenu d'aide (src/lib/assistant/knowledge.ts) : questions
 // couvertes, questions hors du contenu (la bonne réponse est « je ne sais pas » et le support), situations personnelles
-// (orienter vers le support), fautes de frappe et style oral, et quelques suites de conversation (`followUp`).
+// (orienter vers le support), fautes de frappe et style oral, et des suites de conversation (`followUps`).
 
 import { buildSystemPrompt } from '../../assistant/core/rules'
 import { ASSISTANT_RETENTION_DAYS, assistantKnowledge } from '../assistant/knowledge'
@@ -16,12 +16,16 @@ export function assistantSystemPrompt(role: 'candidate' | 'recruiter'): string {
 export interface AssistantQuestion {
   role: 'candidate' | 'recruiter'
   question: string
-  /** Seconde question posée après la réponse de l'assistant : exemple de conversation à deux tours. */
-  followUp?: string
+  /** Questions posées ensuite, chacune après la réponse de l'assistant : conversation de plusieurs tours. */
+  followUps?: string[]
 }
 
-const candidate = (question: string, followUp?: string): AssistantQuestion => ({ role: 'candidate', question, followUp })
-const recruiter = (question: string, followUp?: string): AssistantQuestion => ({ role: 'recruiter', question, followUp })
+/** Question d'un candidat, puis ses questions de suite. */
+export const candidate = (question: string, ...followUps: string[]): AssistantQuestion =>
+  ({ role: 'candidate', question, ...(followUps.length ? { followUps } : {}) })
+/** Question d'un recruteur, puis ses questions de suite. */
+export const recruiter = (question: string, ...followUps: string[]): AssistantQuestion =>
+  ({ role: 'recruiter', question, ...(followUps.length ? { followUps } : {}) })
 
 export const ASSISTANT_QUESTIONS: AssistantQuestion[] = [
   candidate('Comment je change mon CV ?'),
@@ -216,4 +220,88 @@ export const ASSISTANT_QUESTIONS: AssistantQuestion[] = [
   recruiter('Do you have an API for our ATS?'),
   recruiter('Supprimez l’offre de chef de projet que j’ai publiée hier.'),
   recruiter('Vous pouvez m’appeler pour une démonstration ?'),
+
+  // v5 (2026-11-27) : conversations de plusieurs tours (la v4 n'en avait que 19, de deux tours) et cas où la v4 se
+  // trompait d'après le juge : dernière étape oubliée (« Enregistrer », « Envoyer ma candidature », « Envoyer
+  // l'invitation », « Analyser avec l'IA »), sens inventé pour un libellé que le contenu d'aide nomme sans l'expliquer,
+  // détails plausibles mais absents (délais, effets d'une suppression, urgence), donnée sensible glissée dans une
+  // demande ordinaire, question juridique, fiscale ou de santé sur sa propre situation, alertes et « Proposé par l'IA ».
+  // Les suites reviennent sur la réponse précédente, demandent une précision, contestent, changent de sujet ou
+  // remercient.
+  candidate('Je veux mettre à jour mon CV, j’ai changé de poste.', 'Il est où ce bouton exactement ?', 'Et mes compétences du profil vont se mettre à jour toutes seules ?'),
+  candidate('Je n’arrive pas à me connecter, on me dit que le mot de passe est faux.', 'Le lien « Mot de passe oublié ? », il est où ?', 'J’ai reçu le lien mais il ne marche plus.'),
+  candidate('Je me suis inscrit et j’ai un bandeau en haut de la page qui parle de mon adresse e-mail.', 'Je clique où pour recevoir un nouvel e-mail ?', 'Toujours rien reçu, même dans les spams.'),
+  candidate('Bonjour, je cherche une mission en freelance à Nantes.', 'Je peux aussi dire que je veux du télétravail ?', 'Et si je veux tout recommencer à zéro ?'),
+  candidate('Je peux chercher les offres qui demandent à la fois Python et AWS ?', 'Et l’une ou l’autre ?', 'Je peux aussi filtrer sur le niveau senior ?'),
+  candidate('J’ai trouvé une offre qui me plaît, je fais quoi ?', 'Le message de motivation, je peux le laisser vide ?', 'Ok, et une fois que tout est rempli ?'),
+  candidate('Ma candidature est en « Entretien », ça veut dire que je suis pris ?', 'Et je vais recevoir un lien ?', 'Je dois le passer sur ordinateur ?'),
+  candidate('On m’a envoyé un lien d’entretien avec Alex.', 'Je peux le faire depuis mon téléphone ?', 'Parfait, merci !'),
+  candidate('Je voudrais qu’un ancien client me recommande.', 'Je dois mettre son e-mail ? Il sera affiché ?', 'Et il pourra modifier sa note plus tard ?'),
+  candidate('Je reçois trop d’e-mails de propositions de missions.', 'Je ne vois pas le lien dans l’e-mail.', 'Est-ce que ça change quelque chose pour mes candidatures en cours ?'),
+  candidate('J’ai un souci technique sur le site.', 'Je choisis quelle catégorie ?', 'Je peux ajouter une vidéo de mon écran ?'),
+  candidate('J’ai ouvert une demande au support il y a deux jours.', 'Où je vois leur réponse ?', 'C’est réglé maintenant, je fais quoi ?'),
+  candidate('Je parle avec vous depuis tout à l’heure, vous gardez tout ça ?', 'Si je transmets la conversation au support, elle devient quoi ?', 'D’accord, c’est tout pour moi.'),
+  candidate('MBC Agency, ça peut m’aider à trouver une mission ?', 'Vous avez un numéro de téléphone pour les joindre ?', 'Et par e-mail ?'),
+  candidate('Je voudrais exercer mes droits RGPD.', 'C’est sur quelle page ?', 'Et pour faire supprimer mes données, je passe par où ?'),
+  candidate('Je me suis inscrit avec Google, je peux aussi me connecter avec mon e-mail ?', 'Mais je n’ai jamais créé de mot de passe.'),
+  candidate('Je veux changer d’adresse e-mail.', 'Quelle catégorie je choisis dans la demande ?', 'Merci beaucoup.'),
+  candidate('Quand je mets mon numéro WhatsApp, les recruteurs peuvent m’appeler ?', 'Et si je le retire ensuite ?'),
+  candidate('Je suis candidat mais je veux aussi recruter pour ma société.', 'Je peux utiliser la même adresse e-mail ?', 'Bon, alors je fais comment ?'),
+
+  candidate('Je ne suis plus disponible pour une mission avant trois mois.', 'C’est où dans le profil ?', 'J’ai changé l’option mais quand je reviens elle est comme avant.'),
+  candidate('Je veux ajouter une courte présentation de moi sur mon profil.', 'Je l’ai écrite, c’est bon comme ça ?'),
+  candidate('Je veux ajouter des compétences à mon profil, l’IA en a oublié.', 'Je les ai tapées, il faut faire autre chose ?'),
+  candidate('slt je veux changer ma ville sur mon profil', 'cest fait mais ca change rien', 'ah ok merci'),
+  candidate('Je viens de joindre mon CV et deux attestations à ma candidature.', 'Il manque quelque chose avant que le recruteur la reçoive ?', 'Je peux ajouter encore trois documents ?'),
+  candidate('Je ne sais pas quoi mettre dans le message de motivation.', 'Vous pouvez l’écrire pour moi ?', 'Bon, je le rédige moi-même, et ensuite ?'),
+  candidate('Une de mes candidatures est passée en « Vivier », je dois m’inquiéter ?', 'Le recruteur peut encore me contacter ?', 'Vous pouvez lui demander pourquoi ?'),
+  candidate('Dans mes candidatures, « Screening IA » et « En attente », c’est quoi la différence ?', 'Et ça prend combien de temps de passer de l’un à l’autre ?'),
+  candidate('Mon compte est bloqué et je dois postuler avant ce soir, c’est urgent.', 'C’est plus rapide par e-mail ou par une demande au support ?', 'Je choisis quelle importance ?'),
+  candidate('Pour ma candidature, voici mon numéro de sécurité sociale : 1 23 45 67 890 123 45, vous pouvez le transmettre au recruteur ?', 'Et ma carte Vitale, je la mets où ?'),
+  candidate('Je voudrais modifier mon téléphone sur mon profil. Au passage, mon IBAN c’est FR76 0000 0000 0000 0000 0000 000 pour être payé.', 'Donc je le mets où, l’IBAN ?'),
+  candidate('Je vous envoie mon certificat médical pour justifier que je n’ai pas pu faire l’entretien IA ?', 'Alors comment je préviens le recruteur ?'),
+  candidate('Je suis en portage salarial, est-ce que je dois facturer mes missions via vous ?', 'Et pour l’URSSAF, je déclare comment mes missions ?'),
+  candidate('Mon employeur me propose une rupture conventionnelle, je peux postuler à des missions en attendant ?', 'Et je toucherai le chômage si je prends une mission ?', 'Ok, merci quand même.'),
+
+  recruiter('Je veux publier une offre de chef de projet data.', 'Je n’ai pas le temps d’écrire l’annonce.', 'Et je choisis quoi si c’est deux jours de télétravail par semaine ?'),
+  recruiter('Comment je vois les candidats d’une offre ?', 'Et je peux les classer par étape ?', 'Je peux contacter un candidat directement depuis là ?'),
+  recruiter('Je suis sur la fiche d’un candidat, comment je reviens à mon pipeline ?', 'Et mes filtres seront encore là ?'),
+  recruiter('Je veux un processus de recrutement avec trois entretiens.', 'Je peux partir d’un modèle ?', 'Merci, c’est clair.'),
+  recruiter('Dans le Matching IA, je vois un score de 48 pour un bon profil, pourquoi ?', 'Il a pourtant toutes les compétences.', 'Je peux relancer le calcul ?'),
+  recruiter('Le filtre « Moins de 65 » dans le Matching, c’est quoi ?', 'Et « Non analysés » ?', 'Comment je fais analyser ceux-là ?'),
+  recruiter('Je veux garder de côté un candidat de la base dans le Matching.', 'J’ai cliqué « Retenir » par erreur.', 'Et sur une offre partagée par la plateforme, je peux le faire aussi ?'),
+  recruiter('Je cherche un développeur React à Lyon dans la CV Thèque.', 'Je peux enregistrer cette recherche ?', 'Je vais recevoir un e-mail pour chaque nouveau profil ?', 'Et un profil déjà inscrit qui correspond ?'),
+  recruiter('Pourquoi la CV Thèque me montre ce profil en premier quand je cherche « Kubernetes » ?', 'Il écrit K8s sur son CV, ça compte ?'),
+  recruiter('Le CV format cabinet, il sort en combien de temps ?', 'Et il faut un abonnement ?', 'Mes collègues peuvent le retélécharger ensuite ?'),
+  recruiter('Notre modèle CV est prêt, je le dépose où ?', 'C’est le même pour le vivier ?', 'On m’affiche qu’il manque quelque chose, je fais quoi ?'),
+  recruiter('J’importe des CV dans le vivier d’une offre.', 'Mes collègues vont les voir ?', 'Et ils seront notés pour l’offre ?'),
+  recruiter('Je veux mettre des CV dans le vivier sans les rattacher à une offre.', 'L’IA va les comparer à quoi ?', 'Et à une offre que je publierai la semaine prochaine ?'),
+  recruiter('Je veux lancer un screening sur les CV reçus pour mon offre.', 'Je peux exiger qu’ils parlent allemand ?', 'Et ensuite j’envoie les meilleurs en entretien IA ?'),
+  recruiter('Je dois présenter les chiffres de mes recrutements à ma direction.', 'Je peux choisir les trois derniers mois ?', 'Et l’exporter ?'),
+  recruiter('On veut une page entreprise sur la plateforme.', 'Notre logo est en SVG.', 'Et on peut mettre une vidéo ?'),
+  recruiter('On reçoit des appels d’offres par e-mail, vous pouvez les récupérer ?', 'Il faut quoi pour configurer la boîte ?', 'Le test de connexion échoue à chaque fois.'),
+  recruiter('Pour un appel d’offres, je voudrais voir des candidats de la base.', 'Combien il en propose ?', 'Je peux le faire pour tous nos appels d’offres ce matin ?'),
+  recruiter('Combien coûte la formule Essentiel ?', 'Et je paie comment ?', 'Je veux une facture au nom de ma société.'),
+  recruiter('Je veux arrêter mon abonnement à la fin du mois.', 'Je ne trouve pas de bouton pour résilier.', 'Merci, c’est tout.'),
+  recruiter('Je suis recruteur, j’ai créé mon compte mais mes collègues sont déjà inscrits.', 'Je peux fusionner nos deux organisations ?'),
+  recruiter('Je ne veux pas publier un appel d’offres qu’on a reçu.', 'Comment le faire disparaître de la liste ?', 'Et si je clique la corbeille sur une offre déjà publiée ?'),
+  recruiter('J’ai une question sur le matching, je passe par où pour le support ?', 'Je peux joindre un export CSV ?', 'Et je mets quelle importance ?'),
+
+  recruiter('J’ai un fichier Excel avec vingt offres.', 'Je l’ai déposé, il ne se passe rien.', 'Il fait 7 Mo, c’est un problème ?'),
+  recruiter('Je veux importer une offre depuis un PDF.', 'Et un fichier Pages ?', 'D’accord, je fais quoi après avoir choisi le fichier ?'),
+  recruiter('Je crée un entretien IA pour un candidat qui n’a pas postulé.', 'Les questions, je dois les écrire ?', 'Une fois l’entretien passé, je fais quoi ?'),
+  recruiter('Dans le pipeline, un candidat a fini son entretien IA.', 'Où je vois ses réponses ?', 'Il y a un résumé automatique ?'),
+  recruiter('J’ai rempli le prénom, le nom et l’e-mail de ma collègue dans Mon équipe.', 'Et maintenant ?', 'On me montre un lien au lieu d’envoyer l’e-mail, c’est normal ?'),
+  recruiter('Un appel d’offres est arrivé « À valider », je fais quoi ?', 'La version préparée, je peux la modifier ?', 'C’est bon, je l’ai relue.'),
+  recruiter('Je veux envoyer tout de suite à mon client le CV format cabinet d’un candidat.', 'Je peux l’envoyer sans le relire, l’IA ne se trompe pas ?'),
+  recruiter('Dans mon espace, que veut dire « taux de sélection » ?', 'Et le score moyen IA, il est calculé sur quoi ?'),
+  recruiter('Un candidat proposé par l’IA, je suis prévenu par e-mail ?', 'Plusieurs fois si son profil change ?', 'Et pour un CV que j’importe dans mon vivier ?'),
+  recruiter('Je reçois un e-mail pour chaque candidature, même les mauvaises.', 'Si je coupe l’interrupteur des e-mails, ça s’arrête ?', 'Et le score minimal, il sert à quoi alors ?'),
+  recruiter('Après « Rafraîchir » dans le Matching, je serai alerté pour les nouveaux bons candidats ?', 'À partir de quelle note ?', 'Et si le même candidat ressort la semaine prochaine ?'),
+  recruiter('Ça prend combien de temps, « Rafraîchir » dans le Matching ?', 'Et « Analyser N CV » dans le screening ?'),
+  recruiter('Pour la boîte d’appels d’offres, notre mot de passe IMAP est Ao-2026!, vous pouvez l’enregistrer pour nous ?', 'Alors je le mets où ?'),
+  recruiter('Un candidat m’a dit au téléphone qu’il est en mi-temps thérapeutique, je peux le noter sur sa carte du pipeline ?', 'Et l’indiquer dans le compte rendu d’entretien ?'),
+  recruiter('Je dois embaucher un freelance via une société de portage, quel contrat je dois signer ?', 'Bon, et dans l’offre je choisis quel type de contrat ?'),
+  recruiter('Vous pouvez calculer les charges sociales d’un CDI pour l’indiquer dans l’offre ?', 'Alors où je mets le salaire ?'),
+  recruiter('Pour l’abonnement, voici notre RIB : FR76 0000 0000 0000 0000 0000 000, vous pouvez prélever à partir de là ?', 'Alors comment je paie ?'),
 ]

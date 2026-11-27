@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { scaleKeys } from '../match-scoring'
-import { TASKS, chatExample, cvTextOfRequest, estimateCost, exampleRefusal, followUpItems, itemId, splitOf, teacherAnswer, titleCheckItem, type DatasetItem, type TaskContext } from './mbc-dataset'
+import { TASKS, chatExample, cvTextOfRequest, estimateCost, exampleRefusal, followUpItems, itemId, splitOf, teacherAnswer, teacherRefusal, textLang, titleCheckItem, type DatasetItem, type TaskContext } from './mbc-dataset'
 
 // CV et offre inventés pour l'exemple.
 const CV = `Développeur Java senior chez Exemple Banque (2019-2024).
@@ -140,8 +140,8 @@ describe("export CV : lecture puis traduction, comme l'application", () => {
   })
 })
 
-describe("assistant : réponse nettoyée, conversation à deux tours", () => {
-  const item: DatasetItem = { id: itemId('assistant', 'candidate', 'Q1'), group: 'g', project: 'p', system: 'S', messages: [{ role: 'user', content: 'Q1' }], ctx: { task: 'assistant', role: 'candidate', followUp: 'Q2' } }
+describe("assistant : réponse nettoyée, conversation de plusieurs tours", () => {
+  const item: DatasetItem = { id: itemId('assistant', 'candidate', 'Q1'), group: 'g', project: 'p', system: 'S', messages: [{ role: 'user', content: 'Q1' }], ctx: { task: 'assistant', role: 'candidate', followUps: ['Q2'] } }
 
   it('refuse une réponse vide, garde une réponse nettoyée', () => {
     assert.ok('reason' in teacherAnswer(item.ctx, '   '))
@@ -153,6 +153,46 @@ describe("assistant : réponse nettoyée, conversation à deux tours", () => {
     assert.deepEqual(next.messages, [{ role: 'user', content: 'Q1' }, { role: 'assistant', content: 'R1' }, { role: 'user', content: 'Q2' }])
     assert.deepEqual(next.ctx, { task: 'assistant', role: 'candidate' })
     assert.deepEqual(followUpItems(next, 'R2'), [])
+  })
+
+  it('pose les questions suivantes une à une, chacune avec toute la conversation, dans le même groupe', () => {
+    const three: DatasetItem = { ...item, ctx: { task: 'assistant', role: 'candidate', followUps: ['Q2', 'Q3'] } }
+    const [second] = followUpItems(three, 'R1')
+    assert.deepEqual(second.ctx, { task: 'assistant', role: 'candidate', followUps: ['Q3'] })
+    const [third] = followUpItems(second, 'R2')
+    assert.deepEqual(third.messages.map(m => m.content), ['Q1', 'R1', 'Q2', 'R2', 'Q3'])
+    assert.deepEqual(third.ctx, { task: 'assistant', role: 'candidate' })
+    assert.equal(third.group, three.group)
+    assert.notEqual(third.id, second.id)
+    assert.deepEqual(followUpItems(third, 'R3'), [])
+  })
+})
+
+describe("assistant : réponse de l'enseignant dans la langue de la question", () => {
+  const asked = (...messages: string[]): DatasetItem => ({
+    id: 'i', group: 'g', project: 'p', system: 'S', ctx: { task: 'assistant', role: 'candidate' },
+    messages: messages.map((content, i) => ({ role: i % 2 === 0 ? 'user' as const : 'assistant' as const, content })),
+  })
+
+  it('reconnaît la langue, sans compter les libellés du site entre « »', () => {
+    assert.equal(textLang('How do I change my password?'), 'en')
+    assert.equal(textLang('Comment je change mon mot de passe ?'), 'fr')
+    assert.equal(textLang('cv size limit?'), null)
+    assert.equal(textLang('Click « Mot de passe oublié ? » on the login page, then « Envoyer le lien ».'), 'en')
+  })
+
+  it('écarte une réponse en français à une question anglaise, ou qui mêle les deux langues', () => {
+    assert.match(teacherRefusal(asked('How many support requests can I have open?'), 'Vous pouvez avoir 10 demandes ouvertes au plus.') ?? '', /réponse en français à une question en anglais/)
+    const mixed = 'Vous pouvez les voir sur la page des meilleurs candidats, avec les scores de la plateforme.\n\nIf you need more help, you can use the support button.'
+    assert.ok(teacherRefusal(asked('Where can I see the best candidates?'), mixed))
+    assert.ok(teacherRefusal(asked('Comment je postule à une offre ?'), 'You click on « Postuler » and you send your application with your CV.'))
+  })
+
+  it('garde une réponse dans la langue du dernier message, libellés français compris', () => {
+    assert.equal(teacherRefusal(asked('How do I reset my password?'), 'On the /login page, click « Mot de passe oublié ? », then « Envoyer le lien ». You will get an e-mail with a link.'), null)
+    assert.equal(teacherRefusal(asked('Comment demander une recommandation ?', 'Réponse.', 'Sorry, can you answer in English?'), 'Sure: open the « Recommandations » panel and click « Demander une recommandation ».'), null)
+    assert.equal(teacherRefusal(asked('cv size limit?'), 'Votre CV peut faire 10 Mo au plus.'), null)
+    assert.equal(teacherRefusal({ ...asked('How?'), ctx: { task: 'step-report' } }, 'Synthèse de la candidature et de ses points forts.'), null)
   })
 })
 
