@@ -11,10 +11,15 @@ open source dans Config IA).
 
 | Version | Affinage (seau S3) | Ce qu'il sait faire | Hugging Face (dépôt privé `herilala19/ministral-3-3b-mbc-classification-cv-lora`) |
 |---|---|---|---|
-| **v4 (à utiliser)** | `20261126-1127-baf9` | comme la v3, assistant IA et export CV renforcés (ADR 0063, « Version 4 ») | commit `aa52c468` |
+| **v5 (à utiliser)** | `20261127-1057-1913` | comme la v4, assistant IA dans la langue de l'utilisateur (anglais), conversations de plusieurs tours (ADR 0063, « Version 5 ») | pas encore copiée |
+| v4 | `20261126-1127-baf9` | comme la v3, assistant IA et export CV renforcés (ADR 0063, « Version 4 ») ; répond en français aux questions anglaises | commit `aa52c468` |
 | v3 | `20261125-1730-0239` | toutes les fonctions d'IA passant par Config IA (33 tâches), LoRA rang 32 | commit `59469654` |
 | v2 | `20261125-0536-4146` | classification des CV seule (51/60 familles justes) | commit `00fbff0e` |
 | v1 | `20261124-0815-8392` | classification des CV seule (49/60) | commit `ccb3c489` |
+
+Mesure de la v5 (27 novembre 2026) : assistant IA utilisable à 62 % en anglais (v4 : 7 %, Sonnet : 82 %) et à 62 %
+en français (v4 : 62 %, Sonnet : 93 %) ; export CV : 89 % du CV repris (v4 : 84 %) ; score final un peu moins proche de
+Sonnet (77 % d'accord, v4 : 87 %). Détail : ADR 0063, « Version 5 ».
 
 Mesure de la v4 (26 novembre 2026, 455 demandes de test) : assistant IA juste à 64 % (v3 : 47 %, Sonnet : 93 %),
 export CV lisible à 100 % (v3 : 93 %) mais 84 % du CV repris (Sonnet : 91 %, garder Claude), notations un peu plus
@@ -32,7 +37,7 @@ crédits Nosana) :
 
 ```bash
 npm run deployer -- deploy --yes --model ministral-3-3b-bf16 --revision 9f806198 \
-  --lora 20261126-1127-baf9 --market nvidia-3090 \
+  --lora 20261127-1057-1913 --market nvidia-3090 \
   --kv-cache-dtype auto --max-model-len 32768 --max-num-seqs 2 \
   --timeout-minutes 180 --name mbc-3b
 ```
@@ -45,14 +50,14 @@ npm run deployer -- deploy --yes --model ministral-3-3b-bf16 --revision 9f806198
 - `--timeout-minutes` : durée avant l'arrêt automatique. Pour un service continu : `--strategy SIMPLE-EXTEND` (prolongé
   tant que le compte Nosana a des crédits).
 - Mise en ligne en 5 à 30 minutes. À la fin, le déployeur affiche l'adresse (`https://….node.k8s.prd.nos.ci/v1`),
-  l'identifiant du déploiement et le nom du modèle affiné : `ft-20261126-1127-baf9`.
+  l'identifiant du déploiement et le nom du modèle affiné : `ft-20261127-1057-1913`.
 
 ## 3. Brancher dans Config IA
 
 Dans `/admin/llm-config` (DEV pour essayer ; production : un humain, voir §6) :
 
 1. « Ajouter un modèle », hébergeur **Autre (URL personnalisée)** : URL = l'adresse affichée (avec `/v1`), clé =
-   `LLM_API_KEY` du `.env` du déployeur, modèle = `ft-20261126-1127-baf9`, température `0,15`.
+   `LLM_API_KEY` du `.env` du déployeur, modèle = `ft-20261127-1057-1913`, température `0,15`.
 2. « Tester », puis choisir ce modèle ligne par ligne :
 
 | Ligne de Config IA | Conseil |
@@ -120,7 +125,8 @@ tâche. Déroulé du 25 novembre 2026 (environ 26 $ en tout) :
 
 ## 7. Où sont les choses
 
-- Adaptateur v4 : seau S3 `finetune/20261126-1127-baf9/output/` (source du déployeur) et Hugging Face (copie, commit `aa52c468`) ; v3 : `finetune/20261125-1730-0239/output/`, commit `59469654`.
+- Adaptateur v5 : seau S3 `finetune/20261127-1057-1913/output/` (source du déployeur ; pas encore sur Hugging Face) ; v4 : `finetune/20261126-1127-baf9/output/` et Hugging Face (copie, commit `aa52c468`) ; v3 : `finetune/20261125-1730-0239/output/`, commit `59469654`.
+- Exemples et mesures de la v5 : dossier privé de l'export (hors dépôt, à supprimer comme indiqué au § 5), sur le poste qui a fait l'affinage.
 - Code de l'export : `scripts/finetune-mbc-dataset.mts`, `src/lib/finetune/` (`mbc-dataset.ts` : tâches et lecture des
   réponses ; `collect-*.ts` : sources ; `pseudonymize.ts` : noms inventés ; `mbc-eval.ts` : mesure ;
   `assistant-questions.ts` : questions d'entraînement de l'assistant ; `assistant-judge.ts` : questions de mesure et juge).
