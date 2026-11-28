@@ -144,3 +144,55 @@ Changements (même méthode et mêmes réglages qu'en v3 : rang 32, 2 passages, 
 - Décision : la v4 remplace la v3 (DEV Config IA sur la v4 depuis le 2026-11-26) ; à surveiller : notations matching
   illisibles (journaux du serveur « [matching] … sans jugement lisible » : le journal de consommation de l'ADR 0064 compte
   l'appel réussi, pas la lecture de sa réponse).
+
+
+## Version 5 (2026-11-27)
+
+Pourquoi : demande de l'utilisateur, « l'assistant n'est pas encore bon en anglais, le rapprocher de Claude Sonnet dans
+la discussion ». Cause première hors du modèle : les consignes de l'assistant imposaient le français (ADR 0007,
+addendum du 2026-11-27) ; même Claude Sonnet répondait en français aux questions anglaises, et l'élève l'avait appris.
+
+Changements :
+
+- **Consignes** (`buildSystemPrompt`) : réponse entière dans la langue du dernier message de l'utilisateur (une phrase
+  en anglais dans les consignes, un rappel après le contenu d'aide : avec la première formulation, Sonnet répondait
+  encore en français à 7 questions anglaises sur 45, à 3 avec la seconde), libellés du site cités en français entre « » ;
+  ni liste à puces ni liste numérotée.
+- **Exemples de l'assistant** : 212 conversations anglaises inventées (`assistant-questions-en.ts`, dont 89 avec des
+  suites et 12 qui changent de langue) et 73 conversations françaises de plusieurs tours, en partie sur les erreurs de
+  la v4 (étape finale oubliée, détail inventé, donnée sensible glissée dans une demande) ; conversations de plusieurs
+  tours (`followUps`). 732 réponses de l'enseignant gardées, 2 écartées parce qu'elles n'étaient pas dans la langue de
+  la question (`teacherRefusal`). Exemples de l'assistant : 594 en entraînement (185 en v4) ; tous les autres exemples
+  identiques à ceux de la v4 (même répartition, mêmes réponses).
+- **Identifiant d'une demande de l'assistant** : il contient les consignes ; quand elles changent, l'enseignant répond
+  à nouveau.
+- **Mesure** : 34 conversations anglaises réservées à la mesure (`ASSISTANT_EVAL_QUESTIONS_EN`, 45 réponses, dont
+  des conversations de trois tours, un passage du français à l'anglais et un remerciement) ; résultat par langue.
+- Enseignant : quatre lots (un par tour de conversation), au plus 5,04 $ ; entraînement : affinage
+  `20261127-1057-1913`, 11 870 s sur une RTX A6000 (≈ 1,35 $), mêmes réglages qu'en v4 (rang 32, 2 passages,
+  16 384 jetons) ; perte d'entraînement 0,27, de contrôle 0,44 (non comparable à la v4 : le contrôle contient trois fois
+  plus de longues conversations de l'assistant) ; adaptateur vérifié au déploiement (rang 32, 364 matrices, empreinte
+  `c04a60e9…`). Coût total de la version, mesures comprises : ≈ 9,50 $.
+
+Mesure (juge Claude Opus 5.5, consignes de la v5 pour tous les modèles ; RTX 4090, cache KV 16 bits, température 0,15) :
+
+| Assistant IA, réponses utilisables | v4 | v5 | Claude Sonnet 5.5 |
+|---|---|---|---|
+| Anglais (45 réponses) | 7 % (41 hors consignes, en français) | **62 %** (2 hors consignes) | 82 % |
+| Français (45 réponses) | 62 % | 62 % | 93 % (consignes de la v4) |
+| Inventions, deux langues | 18 | 21 | — |
+| Temps médian d'une réponse | 2,0 s | 1,5 s | 2,0 s |
+
+- L'anglais est réglé comme problème de langue ; la justesse ne bouge pas : trois fois plus d'exemples de l'assistant
+  n'ont rien changé en français. Les erreurs restantes sont des détails plausibles absents du contenu d'aide et des
+  règles voisines mêlées (un filtre de période inventé, la conservation de 30 jours appliquée aux recherches
+  enregistrées, la règle Node.js / NestJS inversée) : limite d'un 3B qui lit environ 8 000 jetons de règles denses.
+- Autres tâches (mêmes 437 demandes de test que la v4, classification à part) : toutes lisibles à 100 % (notation matching 36/36, v4 34/36 ;
+  évaluation MBC Search 2/2, v4 1/2) ; export CV : 89 % du CV repris (v4 : 84 %, Sonnet : 91 %) ; en recul, sur de
+  petits nombres et à température 0,15 : accord du score final 77 % (v4 : 87 %, 3 cas sur 31), notation sur critères
+  91 % (v4 : 95 %, 1 cas sur 22), comparaison des intitulés 70 % (v4 : 76 %).
+- Pour approcher Sonnet sur l'assistant : router la ligne « Assistant IA » de Config IA vers Claude (le 3B garde les
+  autres tâches), envoyer seulement les rubriques utiles du contenu d'aide, ou affiner un modèle plus grand (8B) pour
+  l'assistant. Non décidé.
+- Décision : la v5 remplace la v4 avec les nouvelles consignes (la v4 répond en français aux questions anglaises) ; à
+  surveiller : le score final et la comparaison des intitulés.
