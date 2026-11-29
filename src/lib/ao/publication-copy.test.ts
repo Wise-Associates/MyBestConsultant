@@ -32,6 +32,19 @@ describe('« Préparer la publication » : réponse de l\'IA', () => {
     assert.deepEqual(copy?.missions, answer.missions)
   })
 
+  it('ne masque jamais un lieu que l\'IA dit avoir retiré, et lit encore l\'ancien format des noms retirés (2026-11-28)', () => {
+    const copy = parsePublicationCopy(JSON.stringify({
+      ...answer,
+      removed: [
+        { nom: 'COVEA TRANSVERSE', type: 'entreprise' }, { nom: 'Chauray', type: 'lieu' }, { nom: 'Niort', type: ' Lieu ' },
+        { nom: 'Jean Martin', type: 'personne' }, { nom: 'ORION', type: 'outil' }, { nom: 'SNSSI', type: 'service' },
+        { nom: 'RFC00094023', type: 'reference' }, { nom: 'Altrion' }, 'BNPP', { type: 'entreprise' }, 42,
+      ],
+    }))!
+    assert.deepEqual(copy.removed, ['COVEA TRANSVERSE', 'Jean Martin', 'ORION', 'SNSSI', 'RFC00094023', 'Altrion', 'BNPP'])
+    assert.deepEqual(maskTermsOf(copy), ['COVEA TRANSVERSE', 'Jean Martin', 'ORION', 'SNSSI', 'RFC00094023', 'Altrion', 'BNPP'])
+  })
+
   it('refuse une réponse sans titre, sans missions ni profil, ou illisible : la version par les règles est proposée', () => {
     assert.equal(parsePublicationCopy('pas de JSON'), null)
     assert.equal(parsePublicationCopy('{"title": "Coordinateur", "missions": ['), null)

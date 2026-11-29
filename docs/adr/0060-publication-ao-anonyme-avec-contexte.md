@@ -29,8 +29,14 @@ Autres défauts constatés : un nom masqué après un article masculin devenait 
     jamais nommés ni simplement supprimés ;
   - Wise Associates et ce qui lui est propre : aucune mention ;
   - directions et départements génériques (DSI, DPII, DRH, direction des opérations, MOA) **gardés** ;
-  - service trop spécifique, lieu précis : reformulés par leur rôle (« SNSSI de Nantes » → « une équipe nationale
-    chargée de l'exploitation et du support informatiques ») ;
+  - service trop spécifique : reformulé par son rôle (« SNSSI de Nantes » → « une équipe nationale chargée de
+    l'exploitation et du support informatiques, à Nantes ») ;
+  - **lieux jamais anonymisés** (décision du 2026-11-28 : seuls les noms d'entreprise, de personne, de service,
+    d'outil ou de programme et les références sont masqués) : ville, commune, site ou bâtiment restent tels quels, seul
+    le nom d'entreprise qu'ils contiennent est retiré. Chaque nom retiré est rendu avec son type (`{ nom, type }`) ;
+    celui de type « lieu » est écarté à la lecture de la réponse (`removedTerms`), sinon il était masqué partout et
+    refusé dans les critères de matching (« Chauray », site d'un assureur à côté de Niort, bloquait la publication).
+    L'ancien format (simple chaîne) reste lu et masqué ;
   - outil, application ou programme interne : remplacé par sa fonction, même s'il ressemble au nom d'une entreprise
     connue ;
   - aucun chiffre propre au client, au plus un ordre de grandeur ; aucune phrase de remplissage ;

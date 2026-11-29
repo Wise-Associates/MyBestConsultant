@@ -29,7 +29,8 @@ Anonymat, règle absolue :
 - L'entreprise ou l'organisme qui recrute, son groupe, ses filiales et marques, le client final, les partenaires et prestataires cités : jamais nommés, chacun décrit par sa nature ou son secteur (« BNP Paribas » → « un grand groupe bancaire », « la CNAF » → « un organisme national de protection sociale »), jamais simplement supprimé.
 - Wise Associates (cabinet qui transmet l'offre) et My Best Consultant (site de recrutement) : aucune mention, ni de rien qui leur soit propre (signature, clients, activité).
 - Les directions et départements dont le nom ne désigne pas une entreprise restent tels quels : DSI, DPII, DRH, direction des opérations, MOA, MOE. Ne les cite pas dans "removed".
-- Un service au nom trop spécifique et un lieu précis (site, bâtiment, centre nommé) sont reformulés par leur rôle ou leur activité : « SNSSI de Nantes » → « une équipe nationale chargée de l'exploitation et du support informatiques » ; cite le nom d'origine dans "removed". La ville de la mission va dans "location".
+- Les lieux ne sont pas anonymisés : ville, commune, département, région, site ou bâtiment restent écrits tels quels et ne sont jamais cités dans "removed" ; seul le nom d'entreprise qu'ils contiennent est retiré (« le site MAAF de Chauray » → « le site de Chauray »). La ville de la mission va dans "location".
+- Un service au nom trop spécifique est reformulé par son rôle ou son activité, son lieu gardé : « SNSSI de Nantes » → « une équipe nationale chargée de l'exploitation et du support informatiques, à Nantes » ; cite le nom du service (« SNSSI ») dans "removed".
 - Un nom que l'offre présente comme un outil, une application, un logiciel, une plateforme ou un programme du client (« l'outil ORION », « ORION (outil d'instruction) », « projet B-STEADY ») est interne, même s'il ressemble au nom d'une entreprise connue : remplacé partout par sa fonction (« l'outil d'instruction », « un programme de transformation ») et cité dans "removed".
 - Aucun chiffre propre au client (nombre de clients, de salariés, de lits, de logements, de sites, montants, volumes) : au plus un ordre de grandeur (« plusieurs millions de clients »).
 - Aucune référence ni aucun code de demande (« RFC00094023 », « DH038970 », « RFP99619 », numéros d'AO), aucun nom de personne, e-mail, téléphone, lien ou adresse.
@@ -40,7 +41,7 @@ Contenu : garde les informations générales utiles pour comprendre le secteur, 
 Style : en français (traduis si l'offre est en anglais), professionnel et attractif, phrases courtes, sans emoji, sans point d'exclamation. N'invente rien : uniquement les informations de l'offre, sans phrase de remplissage (« projet crucial », « améliorer l'efficacité »).
 
 Réponds UNIQUEMENT avec un JSON valide, sans markdown :
-{"title":"intitulé du poste, 70 caractères maximum, suivi de « (H/F) »","sector":"description anonyme du client, 50 caractères maximum (ex. « Grand groupe bancaire », « Acteur majeur de l'assurance »)","location":"ville ou région seulement, vide si inconnue","tagline":"une phrase d'accroche de 140 caractères maximum, propre à cette mission","context":"2 à 4 phrases, 500 caractères maximum, toujours rédigé. Première phrase : le client décrit par sa nature et son activité, « recrute un profil pour », la mission principale et son objectif (ex. « Un organisme public chargé de services numériques de télédéclaration recrute un profil pour assurer le support applicatif de niveau 2 et contribuer au bon fonctionnement de son système d'information. ») ; puis son environnement métier, la chaîne de traitement, le projet et ses enjeux","missions":["3 à 6 puces de 120 caractères maximum : ce que fera le consultant"],"profile":["3 à 6 puces de 120 caractères maximum : expérience, compétences et qualités attendues"],"skills":["jusqu'à 10 compétences ou technologies clés, 30 caractères maximum chacune, jamais un nom de direction, d'équipe ou de programme"],"removed":["chaque nom d'organisation, de service, de lieu précis, d'outil ou de programme et chaque référence que tu as retiré, écrit comme dans l'offre ; jamais une direction gardée"]}`
+{"title":"intitulé du poste, 70 caractères maximum, suivi de « (H/F) »","sector":"description anonyme du client, 50 caractères maximum (ex. « Grand groupe bancaire », « Acteur majeur de l'assurance »)","location":"ville ou région seulement, vide si inconnue","tagline":"une phrase d'accroche de 140 caractères maximum, propre à cette mission","context":"2 à 4 phrases, 500 caractères maximum, toujours rédigé. Première phrase : le client décrit par sa nature et son activité, « recrute un profil pour », la mission principale et son objectif (ex. « Un organisme public chargé de services numériques de télédéclaration recrute un profil pour assurer le support applicatif de niveau 2 et contribuer au bon fonctionnement de son système d'information. ») ; puis son environnement métier, la chaîne de traitement, le projet et ses enjeux","missions":["3 à 6 puces de 120 caractères maximum : ce que fera le consultant"],"profile":["3 à 6 puces de 120 caractères maximum : expérience, compétences et qualités attendues"],"skills":["jusqu'à 10 compétences ou technologies clés, 30 caractères maximum chacune, jamais un nom de direction, d'équipe ou de programme"],"removed":[{"nom":"chaque nom d'organisation, de personne, de service, d'outil ou de programme et chaque référence que tu as retiré, écrit comme dans l'offre ; jamais une direction gardée ni un lieu","type":"entreprise, personne, service, outil, reference, ou lieu"}]}`
 
 /** Texte envoyé à l'IA : au-delà, un appel d'offres n'apporte plus rien à une offre de quelques puces. */
 const MAX_DESCRIPTION_CHARS = 12_000
@@ -66,6 +67,16 @@ const line = (max: number) => z.unknown().optional().transform(v => (typeof v ==
 const lines = (maxItems: number, maxChars: number) => z.unknown().optional().transform(v =>
   (Array.isArray(v) ? v : []).map(item => line(maxChars).parse(item)).filter(Boolean).slice(0, maxItems))
 
+/**
+ * Noms retirés par l'IA, chacun `{ nom, type }` (ou une simple chaîne, ancien format : gardée). Un lieu n'est jamais
+ * masqué (décision du 2026-11-28) : celui que l'IA cite quand même, de type « lieu », est écarté ici, sinon il serait
+ * masqué partout et refusé dans les critères de matching (« Chauray », site du client).
+ */
+const removedTerms = z.unknown().optional().transform(v => (Array.isArray(v) ? v : [])
+  .filter(item => !(item && typeof item === 'object' && 'type' in item && typeof item.type === 'string' && item.type.trim().toLowerCase() === 'lieu'))
+  .map(item => line(80).parse(item && typeof item === 'object' && 'nom' in item ? item.nom : item))
+  .filter(Boolean).slice(0, 30))
+
 const CopySchema = z.object({
   title: line(100).pipe(z.string().min(2)),
   sector: line(60),
@@ -77,7 +88,7 @@ const CopySchema = z.object({
   profile: lines(6, 160),
   // Pas de modalités : écrites par le code (modalityLines) ; celles que l'IA renverrait quand même sont ignorées.
   skills: lines(10, 40),
-  removed: lines(30, 80),
+  removed: removedTerms,
 }).refine(c => c.missions.length + c.profile.length > 0)
 
 export type PublicationCopy = z.infer<typeof CopySchema>
@@ -147,8 +158,8 @@ export const PLATFORM_NAMES: string[][] = [words('Wise Associates'), words('MyBe
 
 /**
  * Noms que l'IA dit avoir retirés, masqués ensuite à la publication et signalés à la relecture — y compris ceux qu'elle
- * a laissés par erreur dans sa version : c'est précisément le cas à rattraper. Seule la ville de l'offre est gardée,
- * même suivie de son département (« Paris » cité comme retiré disparaîtrait sinon partout, « Montreuil (93) » serait
+ * a laissés par erreur dans sa version : c'est précisément le cas à rattraper. Les lieux typés comme tels sont déjà
+ * écartés à la lecture (removedTerms) ; la ville de l'offre est gardée même citée sans type, même suivie de son département (« Paris » cité comme retiré disparaîtrait sinon partout, « Montreuil (93) » serait
  * listé parmi les noms masqués), ainsi que les expressions ordinaires, écrites sans majuscule ni chiffre (« dispositifs
  * nationaux », constaté le 2026-11-24) : masquées, elles deviendraient le libellé affiché partout où elles reviennent.
  * Un nom, un sigle, un outil ou une référence en ont toujours.

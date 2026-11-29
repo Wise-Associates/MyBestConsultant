@@ -29,7 +29,7 @@ avant publication.
   (`anonymize.ts`), qui retire désormais aussi les références d'appel d'offres (1 à 6 majuscules et au moins 4
   chiffres ; normes comme « ISO27001 », « AS9100 » et versions datées comme « AX2012 » exclues). Les noms que l'IA dit
   avoir retirés sont masqués eux aussi, y compris s'ils restent par erreur dans sa version (le cas à rattraper),
-  sauf la ville de l'offre ; chacun tel quel, sans variante (« Group IT » ne doit pas masquer « IT » partout), et après
+  sauf la ville de l'offre et, depuis le 2026-11-28, tout nom que l'IA donne comme un lieu (ADR 0060) ; chacun tel quel, sans variante (« Group IT » ne doit pas masquer « IT » partout), et après
   les noms connus, qu'ils ne peuvent pas empêcher de masquer. Le secteur proposé par l'IA, issu d'un e-mail non
   fiable, n'est affiché que s'il ne contient ni nom à masquer, ni coordonnée, ni référence.
 - **Validation humaine obligatoire** : aperçu de l'offre publiée à côté du formulaire, noms et références restants
