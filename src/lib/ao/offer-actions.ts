@@ -13,7 +13,6 @@ import { PUBLICATION_AI, SCORING_AI } from '@/lib/ai/models'
 import { CriteriaSetSchema, defaultCriteriaSet, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { saveOfferCriteria } from '@/lib/offer-criteria-store'
 import { CRITERIA_PROPOSAL_PROMPT, criteriaProposalRequest, parseCriteriaProposal } from './criteria-proposal'
-import { findIdentifiers } from './name-match'
 import { llmUnavailableReason } from './ai-failures'
 import { distinctNames, namesToHide, publicLabel, rawPublicOffer, scrubContacts, toPublicOffer } from './anonymize'
 import {
@@ -303,14 +302,6 @@ async function proposeCriteria(offer: AoOffer, names: string[][]): Promise<{ set
   }
 }
 
-/**
- * Libellés, noms et intitulés des critères qui nomment encore le client (version anonymisée) ; vide sinon. `names` : les
- * noms connus et ceux que l'IA de la version publiée dit avoir retirés, comme pour le texte publié (publicVersion).
- */
-const criteriaNaming = (set: OfferCriteriaSet, names: string[][]) => findIdentifiers(
-  [...set.criteria.flatMap(c => [c.name, ...c.labels.map(l => l.label)]), ...set.alternativeTitles].join(' · '), names,
-)
-
 /** Version rédigée par l'IA, ou la raison pour laquelle elle n'a pas pu l'être (affichée à la relecture). */
 async function rewriteForPublication(offer: AoOffer, clients: string[], names: string[][]): Promise<PublicationCopy | string> {
   // L'IA reçoit l'offre déjà nettoyée : coordonnées et références retirées, clients connus remplacés.
@@ -358,9 +349,8 @@ export async function publishAoOfferOf(
     const names = parsed.anonymized ? (await hiddenNamesFor(offer)).names : []
     const recruiter = parsed.anonymized ? await publisherNameOf(jobTenantId) : ''
     const version = publicVersion(fields, { anonymized: parsed.anonymized, names, maskTerms: parsed.maskTerms, recruiter }, parsed.social)
-    // Critères montrés à ceux qui ouvrent l'offre publiée : version anonymisée, jamais le client (mêmes noms que le texte).
-    const naming = parsed.criteria ? criteriaNaming(parsed.criteria, [...names, ...maskNames(parsed.maskTerms)]) : []
-    if (naming.length > 0) return { error: `Les critères de matching nomment encore « ${naming[0]} » : retirez-le, puis publiez.` }
+    // Critères de matching : jamais anonymisés ni refusés (décision du 2026-11-30, ADR 0061). Ils ne sont pas publiés,
+    // seule l'organisation de l'offre les voit (pipeline et Matching IA).
 
     // Identifiant fixe : une double publication (deux onglets, nouvel essai après une erreur) échoue en 409
     // au lieu de créer une seconde offre, une seconde diffusion et un second sourcing.

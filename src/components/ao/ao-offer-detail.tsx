@@ -92,8 +92,7 @@ export function AoOfferDetail({ row, actions, paths, publishNote, tracking, soci
       ['titre', draft.title], ['entreprise affichée', draft.companyName], ['ville', draft.location], ['compétences', skillsText],
       ['description', takeOpening(draft.description, preview.recruiter).description],
       ['post LinkedIn, « Le projet »', draft.social?.context ?? ''],
-      // Jamais publiés, mais montrés à ceux qui ouvrent l'offre : refusés aussi à la publication s'ils nomment le client.
-      ['critères de matching', draft.criteria ? [...draft.criteria.criteria.flatMap(c => [c.name, ...c.labels.map(l => l.label)]), ...draft.criteria.alternativeTitles].join(' · ') : ''],
+      // Pas les critères de matching : jamais publiés ni anonymisés (décision du 2026-11-30, ADR 0061).
     ]
     // Version non anonymisée : client et références restent volontairement, seuls les noms de personnes sont signalés.
     const find = draft.anonymized === false ? findNames : findIdentifiers
