@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { getCurrentUser } from '@/lib/appwrite/auth'
-import { deliverSocialPost, deliveryDeadline, listRecentPosts, prepareSocialPost, retryPost, saveSocialConfig, testDiffusion, testZernioInstagram, type SocialPost } from '@/lib/social'
+import { deliverSocialPost, deliveryDeadline, listRecentPosts, prepareSocialPost, retryPost, saveSocialConfig, testDiffusion, type SocialPost } from '@/lib/social'
 import type { SocialConfig } from '@/lib/social-content'
 
 async function requireAdmin() {
@@ -28,15 +28,6 @@ export async function sendTestAction(): Promise<{ ok: boolean; message: string }
     await requireAdmin()
     return await testDiffusion()
   } catch (e) { return { ok: false, message: (fail(e).error) } }
-}
-
-export async function testZernioInstagramAction(): Promise<{ ok: boolean; message: string; permalink?: string }> {
-  try {
-    await requireAdmin()
-    const r = await testZernioInstagram()
-    if (r.ok) return { ok: true, message: `Publié sur Instagram via Zernio (statut : ${r.status}).`, permalink: r.permalink }
-    return { ok: false, message: r.error ?? 'Échec' }
-  } catch (e) { return { ok: false, message: fail(e).error } }
 }
 
 export async function publishJobAction(jobId: string, force = false): Promise<{ id?: string; message: string; error?: string }> {

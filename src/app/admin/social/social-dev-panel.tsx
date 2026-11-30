@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Copy, ExternalLink, Loader2, RefreshCw, Send, XCircle } from 'lucide-react'
-import { testZernioInstagramAction } from './actions'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Copy, ExternalLink, RefreshCw, XCircle } from 'lucide-react'
 
 // Outils de configuration réservés aux développeurs : affichés seulement en développement local, ou en production
 // quand la variable SOCIAL_DEV_TOOLS vaut 1. Les clients ne voient jamais ce bloc (ni son code : il n'est envoyé au
@@ -18,7 +17,7 @@ const CALLBACK_NET = `{"publicationId":"{{1.publicationId}}","results":[{"networ
 export function SocialDevPanel({ env, callbackUrl, posterEnv, zernioEnv }: {
   env: { buffer: boolean; webhook: boolean; secret: boolean; configured: boolean }; callbackUrl: string
   posterEnv: { openai: boolean; scenes: boolean }
-  zernioEnv?: { key: boolean; account: boolean }
+  zernioEnv: ZernioEnv
 }) {
   const [copied, setCopied] = useState(false)
   const [secret, setSecret] = useState('')
@@ -43,10 +42,11 @@ export function SocialDevPanel({ env, callbackUrl, posterEnv, zernioEnv }: {
 
   return (
     <>
-      <BufferPanel configured={env.buffer} />
+      <ZernioPanel env={zernioEnv} />
+      <BufferPanel configured={env.buffer} zernioActive={zernioEnv.active} />
       <section className="rounded-2xl p-5 space-y-4" style={card}>
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 style={{ fontSize: "1rem" }} className="font-semibold text-white">Outils développeur — connexion à Make{env.buffer ? ' (inutilisée : Buffer en direct)' : ''}</h2>
+          <h2 style={{ fontSize: "1rem" }} className="font-semibold text-white">Outils développeur — connexion à Make{zernioEnv.active ? ' (inutilisée : Zernio)' : env.buffer ? ' (inutilisée : Buffer en direct)' : ''}</h2>
           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: env.configured ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)', color: env.configured ? '#34d399' : '#f87171' }}>{env.configured ? '● Configuré' : '● À configurer'}</span>
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -83,17 +83,16 @@ export function SocialDevPanel({ env, callbackUrl, posterEnv, zernioEnv }: {
         {guide && <MakeGuide />}
       </section>
       <PosterPanel env={posterEnv} />
-      {zernioEnv && <ZernioPilot env={zernioEnv} />}
     </>
   )
 }
 
-// Publication LinkedIn directe par l'API de Buffer (ADR 0056) : quand elle est configurée, Make n'est plus appelé.
-function BufferPanel({ configured }: { configured: boolean }) {
+// Publication directe par l'API de Buffer (ADR 0056) : quand elle est configurée (et Zernio ne l'est pas), Make n'est plus appelé.
+function BufferPanel({ configured, zernioActive }: { configured: boolean; zernioActive: boolean }) {
   return (
     <section className="rounded-2xl p-5 space-y-3" style={card}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">Réseaux via Buffer (sans Make)</h2>
+        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">Réseaux via Buffer (secours de Zernio){configured && zernioActive ? ' — inutilisé : Zernio en service' : ''}</h2>
         <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: configured ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)', color: configured ? '#34d399' : '#f87171' }}>{configured ? '● Configuré' : '● À configurer'}</span>
       </div>
       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
@@ -131,32 +130,26 @@ function PosterPanel({ env }: { env: { openai: boolean; scenes: boolean } }) {
   )
 }
 
-// Pilote : publication directe sur Instagram via Zernio, en parallèle de Make + Buffer qui reste le flux de
-// production pour LinkedIn. But : comparer les deux avant de généraliser à d'autres réseaux (voir lib/zernio.ts).
-function ZernioPilot({ env }: { env: { key: boolean; account: boolean } }) {
-  const [testing, setTesting] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string; permalink?: string } | null>(null)
-  const ready = env.key && env.account
+export interface ZernioEnv { active: boolean; key: boolean; linkedin: boolean; organization: boolean; facebook: boolean; instagram: boolean; x: boolean }
 
-  async function test() {
-    setTesting(true); setMsg(null)
-    const r = await testZernioInstagramAction()
-    setMsg({ ok: r.ok, text: r.message, permalink: r.permalink }); setTesting(false)
-  }
-
+// Publication par l'API de Zernio (ADR 0064) : prioritaire sur Buffer et Make quand la clé, le compte LinkedIn et la page
+// entreprise sont renseignés ; les autres réseaux s'ajoutent chacun avec son compte.
+function ZernioPanel({ env }: { env: ZernioEnv }) {
   const checks = [
-    { ok: env.key, label: 'Clé API Zernio', hint: 'Variable ZERNIO_API_KEY (créée sur zernio.com › API keys)' },
-    { ok: env.account, label: 'Compte Instagram connecté', hint: 'Variable ZERNIO_INSTAGRAM_ACCOUNT_ID (après connexion sur zernio.com)' },
+    { ok: env.key, label: 'Clé API', hint: 'ZERNIO_API_KEY (zernio.com → API keys)' },
+    { ok: env.linkedin && env.organization, label: 'LinkedIn (obligatoire)', hint: 'ZERNIO_LINKEDIN_ACCOUNT_ID et ZERNIO_LINKEDIN_ORGANIZATION_URN (urn:li:organization:…, la page entreprise)' },
+    { ok: env.facebook, label: 'Facebook (facultatif)', hint: 'ZERNIO_FACEBOOK_ACCOUNT_ID, et ZERNIO_FACEBOOK_PAGE_ID pour une autre page que celle choisie à la connexion' },
+    { ok: env.instagram, label: 'Instagram (facultatif)', hint: 'ZERNIO_INSTAGRAM_ACCOUNT_ID (compte professionnel ou créateur)' },
+    { ok: env.x, label: 'X (facultatif)', hint: 'ZERNIO_X_ACCOUNT_ID (facturé à chaque post sur le solde Zernio)' },
   ]
-
   return (
     <section className="rounded-2xl p-5 space-y-4" style={card}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">Pilote — Instagram via Zernio</h2>
-        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: ready ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)', color: ready ? '#34d399' : '#f87171' }}>{ready ? '● Configuré' : '● À configurer'}</span>
+        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">Réseaux via Zernio</h2>
+        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: env.active ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)', color: env.active ? '#34d399' : '#f87171' }}>{env.active ? '● En service' : '● À configurer'}</span>
       </div>
       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
-        LinkedIn reste sur Make + Buffer. Ce bloc teste Zernio uniquement sur Instagram, en parallèle, pour comparer les deux avant de généraliser.
+        La plateforme publie elle-même par l’API de Zernio et enregistre l’adresse de chaque post publié. Comptes à connecter sur zernio.com, puis identifiant de chaque compte (<code>GET /v1/accounts</code>) dans sa variable ; la page LinkedIn se lit par <code>GET /v1/accounts/&lt;compte&gt;/linkedin-organizations</code>. Un réseau coché sans compte est noté « sauté ». « Envoyer un test » vérifie la clé et chaque compte sans rien publier. Zernio télécharge l’affiche à son adresse publique : pas de publication depuis un poste local.
       </p>
       <div className="grid sm:grid-cols-2 gap-3">
         {checks.map(c => (
@@ -166,27 +159,6 @@ function ZernioPilot({ env }: { env: { key: boolean; account: boolean } }) {
           </div>
         ))}
       </div>
-      {!env.key && (
-        <div className="rounded-xl p-3 space-y-1.5" style={{ background: 'rgba(232,163,61,0.08)', border: '1px solid rgba(232,163,61,0.25)' }}>
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.65)' }}>
-            Pas encore de compte Zernio : créez-en un sur <code>zernio.com</code>, générez une clé API (section « API keys »), créez un profil,
-            puis connectez le compte Instagram (<code>GET /v1/connect/instagram?profileId=…</code> donne un lien d’autorisation à ouvrir).
-            Récupérez ensuite l’<code>accountId</code> (<code>GET /v1/accounts</code>) et ajoutez <code>ZERNIO_API_KEY</code> et <code>ZERNIO_INSTAGRAM_ACCOUNT_ID</code> aux variables d’environnement.
-          </p>
-        </div>
-      )}
-      <div className="flex items-center gap-3 flex-wrap">
-        <button type="button" onClick={test} disabled={testing || !ready} className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold disabled:opacity-50" style={{ background: 'rgba(255,255,255,0.1)', color: 'white' }}>
-          {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}Publier un post réel sur Instagram (via Zernio)
-        </button>
-        {msg && (
-          <span className="text-xs inline-flex items-center gap-1.5" style={{ color: msg.ok ? '#34d399' : '#f87171' }}>
-            {msg.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}{msg.text}
-            {msg.permalink && <a href={msg.permalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">Voir le post<ExternalLink className="h-3 w-3" /></a>}
-          </span>
-        )}
-      </div>
-      <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>Ce bouton publie pour de vrai sur le compte Instagram connecté (offre et affiche d’exemple) — à utiliser une seule fois pour vérifier, pas comme test répétable. Zernio télécharge l’affiche à son adresse publique : ne fonctionne pas en local.</p>
     </section>
   )
 }

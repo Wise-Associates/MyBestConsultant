@@ -30,7 +30,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR',
 
 export function SocialClient({ initialConfig, initialPosts, jobs, env, devPanel }: {
   initialConfig: SocialConfig; initialPosts: SocialPost[]; jobs: { id: string; title: string; company: string }[]
-  env: { configured: boolean; bufferNetworks: Network[] | null }; devPanel?: React.ReactNode
+  env: { configured: boolean; direct: { tool: 'Zernio' | 'Buffer'; networks: Network[] } | null }; devPanel?: React.ReactNode
 }) {
   const [cfg, setCfg] = useState(initialConfig)
   const [posts, setPosts] = useState(initialPosts)
@@ -100,10 +100,10 @@ export function SocialClient({ initialConfig, initialPosts, jobs, env, devPanel 
               </button>
             ))}
           </div>
-          {env.bufferNetworks && (
+          {env.direct && (
             <p className="text-[11px] mt-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>
-              Publié par Buffer seulement si le réseau y est relié : {env.bufferNetworks.map(n => NETWORK_LABEL[n]).join(', ')}.
-              {NETWORKS.some(n => cfg.networks[n] && !env.bufferNetworks?.includes(n)) && ' Les autres réseaux cochés sont notés « sautés ».'}
+              Publié par {env.direct.tool} seulement si le réseau y est relié : {env.direct.networks.map(n => NETWORK_LABEL[n]).join(', ')}.
+              {NETWORKS.some(n => cfg.networks[n] && !env.direct?.networks.includes(n)) && ' Les autres réseaux cochés sont notés « sautés ».'}
             </p>
           )}
         </div>
