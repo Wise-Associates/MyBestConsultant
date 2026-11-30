@@ -14,7 +14,9 @@ import {
 } from '@/lib/social-content'
 import { SAMPLE_POSTER_ID, SCENE_DAILY_LIMITS, isQueuedOverdue, parsePosterImage, posterUrl, sceneTimeoutMs } from '@/lib/social-poster/rules'
 import { isPublicationStopped } from '@/lib/ao/state'
-import { CHANNEL_ENV, checkBufferChannel, createBufferPost, imageUrlProblem, planBufferDelivery } from '@/lib/buffer'
+import { CHANNEL_ENV, checkBufferChannel, createBufferPost, imageUrlProblem } from '@/lib/buffer'
+import { ACCOUNT_ENV, FACEBOOK_PAGE_ENV, LINKEDIN_ORGANIZATION_ENV, checkZernioAccount, idempotencyKey, isOrganizationUrn, publishOnZernio } from '@/lib/zernio'
+import { planDelivery } from '@/lib/social-targets'
 import type { SocialPreview } from '@/lib/ao/publication-social'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { STOPPED_DIFFUSION_ERROR, diffusionStopOutcome, isStoppedDiffusion, stopsDelivery } from '@/lib/publication-stop'
@@ -24,8 +26,9 @@ import type { Job } from '@/types'
 // Flux (ADR 0015) : offre créée → contenu préparé (lib/social-content, textes par l'IA de Config IA) et publication
 // « queued » (prepareSocialPost) → en arrière-plan, photo de la scène par OpenAI puis envoi (deliverSocialPost) de
 // l'affiche dessinée par la plateforme (/api/social/poster/<id>.png) :
-// - Buffer configuré (ADR 0056) : la plateforme publie elle-même sur LinkedIn par l'API de Buffer et enregistre le
-//   résultat (deliverViaBuffer), sans Make ;
+// - Zernio configuré (ADR 0064) : la plateforme publie elle-même sur chaque réseau relié par l'API de Zernio et
+//   enregistre les résultats, avec l'adresse des posts (deliverDirect) ;
+// - sinon Buffer configuré (ADR 0056) : même chose par l'API de Buffer, sans adresse des posts ;
 // - sinon, webhook Make → Make publie via Buffer sur LinkedIn / Instagram / Facebook / X → Make rappelle
 //   /api/social/callback avec les résultats.
 
@@ -63,24 +66,37 @@ const webhookUrl = () => process.env.MAKE_SOCIAL_WEBHOOK_URL ?? ''
 // https obligatoire en production ; en développement, un Make local (http://localhost) est accepté pour les tests.
 export const isMakeConfigured = () =>
   (/^https:\/\//.test(webhookUrl()) || (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost[:/]/.test(webhookUrl()))) && secret().length >= 16
+/** Identifiant de chaque réseau lu dans les variables `envNames` (vide : réseau non relié à l'outil). */
+const targetsFrom = (envNames: Record<Network, string>): Partial<Record<Network, string>> =>
+  Object.fromEntries(NETWORKS.map(n => [n, (process.env[envNames[n]] ?? '').trim()]).filter(([, id]) => id))
+
+const zernioApiKey = () => (process.env.ZERNIO_API_KEY ?? '').trim()
+const zernioAccounts = () => targetsFrom(ACCOUNT_ENV)
+const zernioOrganizationUrn = () => (process.env[LINKEDIN_ORGANIZATION_ENV] ?? '').trim()
+/**
+ * Publication par l'API de Zernio (ADR 0064) : prioritaire sur Buffer et Make quand elle est configurée. Comme pour
+ * Buffer, LinkedIn est obligatoire (compte et page entreprise) : sans eux, la voie précédente garde la main ; Facebook,
+ * Instagram et X s'ajoutent chacun avec son compte.
+ */
+export const isZernioConfigured = () => zernioApiKey().length > 0 && !!zernioAccounts().linkedin && isOrganizationUrn(zernioOrganizationUrn())
+
 const bufferApiKey = () => process.env.BUFFER_API_KEY ?? ''
 /** Canal Buffer de chaque réseau (vide : réseau non relié à Buffer). */
-const bufferChannels = (): Partial<Record<Network, string>> =>
-  Object.fromEntries(NETWORKS.map(n => [n, (process.env[CHANNEL_ENV[n]] ?? '').trim()]).filter(([, id]) => id))
+const bufferChannels = () => targetsFrom(CHANNEL_ENV)
 /**
- * Publication directe par l'API de Buffer (ADR 0056) : prioritaire sur Make quand elle est configurée. Le canal LinkedIn
- * reste obligatoire : sans lui, l'ancien circuit (Make, puis LinkedIn direct en secours) garde la main, comme avant ;
- * Facebook, Instagram et X s'ajoutent chacun avec son canal.
+ * Publication directe par l'API de Buffer (ADR 0056) : prioritaire sur Make quand elle est configurée (et Zernio ne
+ * l'est pas). Le canal LinkedIn reste obligatoire : sans lui, l'ancien circuit (Make, puis LinkedIn direct en secours)
+ * garde la main ; Facebook, Instagram et X s'ajoutent chacun avec son canal.
  */
 export const isBufferConfigured = () => bufferApiKey().length > 0 && !!bufferChannels().linkedin
-/** Réseaux qui ont un canal Buffer (affichés dans /admin/social) ; null quand Buffer n'est pas la voie de diffusion. */
-export const bufferLinkedNetworks = (): Network[] | null => {
-  if (!isBufferConfigured()) return null
-  const channels = bufferChannels()
-  return NETWORKS.filter(n => !!channels[n])
+/** Outil de diffusion direct en service et ses réseaux reliés (affichés dans /admin/social) ; null : Make ou rien. */
+export const directDelivery = (): { tool: 'Zernio' | 'Buffer'; networks: Network[] } | null => {
+  if (isZernioConfigured()) { const a = zernioAccounts(); return { tool: 'Zernio', networks: NETWORKS.filter(n => !!a[n]) } }
+  if (isBufferConfigured()) { const c = bufferChannels(); return { tool: 'Buffer', networks: NETWORKS.filter(n => !!c[n]) } }
+  return null
 }
-/** Une voie de diffusion existe : Buffer en direct, sinon Make. */
-export const isDiffusionConfigured = () => isBufferConfigured() || isMakeConfigured()
+/** Une voie de diffusion existe : Zernio, sinon Buffer en direct, sinon Make. */
+export const isDiffusionConfigured = () => isZernioConfigured() || isBufferConfigured() || isMakeConfigured()
 /** Outils de configuration visibles uniquement pour les développeurs (local, ou production avec SOCIAL_DEV_TOOLS=1). */
 export const isDevToolsEnabled = () => process.env.NODE_ENV !== 'production' || process.env.SOCIAL_DEV_TOOLS === '1'
 export const callbackUrl = () => `${origin()}/api/social/callback`
@@ -351,10 +367,22 @@ async function sendTestToMake(): Promise<{ ok: boolean; status: number; error?: 
 }
 
 /**
- * « Envoyer un test » : avec Buffer, vérifie la clé et le canal de chaque réseau configuré sans rien publier, et nomme
- * les réseaux sans canal ; sinon, test envoyé à Make.
+ * « Envoyer un test » : avec Zernio ou Buffer, vérifie la clé et le compte (ou canal) de chaque réseau configuré sans
+ * rien publier, et nomme les réseaux non reliés ; sinon, test envoyé à Make.
  */
 export async function testDiffusion(): Promise<{ ok: boolean; message: string }> {
+  if (isZernioConfigured()) {
+    const accounts = zernioAccounts()
+    const checks = await Promise.all(NETWORKS.map(async n => {
+      const id = accounts[n]
+      if (!id) return { ok: true, line: `${NETWORK_LABEL[n]} : non relié (${ACCOUNT_ENV[n]} vide)` }
+      const r = await checkZernioAccount(zernioApiKey(), n, id)
+      const page = n === 'linkedin' ? `, page ${zernioOrganizationUrn()}` : ''
+      return r.ok ? { ok: true, line: `${NETWORK_LABEL[n]} : compte « ${r.value} »${page}` } : { ok: false, line: `${NETWORK_LABEL[n]} : ${r.error}` }
+    }))
+    const ok = checks.every(c => c.ok)
+    return { ok, message: `${ok ? 'Zernio est prêt' : 'Zernio : compte à corriger'} — ${checks.map(c => c.line).join(' · ')}. Rien n’a été publié.` }
+  }
   if (isBufferConfigured()) {
     const channels = bufferChannels()
     const checks = await Promise.all(NETWORKS.map(async n => {
@@ -368,19 +396,6 @@ export async function testDiffusion(): Promise<{ ok: boolean; message: string }>
   }
   const r = await sendTestToMake()
   return { ok: r.ok, message: r.ok ? 'Le service de diffusion a bien reçu le test.' : r.error ?? 'Échec' }
-}
-
-/**
- * Pilote Zernio : publie pour de vrai sur Instagram, via Zernio au lieu de Make + Buffer, l'affiche d'exemple (sans
- * photo). Zernio télécharge l'affiche à son adresse publique : ne fonctionne que sur un site déployé.
- */
-export async function testZernioInstagram(): Promise<{ ok: boolean; status?: string; permalink?: string; error?: string }> {
-  const cfg = await getSocialConfig()
-  const site = await canonicalOrigin()
-  const content = buildContent(SAMPLE_JOB, fallbackCopy(SAMPLE_JOB), cfg, { baseUrl: site, calendlyUrl: resolveCalendly(cfg) })
-  const { postImageToInstagramViaZernio } = await import('@/lib/zernio')
-  const result = await postImageToInstagramViaZernio({ caption: content.captions.instagram, imageUrl: posterUrl(site, SAMPLE_POSTER_ID) })
-  return result.ok ? { ok: true, status: result.status, permalink: result.permalink } : { ok: false, error: result.error }
 }
 
 // ── Publication d'une offre ──────────────────────────────────────────────────────────────────
@@ -491,7 +506,7 @@ async function ensureScene(id: string, tenantId: string, image: PostImage, deadl
 }
 
 /**
- * Envoie une publication préparée (à Buffer en direct, sinon à Make) : photo de la scène d'abord (sans elle, l'affiche
+ * Envoie une publication préparée (à Zernio ou Buffer en direct, sinon à Make) : photo de la scène d'abord (sans elle, l'affiche
  * part quand même), puis le contenu enregistré. « sent » est écrit avant l'envoi : un rappel de Make arrivé dans la
  * foulée n'est jamais écrasé, et une erreur après l'envoi ne fait pas croire à un échec (qui pousserait à republier).
  * Conclut toujours le document, sauf si la fonction est interrompue (docToPost la tient alors pour échouée après
@@ -526,14 +541,14 @@ export async function deliverSocialPost(id: string, deadline = deliveryDeadline(
     const current = await databases.getDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id)
     if (current.status !== 'queued') return { status: current.status as SocialStatus, error: typeof current.error === 'string' ? current.error : undefined }
     if (await stopped()) return await markStopped()
-    // Réseaux déjà publiés par un essai précédent (gardés par retryPost) : conservés, et pas republiés par Buffer.
+    // Réseaux déjà publiés par un essai précédent (gardés par retryPost) : conservés, et pas republiés par Zernio ou Buffer.
     const kept = docToPost(current).results.filter(r => r.status === 'published' || r.status === 'scheduled')
     await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, {
       status: 'sent', attempts: attempts + 1, sentAt: new Date().toISOString(), completedAt: null, error: null,
       resultsJson: JSON.stringify(kept), imagesJson: JSON.stringify([rawImage.url]), payloadJson: JSON.stringify({ ...payload, posterNote }),
     })
     handedOff = true
-    if (isBufferConfigured()) return await deliverViaBuffer(id, payload, kept.map(r => r.network))
+    if (isZernioConfigured() || isBufferConfigured()) return await deliverDirect(directTool(id, attempts + 1, deadline), id, payload, kept.map(r => r.network))
     const sent = await postToMake(payload)
     if (sent.ok) return { status: 'sent' }
     const error = (sent.error ?? 'Échec').slice(0, 500)
@@ -541,8 +556,8 @@ export async function deliverSocialPost(id: string, deadline = deliveryDeadline(
     return { status: 'failed', error }
   } catch (e) {
     const message = e instanceof Error ? e.message : 'erreur inattendue'
-    console.error('[social] envoi impossible', id, handedOff ? '(après l’envoi à Buffer ou Make)' : '', message)
-    // Buffer ou Make a peut-être reçu la publication : on ne la déclare pas en échec (une relance la publierait deux fois).
+    console.error('[social] envoi impossible', id, handedOff ? '(après l’envoi à Zernio, Buffer ou Make)' : '', message)
+    // Zernio, Buffer ou Make a peut-être reçu la publication : on ne la déclare pas en échec (une relance la publierait deux fois).
     if (handedOff) return { status: 'sent', error: `Envoyée, mais état non enregistré : ${message}` }
     const failure = { status: 'failed' as const, attempts: attempts + 1, error: `Envoi impossible : ${message}`.slice(0, 500) }
     const { databases } = createAdminClient()
@@ -554,36 +569,65 @@ export async function deliverSocialPost(id: string, deadline = deliveryDeadline(
   }
 }
 
+type DirectSend = (network: Network, target: string, text: string, imageUrl: string) => Promise<{ ok: true; url?: string } | { ok: false; error: string }>
+interface DirectTool { name: 'Zernio' | 'Buffer'; targetLabel: string; envNames: Record<Network, string>; targets: Partial<Record<Network, string>>; send: DirectSend }
+
+/** Outil de diffusion direct en service : Zernio (adresse des posts, clé anti-doublon), sinon Buffer. */
+function directTool(publicationId: string, attempt: number, deadline: number): DirectTool {
+  if (isZernioConfigured()) {
+    // Tout appel à Zernio fini 15 s avant l'échéance (de quoi enregistrer le résultat) ; état final relu 90 s au plus.
+    const finishBy = deadline - 15_000
+    const timing = { finishBy, pollUntil: Math.min(Date.now() + 90_000, finishBy) }
+    return {
+      name: 'Zernio', targetLabel: 'compte Zernio', envNames: ACCOUNT_ENV, targets: zernioAccounts(),
+      send: async (network, accountId, text, imageUrl) => {
+        const target = { network, accountId, linkedinOrganizationUrn: zernioOrganizationUrn(), facebookPageId: (process.env[FACEBOOK_PAGE_ENV] ?? '').trim() || undefined }
+        const r = await publishOnZernio(zernioApiKey(), target, text, imageUrl, idempotencyKey(publicationId, network, attempt), timing)
+        return r.ok ? { ok: true, url: r.value } : r
+      },
+    }
+  }
+  return {
+    name: 'Buffer', targetLabel: 'canal Buffer', envNames: CHANNEL_ENV, targets: bufferChannels(),
+    send: async (network, channelId, text, imageUrl) => {
+      const r = await createBufferPost(bufferApiKey(), channelId, text, imageUrl, network)
+      return r.ok ? { ok: true } : r
+    },
+  }
+}
+
 /**
- * Le scénario Make, fait par la plateforme (ADR 0056) : publication par l'API de Buffer sur chaque réseau activé qui a
- * son canal (LinkedIn, Facebook, Instagram, X ; le texte propre au réseau et l'affiche), en parallèle, puis résultats
- * enregistrés comme un rappel de Make (handleCallback). Un réseau activé sans canal est noté « sauté » avec la raison,
- * pour que la publication conclue tout de suite au lieu d'attendre un rappel. `alreadyPublished` : réseaux publiés par
- * un essai précédent, non republiés (leur résultat est déjà enregistré).
+ * Le scénario Make, fait par la plateforme (ADR 0056, 0064) : publication par Zernio, sinon Buffer, sur chaque réseau
+ * activé qui a son compte (LinkedIn, Facebook, Instagram, X ; le texte propre au réseau et l'affiche), en parallèle,
+ * puis résultats enregistrés comme un rappel de Make (handleCallback). Un réseau activé sans compte est noté « sauté »
+ * avec la raison, pour que la publication conclue tout de suite au lieu d'attendre un rappel. `alreadyPublished` :
+ * réseaux publiés par un essai précédent, non republiés (leur résultat est déjà enregistré).
  */
-async function deliverViaBuffer(id: string, payload: Record<string, unknown>, alreadyPublished: Network[]): Promise<{ status: SocialStatus; error?: string }> {
+async function deliverDirect(tool: DirectTool, id: string, payload: Record<string, unknown>, alreadyPublished: Network[]): Promise<{ status: SocialStatus; error?: string }> {
   const content = payload.content as { captions?: Partial<Record<Network, unknown>>; image?: { url?: unknown } } | undefined
   const networks = (payload.networks ?? {}) as Partial<Record<Network, boolean>>
   const imageUrl = content?.image?.url
-  const steps = planBufferDelivery(networks, bufferChannels(), alreadyPublished)
+  const steps = planDelivery(networks, tool.targets, alreadyPublished, tool.targetLabel, tool.envNames)
   const results = await Promise.all(steps.map(async (step): Promise<NetworkResult> => {
     const { network } = step
     if ('skipped' in step) return { network, status: 'skipped', error: step.skipped }
     const text = content?.captions?.[network]
     let error: string | undefined
+    let url: string | undefined
     if (typeof text !== 'string' || !text || typeof imageUrl !== 'string') error = `Texte ${NETWORK_LABEL[network]} ou affiche absents de la publication.`
     else {
-      error = imageUrlProblem(imageUrl) ?? undefined
+      error = imageUrlProblem(imageUrl, tool.name) ?? undefined
       if (!error) {
-        const r = await createBufferPost(bufferApiKey(), step.channelId, text, imageUrl, network)
-        if (!r.ok) error = r.error
+        const r = await tool.send(network, step.target, text, imageUrl)
+        if (r.ok) url = r.url
+        else error = r.error
       }
     }
-    if (error) console.error(`[social] publication ${NETWORK_LABEL[network]} refusée par Buffer`, id, error)
-    return error ? { network, status: 'failed', error } : { network, status: 'published' }
+    if (error) console.error(`[social] publication ${NETWORK_LABEL[network]} refusée par ${tool.name}`, id, error)
+    return error ? { network, status: 'failed', error } : { network, status: 'published', ...(url ? { url } : {}) }
   }))
   const recorded = await handleCallback({ publicationId: id, results })
-  if (!recorded.ok || !recorded.status) throw new Error(`résultat de Buffer non enregistré (${recorded.error ?? 'raison inconnue'})`)
+  if (!recorded.ok || !recorded.status) throw new Error(`résultat de ${tool.name} non enregistré (${recorded.error ?? 'raison inconnue'})`)
   const failed = results.find(r => r.status === 'failed')
   return { status: recorded.status, error: failed ? `${NETWORK_LABEL[failed.network]} : ${failed.error}` : undefined }
 }
@@ -646,9 +690,9 @@ export async function retryPost(id: string): Promise<{ id?: string; status?: Soc
     await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, { status: 'failed', error: 'Remplacée par une nouvelle publication.' })
     return { id: r.id, status: r.status }
   }
-  // Avec Buffer, les réseaux déjà publiés sont gardés et seuls les autres sont relancés (deliverViaBuffer). Make reçoit
+  // Avec Zernio ou Buffer, les réseaux déjà publiés sont gardés et seuls les autres sont relancés (deliverDirect). Make reçoit
   // toujours toute la publication : ses résultats repartent de zéro, comme avant.
-  const published = isBufferConfigured() ? post.results.filter(r => r.status === 'published' || r.status === 'scheduled') : []
+  const published = isZernioConfigured() || isBufferConfigured() ? post.results.filter(r => r.status === 'published' || r.status === 'scheduled') : []
   await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, {
     status: 'queued', error: null, completedAt: null, resultsJson: JSON.stringify(published),
     payloadJson: JSON.stringify({ ...payload, publicationId: id, callbackUrl: await canonicalCallbackUrl() }),

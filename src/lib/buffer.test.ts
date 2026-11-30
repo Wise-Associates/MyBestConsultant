@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPostRequest, imageUrlProblem, planBufferDelivery, readChannel, readCreatePost, responseError } from './buffer'
+import { createPostRequest, imageUrlProblem, readChannel, readCreatePost, responseError } from './buffer'
 
 describe('imageUrlProblem', () => {
   it('accepte l’affiche d’un site public en https', () => {
@@ -40,32 +40,6 @@ describe('createPostRequest', () => {
     assert.deepEqual(input('instagram').metadata, { instagram: { type: 'post', shouldShareToFeed: true } })
     assert.equal('metadata' in input('x'), false)
     assert.deepEqual(input('instagram').assets, [{ image: { url: 'https://mybestconsultant.fr/a.png' } }])
-  })
-})
-
-describe('planBufferDelivery', () => {
-  const channels = { linkedin: 'li1', facebook: 'fb1', instagram: 'ig1', x: 'x1' }
-
-  it('publie chaque réseau activé sur son canal', () => {
-    assert.deepEqual(planBufferDelivery({ linkedin: true, facebook: true, instagram: false, x: true }, channels, []), [
-      { network: 'linkedin', channelId: 'li1' }, { network: 'facebook', channelId: 'fb1' }, { network: 'x', channelId: 'x1' },
-    ])
-  })
-
-  it('saute un réseau activé sans canal, en nommant la variable à définir', () => {
-    assert.deepEqual(planBufferDelivery({ linkedin: true, instagram: true }, { linkedin: 'li1' }, []), [
-      { network: 'linkedin', channelId: 'li1' },
-      { network: 'instagram', skipped: 'Non publié : canal Buffer non configuré (BUFFER_INSTAGRAM_CHANNEL_ID).' },
-    ])
-  })
-
-  it('ne republie pas un réseau déjà publié par un essai précédent', () => {
-    assert.deepEqual(planBufferDelivery({ linkedin: true, facebook: true }, channels, ['linkedin']), [{ network: 'facebook', channelId: 'fb1' }])
-    assert.deepEqual(planBufferDelivery({ linkedin: true }, channels, ['linkedin']), [])
-  })
-
-  it('ne publie rien sur un réseau désactivé, même avec un canal', () => {
-    assert.deepEqual(planBufferDelivery({}, channels, []), [])
   })
 })
 

@@ -21,13 +21,14 @@ interface GraphQLResponse {
 
 /**
  * Buffer télécharge l'image depuis ses serveurs : l'adresse doit être publique (doc. Buffer, « Hosting media »). En
- * local (http://localhost…), il refusait le post entier (« Failed to fetch image dimensions ») sans le créer.
+ * local (http://localhost…), il refusait le post entier (« Failed to fetch image dimensions ») sans le créer. Même règle
+ * pour Zernio (doc. Zernio, « Media uploads » : adresse https publique).
  */
-export function imageUrlProblem(imageUrl: string): string | null {
+export function imageUrlProblem(imageUrl: string, tool = 'Buffer'): string | null {
   let url: URL
   try { url = new URL(imageUrl) } catch { return 'Adresse de l’affiche invalide.' }
   if (url.protocol !== 'https:' || url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || /^(127\.|10\.|192\.168\.|0\.0\.0\.0$|\[::1\]$)/.test(url.hostname)) {
-    return `Buffer ne peut pas télécharger l’affiche depuis ${url.origin} : publiez depuis un site déployé, ou en local par un tunnel https (NEXT_PUBLIC_APP_URL = adresse du tunnel).`
+    return `${tool} ne peut pas télécharger l’affiche depuis ${url.origin} : publiez depuis un site déployé, ou en local par un tunnel https (NEXT_PUBLIC_APP_URL = adresse du tunnel).`
   }
   return null
 }
@@ -50,21 +51,6 @@ function postMetadata(network: Network) {
   if (network === 'facebook') return { facebook: { type: 'post' } }
   if (network === 'instagram') return { instagram: { type: 'post', shouldShareToFeed: true } }
   return undefined
-}
-
-export type DeliveryStep = { network: Network; channelId: string } | { network: Network; skipped: string }
-
-/**
- * Réseaux à publier par Buffer : ceux activés dans /admin/social, sauf ceux déjà publiés par un essai précédent de la
- * même publication (« Relancer » après un échec sur un seul réseau ne doit pas republier les autres). Un réseau activé
- * sans canal Buffer est « sauté », avec la variable à définir.
- */
-export function planBufferDelivery(
-  enabled: Partial<Record<Network, boolean>>, channels: Partial<Record<Network, string>>, alreadyPublished: readonly Network[],
-): DeliveryStep[] {
-  return (Object.keys(CHANNEL_ENV) as Network[])
-    .filter(n => enabled[n] === true && !alreadyPublished.includes(n))
-    .map(n => channels[n] ? { network: n, channelId: channels[n] } : { network: n, skipped: `Non publié : canal Buffer non configuré (${CHANNEL_ENV[n]}).` })
 }
 
 /** Publication immédiate (`shareNow`) d'une image avec son texte ; Buffer télécharge l'image à son adresse publique. */
