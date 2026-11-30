@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import { getSiteConfig, buildCssVars } from "@/lib/site-config";
 import { NavigationProgress } from "@/components/shared/navigation-progress";
+import { SITE_URL } from "@/lib/og-logo";
 
 // Google Fonts pour toutes les polices disponibles dans le design system
 const GOOGLE_FONTS_URL =
@@ -20,9 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
     : undefined;
 
   return {
+    // Base des URL absolues des images d'aperçu (opengraph-image.tsx) : LinkedIn ignore une image en URL relative.
+    metadataBase: new URL(SITE_URL),
     title: config.seoTitle || DEFAULT_TITLE,
     description: config.seoDescription || DEFAULT_DESCRIPTION,
     ...(keywords && keywords.length > 0 ? { keywords } : {}),
+    openGraph: { siteName: config.siteName, locale: "fr_FR", type: "website" },
+    twitter: { card: "summary_large_image" },
   };
 }
 

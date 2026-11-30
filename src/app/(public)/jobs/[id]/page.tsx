@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${job.title}${job.companyName ? ' — ' + job.companyName : ''} | MyBestConsultant`,
     description: desc,
     ...(job.skills.length > 0 ? { keywords: job.skills } : {}),
-    openGraph: { title: job.title, description: desc, type: 'website' },
+    openGraph: { title: job.title, description: desc, type: 'website', url: `/jobs/${id}`, siteName: 'MyBestConsultant', locale: 'fr_FR' },
   }
 }
 
