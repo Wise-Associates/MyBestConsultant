@@ -30,7 +30,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('fr-FR',
 
 export function SocialClient({ initialConfig, initialPosts, jobs, env, devPanel }: {
   initialConfig: SocialConfig; initialPosts: SocialPost[]; jobs: { id: string; title: string; company: string }[]
-  env: { configured: boolean }; devPanel?: React.ReactNode
+  env: { configured: boolean; bufferNetworks: Network[] | null }; devPanel?: React.ReactNode
 }) {
   const [cfg, setCfg] = useState(initialConfig)
   const [posts, setPosts] = useState(initialPosts)
@@ -100,6 +100,12 @@ export function SocialClient({ initialConfig, initialPosts, jobs, env, devPanel 
               </button>
             ))}
           </div>
+          {env.bufferNetworks && (
+            <p className="text-[11px] mt-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>
+              Publié par Buffer seulement si le réseau y est relié : {env.bufferNetworks.map(n => NETWORK_LABEL[n]).join(', ')}.
+              {NETWORKS.some(n => cfg.networks[n] && !env.bufferNetworks?.includes(n)) && ' Les autres réseaux cochés sont notés « sautés ».'}
+            </p>
+          )}
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <div>

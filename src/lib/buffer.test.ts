@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPostRequest, imageUrlProblem, readCreatePost, readLinkedInChannel, responseError } from './buffer'
+import { createPostRequest, imageUrlProblem, planBufferDelivery, readChannel, readCreatePost, responseError } from './buffer'
 
 describe('imageUrlProblem', () => {
   it('accepte l’affiche d’un site public en https', () => {
@@ -32,6 +32,40 @@ describe('createPostRequest', () => {
     })
     // Texte transmis tel quel : JSON.stringify protège guillemets et retours à la ligne (Make avait besoin de « escaped »).
     assert.equal(JSON.parse(JSON.stringify(r)).variables.input.text, text)
+  })
+
+  it('ajoute les métadonnées que Buffer exige pour Facebook et Instagram, aucune pour X', () => {
+    const input = (network: 'facebook' | 'instagram' | 'x') => createPostRequest('c1', 'Texte', 'https://mybestconsultant.fr/a.png', network).variables.input as Record<string, unknown>
+    assert.deepEqual(input('facebook').metadata, { facebook: { type: 'post' } })
+    assert.deepEqual(input('instagram').metadata, { instagram: { type: 'post', shouldShareToFeed: true } })
+    assert.equal('metadata' in input('x'), false)
+    assert.deepEqual(input('instagram').assets, [{ image: { url: 'https://mybestconsultant.fr/a.png' } }])
+  })
+})
+
+describe('planBufferDelivery', () => {
+  const channels = { linkedin: 'li1', facebook: 'fb1', instagram: 'ig1', x: 'x1' }
+
+  it('publie chaque réseau activé sur son canal', () => {
+    assert.deepEqual(planBufferDelivery({ linkedin: true, facebook: true, instagram: false, x: true }, channels, []), [
+      { network: 'linkedin', channelId: 'li1' }, { network: 'facebook', channelId: 'fb1' }, { network: 'x', channelId: 'x1' },
+    ])
+  })
+
+  it('saute un réseau activé sans canal, en nommant la variable à définir', () => {
+    assert.deepEqual(planBufferDelivery({ linkedin: true, instagram: true }, { linkedin: 'li1' }, []), [
+      { network: 'linkedin', channelId: 'li1' },
+      { network: 'instagram', skipped: 'Non publié : canal Buffer non configuré (BUFFER_INSTAGRAM_CHANNEL_ID).' },
+    ])
+  })
+
+  it('ne republie pas un réseau déjà publié par un essai précédent', () => {
+    assert.deepEqual(planBufferDelivery({ linkedin: true, facebook: true }, channels, ['linkedin']), [{ network: 'facebook', channelId: 'fb1' }])
+    assert.deepEqual(planBufferDelivery({ linkedin: true }, channels, ['linkedin']), [])
+  })
+
+  it('ne publie rien sur un réseau désactivé, même avec un canal', () => {
+    assert.deepEqual(planBufferDelivery({}, channels, []), [])
   })
 })
 
@@ -75,20 +109,27 @@ describe('readCreatePost', () => {
   })
 })
 
-describe('readLinkedInChannel', () => {
-  it('accepte un canal LinkedIn et renvoie son nom', () => {
-    assert.deepEqual(readLinkedInChannel(200, { data: { channel: { id: 'c1', name: 'Wise Associates', service: 'linkedin' } } }), { ok: true, value: 'Wise Associates' })
+describe('readChannel', () => {
+  it('accepte un canal du réseau attendu et renvoie son nom', () => {
+    assert.deepEqual(readChannel('linkedin')(200, { data: { channel: { id: 'c1', name: 'Wise Associates', service: 'linkedin' } } }), { ok: true, value: 'Wise Associates' })
+    assert.deepEqual(readChannel('facebook')(200, { data: { channel: { id: 'c2', name: 'MBC', service: 'facebook' } } }), { ok: true, value: 'MBC' })
+    assert.deepEqual(readChannel('instagram')(200, { data: { channel: { id: 'c3', name: 'mbc', service: 'instagram' } } }), { ok: true, value: 'mbc' })
   })
 
-  it('refuse un canal d’un autre réseau', () => {
-    const r = readLinkedInChannel(200, { data: { channel: { id: 'c1', name: 'wise', service: 'instagram' } } })
+  it('reconnaît un canal X, que Buffer appelle « twitter »', () => {
+    assert.deepEqual(readChannel('x')(200, { data: { channel: { id: 'c4', name: 'mbc', service: 'twitter' } } }), { ok: true, value: 'mbc' })
+  })
+
+  it('refuse un canal d’un autre réseau, en nommant la variable', () => {
+    const r = readChannel('linkedin')(200, { data: { channel: { id: 'c1', name: 'wise', service: 'instagram' } } })
     assert.equal(r.ok, false)
-    assert.match(r.ok ? '' : r.error, /pas un canal LinkedIn \(instagram\)/)
+    assert.match(r.ok ? '' : r.error, /BUFFER_LINKEDIN_CHANNEL_ID n’est pas un canal LinkedIn \(instagram\)/)
   })
 
   it('refuse un canal absent', () => {
-    assert.equal(readLinkedInChannel(200, { data: { channel: null } }).ok, false)
-    assert.equal(readLinkedInChannel(200, { data: null, errors: [{ message: 'Not found', extensions: { code: 'NOT_FOUND' } }] }).ok, false)
+    const r = readChannel('facebook')(200, { data: { channel: null } })
+    assert.deepEqual(r, { ok: false, error: 'Canal Buffer introuvable (BUFFER_FACEBOOK_CHANNEL_ID).' })
+    assert.equal(readChannel('linkedin')(200, { data: null, errors: [{ message: 'Not found', extensions: { code: 'NOT_FOUND' } }] }).ok, false)
   })
 })
 

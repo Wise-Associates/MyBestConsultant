@@ -506,6 +506,22 @@ export function boldText(text: string): string {
   }).join('')
 }
 
+/**
+ * Légende Instagram telle que Buffer la compte : unités UTF-16, chaque retour à la ligne valant 2 (doc. Buffer,
+ * « Character limits »), pour une limite de 2 196.
+ */
+export function instagramLength(text: string): number {
+  return text.length + (text.match(/\n/g)?.length ?? 0)
+}
+
+// Limite de Buffer pour une légende Instagram : 2 196 ; marge gardée, comme pour LinkedIn.
+const INSTAGRAM_MAX = 2150
+
+/** Raccourcit la légende jusqu'à tenir dans INSTAGRAM_MAX ; couper ne peut que retirer des retours à la ligne. */
+function fitInstagram(text: string): string {
+  return instagramLength(text) <= INSTAGRAM_MAX ? text : clip(text, INSTAGRAM_MAX - (text.match(/\n/g)?.length ?? 0))
+}
+
 /** Longueur d'un tweet telle que X la compte : chaque URL vaut 23 caractères. */
 export function xLength(text: string): number {
   return text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length
@@ -571,7 +587,7 @@ export function buildContent(job: JobLite, copy: CopyDraft, cfg: SocialConfig, o
   const facebook = clip(join(head, copy.tagline, meta, program, [cta(urls.facebook), rdv].filter(Boolean).join('\n'), tags.facebook.join(' ')), 2900)
   // Instagram : les liens des légendes ne sont pas cliquables → on renvoie vers le lien de la bio, sans nommer le site
   // (demande du 2026-11-26).
-  const instagram = clip(join(head, copy.tagline, meta, program, profile, ['👉 Postuler : lien dans la bio', rdv].filter(Boolean).join('\n'), tags.instagram.join(' ')), 2100)
+  const instagram = fitInstagram(join(head, copy.tagline, meta, program, profile, ['👉 Postuler : lien dans la bio', rdv].filter(Boolean).join('\n'), tags.instagram.join(' ')))
 
   // X : on retire progressivement les éléments optionnels jusqu'à tenir dans 280 caractères.
   const xLink = `👉 ${urls.x}`

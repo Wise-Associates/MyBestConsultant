@@ -93,11 +93,11 @@ function BufferPanel({ configured }: { configured: boolean }) {
   return (
     <section className="rounded-2xl p-5 space-y-3" style={card}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">LinkedIn via Buffer (sans Make)</h2>
+        <h2 style={{ fontSize: '1rem' }} className="font-semibold text-white">Réseaux via Buffer (sans Make)</h2>
         <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: configured ? 'rgba(52,211,153,0.15)' : 'rgba(248,113,113,0.15)', color: configured ? '#34d399' : '#f87171' }}>{configured ? '● Configuré' : '● À configurer'}</span>
       </div>
       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
-        La plateforme publie elle-même sur LinkedIn par l’API de Buffer, puis enregistre le résultat : Make n’est plus appelé. Variables <code>BUFFER_API_KEY</code> (Buffer → Settings → API → « Create a new API key ») et <code>BUFFER_LINKEDIN_CHANNEL_ID</code> (identifiant dans l’adresse du canal : <code>publish.buffer.com/channels/&lt;identifiant&gt;/…</code>). « Envoyer un test » vérifie la clé et le canal sans rien publier. Instagram, Facebook et X ne sont pas publiés par cette voie.
+        La plateforme publie elle-même par l’API de Buffer, puis enregistre le résultat : Make n’est plus appelé. Variables <code>BUFFER_API_KEY</code> (Buffer → Settings → API → « Create a new API key ») et <code>BUFFER_LINKEDIN_CHANNEL_ID</code> (obligatoire), puis, pour chaque autre réseau, <code>BUFFER_FACEBOOK_CHANNEL_ID</code>, <code>BUFFER_INSTAGRAM_CHANNEL_ID</code> (compte professionnel) et <code>BUFFER_X_CHANNEL_ID</code> : identifiant dans l’adresse du canal, <code>publish.buffer.com/channels/&lt;identifiant&gt;/…</code>. Un réseau coché sans canal est noté « sauté ». « Envoyer un test » vérifie la clé et chaque canal sans rien publier.
       </p>
     </section>
   )

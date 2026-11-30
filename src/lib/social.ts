@@ -9,12 +9,12 @@ import { listAllDocuments } from '@/lib/appwrite/list-all'
 import { callLLM } from '@/lib/ai/llm-router'
 import { CALENDLY_URL } from '@/lib/site-links'
 import {
-  DEFAULT_SOCIAL_CONFIG, NETWORKS, SAMPLE_JOB, WISE_POLES, brandPresentation, buildContent, fallbackCopy, jobLiteOf, normalizeCopy, sanitizeSocialConfig,
+  DEFAULT_SOCIAL_CONFIG, NETWORKS, NETWORK_LABEL, SAMPLE_JOB, WISE_POLES, brandPresentation, buildContent, fallbackCopy, jobLiteOf, normalizeCopy, sanitizeSocialConfig,
   type CopyDraft, type JobLite, type Network, type PostImage, type SocialConfig, type SocialContent, type SocialEdits,
 } from '@/lib/social-content'
 import { SAMPLE_POSTER_ID, SCENE_DAILY_LIMITS, isQueuedOverdue, parsePosterImage, posterUrl, sceneTimeoutMs } from '@/lib/social-poster/rules'
 import { isPublicationStopped } from '@/lib/ao/state'
-import type { BufferResult } from '@/lib/buffer'
+import { CHANNEL_ENV, checkBufferChannel, createBufferPost, imageUrlProblem, planBufferDelivery } from '@/lib/buffer'
 import type { SocialPreview } from '@/lib/ao/publication-social'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { STOPPED_DIFFUSION_ERROR, diffusionStopOutcome, isStoppedDiffusion, stopsDelivery } from '@/lib/publication-stop'
@@ -64,9 +64,21 @@ const webhookUrl = () => process.env.MAKE_SOCIAL_WEBHOOK_URL ?? ''
 export const isMakeConfigured = () =>
   (/^https:\/\//.test(webhookUrl()) || (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost[:/]/.test(webhookUrl()))) && secret().length >= 16
 const bufferApiKey = () => process.env.BUFFER_API_KEY ?? ''
-const bufferLinkedInChannel = () => process.env.BUFFER_LINKEDIN_CHANNEL_ID ?? ''
-/** Publication LinkedIn directe par l'API de Buffer (ADR 0056) : prioritaire sur Make quand elle est configurée. */
-export const isBufferConfigured = () => bufferApiKey().length > 0 && bufferLinkedInChannel().length > 0
+/** Canal Buffer de chaque réseau (vide : réseau non relié à Buffer). */
+const bufferChannels = (): Partial<Record<Network, string>> =>
+  Object.fromEntries(NETWORKS.map(n => [n, (process.env[CHANNEL_ENV[n]] ?? '').trim()]).filter(([, id]) => id))
+/**
+ * Publication directe par l'API de Buffer (ADR 0056) : prioritaire sur Make quand elle est configurée. Le canal LinkedIn
+ * reste obligatoire : sans lui, l'ancien circuit (Make, puis LinkedIn direct en secours) garde la main, comme avant ;
+ * Facebook, Instagram et X s'ajoutent chacun avec son canal.
+ */
+export const isBufferConfigured = () => bufferApiKey().length > 0 && !!bufferChannels().linkedin
+/** Réseaux qui ont un canal Buffer (affichés dans /admin/social) ; null quand Buffer n'est pas la voie de diffusion. */
+export const bufferLinkedNetworks = (): Network[] | null => {
+  if (!isBufferConfigured()) return null
+  const channels = bufferChannels()
+  return NETWORKS.filter(n => !!channels[n])
+}
 /** Une voie de diffusion existe : Buffer en direct, sinon Make. */
 export const isDiffusionConfigured = () => isBufferConfigured() || isMakeConfigured()
 /** Outils de configuration visibles uniquement pour les développeurs (local, ou production avec SOCIAL_DEV_TOOLS=1). */
@@ -338,12 +350,21 @@ async function sendTestToMake(): Promise<{ ok: boolean; status: number; error?: 
   return postToMake({ ...buildPayload('test', SAMPLE_JOB, content, cfg, site, SAMPLE_POSTER_ID), event: 'test', sentAt: new Date().toISOString() })
 }
 
-/** « Envoyer un test » : avec Buffer, vérifie la clé et le canal LinkedIn sans rien publier ; sinon, test envoyé à Make. */
+/**
+ * « Envoyer un test » : avec Buffer, vérifie la clé et le canal de chaque réseau configuré sans rien publier, et nomme
+ * les réseaux sans canal ; sinon, test envoyé à Make.
+ */
 export async function testDiffusion(): Promise<{ ok: boolean; message: string }> {
   if (isBufferConfigured()) {
-    const { checkBufferLinkedInChannel } = await import('@/lib/buffer')
-    const r = await checkBufferLinkedInChannel(bufferApiKey(), bufferLinkedInChannel())
-    return r.ok ? { ok: true, message: `Buffer est prêt : canal LinkedIn « ${r.value} ». Rien n’a été publié.` } : { ok: false, message: r.error }
+    const channels = bufferChannels()
+    const checks = await Promise.all(NETWORKS.map(async n => {
+      const id = channels[n]
+      if (!id) return { ok: true, line: `${NETWORK_LABEL[n]} : non relié (${CHANNEL_ENV[n]} vide)` }
+      const r = await checkBufferChannel(bufferApiKey(), id, n)
+      return r.ok ? { ok: true, line: `${NETWORK_LABEL[n]} : canal « ${r.value} »` } : { ok: false, line: `${NETWORK_LABEL[n]} : ${r.error}` }
+    }))
+    const ok = checks.every(c => c.ok)
+    return { ok, message: `${ok ? 'Buffer est prêt' : 'Buffer : canal à corriger'} — ${checks.map(c => c.line).join(' · ')}. Rien n’a été publié.` }
   }
   const r = await sendTestToMake()
   return { ok: r.ok, message: r.ok ? 'Le service de diffusion a bien reçu le test.' : r.error ?? 'Échec' }
@@ -505,12 +526,14 @@ export async function deliverSocialPost(id: string, deadline = deliveryDeadline(
     const current = await databases.getDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id)
     if (current.status !== 'queued') return { status: current.status as SocialStatus, error: typeof current.error === 'string' ? current.error : undefined }
     if (await stopped()) return await markStopped()
+    // Réseaux déjà publiés par un essai précédent (gardés par retryPost) : conservés, et pas republiés par Buffer.
+    const kept = docToPost(current).results.filter(r => r.status === 'published' || r.status === 'scheduled')
     await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, {
       status: 'sent', attempts: attempts + 1, sentAt: new Date().toISOString(), completedAt: null, error: null,
-      resultsJson: '[]', imagesJson: JSON.stringify([rawImage.url]), payloadJson: JSON.stringify({ ...payload, posterNote }),
+      resultsJson: JSON.stringify(kept), imagesJson: JSON.stringify([rawImage.url]), payloadJson: JSON.stringify({ ...payload, posterNote }),
     })
     handedOff = true
-    if (isBufferConfigured()) return await deliverViaBuffer(id, payload)
+    if (isBufferConfigured()) return await deliverViaBuffer(id, payload, kept.map(r => r.network))
     const sent = await postToMake(payload)
     if (sent.ok) return { status: 'sent' }
     const error = (sent.error ?? 'Échec').slice(0, 500)
@@ -532,33 +555,37 @@ export async function deliverSocialPost(id: string, deadline = deliveryDeadline(
 }
 
 /**
- * Le scénario Make, fait par la plateforme (ADR 0056) : publication LinkedIn par l'API de Buffer, puis résultat
- * enregistré comme un rappel de Make (handleCallback). Les autres réseaux activés ne sont pas reliés à Buffer : notés
- * « sautés » avec la raison, pour que la publication conclue tout de suite au lieu d'attendre un rappel.
+ * Le scénario Make, fait par la plateforme (ADR 0056) : publication par l'API de Buffer sur chaque réseau activé qui a
+ * son canal (LinkedIn, Facebook, Instagram, X ; le texte propre au réseau et l'affiche), en parallèle, puis résultats
+ * enregistrés comme un rappel de Make (handleCallback). Un réseau activé sans canal est noté « sauté » avec la raison,
+ * pour que la publication conclue tout de suite au lieu d'attendre un rappel. `alreadyPublished` : réseaux publiés par
+ * un essai précédent, non republiés (leur résultat est déjà enregistré).
  */
-async function deliverViaBuffer(id: string, payload: Record<string, unknown>): Promise<{ status: SocialStatus; error?: string }> {
-  const content = payload.content as { captions?: { linkedin?: unknown }; image?: { url?: unknown } } | undefined
+async function deliverViaBuffer(id: string, payload: Record<string, unknown>, alreadyPublished: Network[]): Promise<{ status: SocialStatus; error?: string }> {
+  const content = payload.content as { captions?: Partial<Record<Network, unknown>>; image?: { url?: unknown } } | undefined
   const networks = (payload.networks ?? {}) as Partial<Record<Network, boolean>>
-  const results: NetworkResult[] = []
-  if (networks.linkedin) {
-    const text = content?.captions?.linkedin
-    const imageUrl = content?.image?.url
-    const { createBufferPost, imageUrlProblem } = await import('@/lib/buffer')
-    let r: BufferResult<string>
-    if (typeof text !== 'string' || typeof imageUrl !== 'string') r = { ok: false, error: 'Texte LinkedIn ou affiche absents de la publication.' }
+  const imageUrl = content?.image?.url
+  const steps = planBufferDelivery(networks, bufferChannels(), alreadyPublished)
+  const results = await Promise.all(steps.map(async (step): Promise<NetworkResult> => {
+    const { network } = step
+    if ('skipped' in step) return { network, status: 'skipped', error: step.skipped }
+    const text = content?.captions?.[network]
+    let error: string | undefined
+    if (typeof text !== 'string' || !text || typeof imageUrl !== 'string') error = `Texte ${NETWORK_LABEL[network]} ou affiche absents de la publication.`
     else {
-      const problem = imageUrlProblem(imageUrl)
-      r = problem ? { ok: false, error: problem } : await createBufferPost(bufferApiKey(), bufferLinkedInChannel(), text, imageUrl)
+      error = imageUrlProblem(imageUrl) ?? undefined
+      if (!error) {
+        const r = await createBufferPost(bufferApiKey(), step.channelId, text, imageUrl, network)
+        if (!r.ok) error = r.error
+      }
     }
-    if (!r.ok) console.error('[social] publication LinkedIn refusée par Buffer', id, r.error)
-    results.push(r.ok ? { network: 'linkedin', status: 'published' } : { network: 'linkedin', status: 'failed', error: r.error })
-  }
-  for (const n of NETWORKS) {
-    if (n !== 'linkedin' && networks[n]) results.push({ network: n, status: 'skipped', error: 'Non publié : seul LinkedIn est relié à Buffer.' })
-  }
+    if (error) console.error(`[social] publication ${NETWORK_LABEL[network]} refusée par Buffer`, id, error)
+    return error ? { network, status: 'failed', error } : { network, status: 'published' }
+  }))
   const recorded = await handleCallback({ publicationId: id, results })
   if (!recorded.ok || !recorded.status) throw new Error(`résultat de Buffer non enregistré (${recorded.error ?? 'raison inconnue'})`)
-  return { status: recorded.status, error: results.find(r => r.status === 'failed')?.error }
+  const failed = results.find(r => r.status === 'failed')
+  return { status: recorded.status, error: failed ? `${NETWORK_LABEL[failed.network]} : ${failed.error}` : undefined }
 }
 
 /** Arrêt demandé pour l'offre `jobId` ; illisible : journalisé, la diffusion continue comme sans arrêt. */
@@ -619,8 +646,11 @@ export async function retryPost(id: string): Promise<{ id?: string; status?: Soc
     await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, { status: 'failed', error: 'Remplacée par une nouvelle publication.' })
     return { id: r.id, status: r.status }
   }
+  // Avec Buffer, les réseaux déjà publiés sont gardés et seuls les autres sont relancés (deliverViaBuffer). Make reçoit
+  // toujours toute la publication : ses résultats repartent de zéro, comme avant.
+  const published = isBufferConfigured() ? post.results.filter(r => r.status === 'published' || r.status === 'scheduled') : []
   await databases.updateDocument(DB_ID, COLLECTIONS.SOCIAL_POSTS, id, {
-    status: 'queued', error: null, completedAt: null, resultsJson: '[]',
+    status: 'queued', error: null, completedAt: null, resultsJson: JSON.stringify(published),
     payloadJson: JSON.stringify({ ...payload, publicationId: id, callbackUrl: await canonicalCallbackUrl() }),
   })
   return { id, status: 'queued' }
@@ -675,7 +705,7 @@ export async function handleCallback(body: unknown): Promise<{ ok: boolean; erro
     status,
     imagesJson: JSON.stringify(images.length ? images : prev.images).slice(0, 3000),
     resultsJson: JSON.stringify(merged).slice(0, 4000),
-    error: status === 'failed' ? (typeof b.error === 'string' && b.error ? b.error.slice(0, 500) : merged.find(r => r.error)?.error ?? 'Échec de la publication') : null,
+    error: status === 'failed' ? (typeof b.error === 'string' && b.error ? b.error.slice(0, 500) : (merged.find(r => r.status === 'failed' && r.error) ?? merged.find(r => r.error))?.error ?? 'Échec de la publication') : null,
     completedAt: final ? new Date().toISOString() : null,
   })
   return { ok: true, status }

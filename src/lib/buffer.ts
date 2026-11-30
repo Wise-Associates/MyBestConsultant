@@ -1,6 +1,9 @@
 // Publication par l'API de Buffer (GraphQL, https://developers.buffer.com), appelée directement par la plateforme
-// (ADR 0056, 2026-11-22) : le scénario Make (webhook → Buffer → rappel) n'est plus nécessaire pour LinkedIn.
+// (ADR 0056, 2026-11-22) : le scénario Make (webhook → Buffer → rappel) n'est plus nécessaire. LinkedIn d'abord, puis
+// Facebook, Instagram et X (2026-11-26), un canal Buffer par réseau.
 // Clé API : Buffer → Settings → API (https://publish.buffer.com/settings/api), valable pour tout le compte.
+
+import type { Network } from './social-content'
 
 const BUFFER_API = 'https://api.buffer.com'
 const TIMEOUT_MS = 15_000
@@ -29,9 +32,45 @@ export function imageUrlProblem(imageUrl: string): string | null {
   return null
 }
 
+/** Variable d'environnement qui donne le canal Buffer de chaque réseau. */
+export const CHANNEL_ENV: Record<Network, string> = {
+  linkedin: 'BUFFER_LINKEDIN_CHANNEL_ID', facebook: 'BUFFER_FACEBOOK_CHANNEL_ID', instagram: 'BUFFER_INSTAGRAM_CHANNEL_ID', x: 'BUFFER_X_CHANNEL_ID',
+}
+
+/** Service que Buffer renvoie pour un canal de ce réseau (énumération `Service` de son schéma ; X y est « twitter »). */
+const SERVICE: Record<Network, string> = { linkedin: 'linkedin', facebook: 'facebook', instagram: 'instagram', x: 'twitter' }
+const LABEL: Record<Network, string> = { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', x: 'X' }
+
+/**
+ * Métadonnées exigées par Buffer selon le réseau (schéma GraphQL lu le 2026-11-26) : `type` obligatoire pour Facebook,
+ * `type` et `shouldShareToFeed` pour Instagram (mêmes valeurs que le module Instagram du guide Make). Rien pour LinkedIn
+ * ni pour X.
+ */
+function postMetadata(network: Network) {
+  if (network === 'facebook') return { facebook: { type: 'post' } }
+  if (network === 'instagram') return { instagram: { type: 'post', shouldShareToFeed: true } }
+  return undefined
+}
+
+export type DeliveryStep = { network: Network; channelId: string } | { network: Network; skipped: string }
+
+/**
+ * Réseaux à publier par Buffer : ceux activés dans /admin/social, sauf ceux déjà publiés par un essai précédent de la
+ * même publication (« Relancer » après un échec sur un seul réseau ne doit pas republier les autres). Un réseau activé
+ * sans canal Buffer est « sauté », avec la variable à définir.
+ */
+export function planBufferDelivery(
+  enabled: Partial<Record<Network, boolean>>, channels: Partial<Record<Network, string>>, alreadyPublished: readonly Network[],
+): DeliveryStep[] {
+  return (Object.keys(CHANNEL_ENV) as Network[])
+    .filter(n => enabled[n] === true && !alreadyPublished.includes(n))
+    .map(n => channels[n] ? { network: n, channelId: channels[n] } : { network: n, skipped: `Non publié : canal Buffer non configuré (${CHANNEL_ENV[n]}).` })
+}
+
 /** Publication immédiate (`shareNow`) d'une image avec son texte ; Buffer télécharge l'image à son adresse publique. */
-export function createPostRequest(channelId: string, text: string, imageUrl: string) {
-  return { query: CREATE_POST, variables: { input: { channelId, text, schedulingType: 'automatic', mode: 'shareNow', assets: [{ image: { url: imageUrl } }] } } }
+export function createPostRequest(channelId: string, text: string, imageUrl: string, network: Network = 'linkedin') {
+  const metadata = postMetadata(network)
+  return { query: CREATE_POST, variables: { input: { channelId, text, schedulingType: 'automatic', mode: 'shareNow', assets: [{ image: { url: imageUrl } }], ...(metadata ? { metadata } : {}) } } }
 }
 
 export function channelRequest(channelId: string) {
@@ -65,14 +104,18 @@ export function readCreatePost(httpStatus: number, body: unknown): BufferResult<
   return { ok: false, error: 'Réponse de Buffer illisible (aucun post créé).' }
 }
 
-/** Le canal doit exister dans le compte de la clé et être un canal LinkedIn. */
-export function readLinkedInChannel(httpStatus: number, body: unknown): BufferResult<string> {
-  const error = responseError(httpStatus, body)
-  if (error) return { ok: false, error }
-  const channel = (asResponse(body).data?.channel ?? null) as { name?: unknown; service?: unknown } | null
-  if (!channel) return { ok: false, error: 'Canal Buffer introuvable (BUFFER_LINKEDIN_CHANNEL_ID).' }
-  if (channel.service !== 'linkedin') return { ok: false, error: `Le canal Buffer configuré n’est pas un canal LinkedIn (${String(channel.service)}).` }
-  return { ok: true, value: typeof channel.name === 'string' ? channel.name : '' }
+/** Le canal doit exister dans le compte de la clé et être un canal du réseau attendu ; renvoie son nom. */
+export function readChannel(network: Network) {
+  return (httpStatus: number, body: unknown): BufferResult<string> => {
+    const error = responseError(httpStatus, body)
+    if (error) return { ok: false, error }
+    const channel = (asResponse(body).data?.channel ?? null) as { name?: unknown; service?: unknown } | null
+    if (!channel) return { ok: false, error: `Canal Buffer introuvable (${CHANNEL_ENV[network]}).` }
+    if (channel.service !== SERVICE[network]) {
+      return { ok: false, error: `Le canal Buffer de ${CHANNEL_ENV[network]} n’est pas un canal ${LABEL[network]} (${String(channel.service)}).` }
+    }
+    return { ok: true, value: typeof channel.name === 'string' ? channel.name : '' }
+  }
 }
 
 async function call<T>(apiKey: string, request: object, read: (status: number, body: unknown) => BufferResult<T>, timeoutMessage: string): Promise<BufferResult<T>> {
@@ -90,13 +133,13 @@ async function call<T>(apiKey: string, request: object, read: (status: number, b
   }
 }
 
-/** Publie sur le canal ; renvoie l'identifiant du post chez Buffer (il le publie ensuite sur LinkedIn, en quelques secondes). */
-export function createBufferPost(apiKey: string, channelId: string, text: string, imageUrl: string): Promise<BufferResult<string>> {
+/** Publie sur le canal ; renvoie l'identifiant du post chez Buffer (il le publie ensuite sur le réseau, en quelques secondes). */
+export function createBufferPost(apiKey: string, channelId: string, text: string, imageUrl: string, network: Network): Promise<BufferResult<string>> {
   // Délai dépassé : Buffer a pu créer le post, une relance aveugle le publierait deux fois.
-  return call(apiKey, createPostRequest(channelId, text, imageUrl), readCreatePost, 'Buffer ne répond pas (délai dépassé) : vérifiez sur Buffer si le post existe avant de relancer.')
+  return call(apiKey, createPostRequest(channelId, text, imageUrl, network), readCreatePost, 'Buffer ne répond pas (délai dépassé) : vérifiez sur Buffer si le post existe avant de relancer.')
 }
 
-/** Vérifie la clé et le canal sans rien publier ; renvoie le nom du canal. */
-export function checkBufferLinkedInChannel(apiKey: string, channelId: string): Promise<BufferResult<string>> {
-  return call(apiKey, channelRequest(channelId), readLinkedInChannel, 'Buffer ne répond pas (délai dépassé).')
+/** Vérifie la clé et le canal du réseau sans rien publier ; renvoie le nom du canal. */
+export function checkBufferChannel(apiKey: string, channelId: string, network: Network): Promise<BufferResult<string>> {
+  return call(apiKey, channelRequest(channelId), readChannel(network), 'Buffer ne répond pas (délai dépassé).')
 }
