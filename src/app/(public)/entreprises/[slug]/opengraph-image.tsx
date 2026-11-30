@@ -4,7 +4,8 @@ import { loadLogo, renderPreview, OG_SIZE } from '@/lib/og-image'
 
 // Image d'aperçu d'une page employeur sans image de couverture (la couverture, quand elle existe, reste
 // l'image de la page : voir generateMetadata). Page en brouillon : image générique du site, rien de la marque.
-export const revalidate = 3600
+// Jamais générée au build (pas de secrets dans l'image de production : scripts/check-prerendered.mjs).
+export const dynamic = 'force-dynamic'
 export const alt = 'Page entreprise sur MyBestConsultant'
 export const size = OG_SIZE
 export const contentType = 'image/png'
