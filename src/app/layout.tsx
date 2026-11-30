@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: config.seoDescription || DEFAULT_DESCRIPTION,
     ...(keywords && keywords.length > 0 ? { keywords } : {}),
     openGraph: { siteName: config.siteName, locale: "fr_FR", type: "website" },
-    twitter: { card: "summary_large_image" },
+    twitter: { card: "summary" },
   };
 }
 

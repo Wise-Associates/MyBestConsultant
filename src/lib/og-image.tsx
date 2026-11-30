@@ -1,19 +1,18 @@
 import 'server-only'
 import { ImageResponse } from 'next/og'
-import { isAllowedLogoUrl, sniffLogoFormat, logoDataUri, MAX_LOGO_BYTES, SITE_URL } from './og-logo'
+import { isAllowedLogoUrl, sniffLogoFormat, logoDataUri, MAX_LOGO_BYTES } from './og-logo'
 
 // Image d'aperçu des liens partagés (LinkedIn, X, Slack, WhatsApp…), produite par le serveur Next.js :
-// les réseaux ne vont jamais chercher le logo sur Appwrite eux-mêmes, ils reçoivent un PNG 1200 × 630
-// servi par www.mybestconsultant.fr (fichiers opengraph-image.tsx des routes).
+// les réseaux ne vont jamais chercher le logo sur Appwrite eux-mêmes, ils reçoivent un PNG servi par
+// www.mybestconsultant.fr (fichiers opengraph-image.tsx des routes).
+// Carré et petit : LinkedIn affiche alors l'image en vignette à gauche du titre et du site (demande du
+// 2026-11-30) ; une image large (1200 × 630) deviendrait une bannière au-dessus du titre.
 
-export const OG_SIZE = { width: 1200, height: 630 }
+export const OG_SIZE = { width: 400, height: 400 }
 
-// Couleurs de la marque (AGENTS.md : anthracite + orange). L'image n'est pas une page : les variables CSS
+// Couleur de la marque (AGENTS.md : anthracite). L'image n'est pas une page : les variables CSS
 // du thème du site n'y existent pas.
 const ANTHRACITE = '#2C2C2E'
-const ORANGE = '#F97316'
-const MUTED = '#6B6B70'
-const HAIRLINE = '#E5E5E7'
 
 const LOGO_TIMEOUT_MS = 5_000
 
@@ -49,39 +48,17 @@ function clip(text: string, max: number): string {
   return clean.length > max ? clean.slice(0, max - 1).trimEnd() + '…' : clean
 }
 
-export function renderPreview(opts: {
-  logo: string | null
-  /** Écrit à la place du logo quand il manque. */
-  name: string
-  title: string
-  subtitle?: string
-}): ImageResponse {
-  const domain = new URL(SITE_URL).host.replace(/^www\./, '')
-  const title = clip(opts.title, 110)
+/** Logo seul, centré sur fond blanc ; sans logo lisible, le nom écrit à sa place. */
+export function renderLogo(opts: { logo: string | null; name: string }): ImageResponse {
   return new ImageResponse(
     (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', background: '#FFFFFF', color: ANTHRACITE }}>
-        <div style={{ height: 10, width: '100%', background: ORANGE, display: 'flex' }} />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '56px 80px 48px' }}>
-          <div style={{ height: 140, display: 'flex', alignItems: 'center' }}>
-            {opts.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element -- rendu Satori (ImageResponse), pas une page
-              <img src={opts.logo} alt="" width={460} height={140} style={{ objectFit: 'contain', objectPosition: 'left center' }} />
-            ) : (
-              <div style={{ fontSize: 52, letterSpacing: -1, display: 'flex' }}>{clip(opts.name, 40)}</div>
-            )}
-          </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <div style={{ fontSize: title.length > 60 ? 52 : 64, lineHeight: 1.15, display: 'flex' }}>{title}</div>
-            {opts.subtitle ? (
-              <div style={{ fontSize: 30, color: MUTED, marginTop: 20, display: 'flex' }}>{clip(opts.subtitle, 90)}</div>
-            ) : null}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', borderTop: `1px solid ${HAIRLINE}`, paddingTop: 24, fontSize: 26, color: MUTED }}>
-            <div style={{ width: 12, height: 12, borderRadius: 6, background: ORANGE, marginRight: 14, display: 'flex' }} />
-            {domain}
-          </div>
-        </div>
+      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#FFFFFF', color: ANTHRACITE }}>
+        {opts.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- rendu Satori (ImageResponse), pas une page
+          <img src={opts.logo} alt="" width={320} height={320} style={{ objectFit: 'contain' }} />
+        ) : (
+          <div style={{ display: 'flex', fontSize: 34, lineHeight: 1.2, textAlign: 'center', padding: 24, maxWidth: '100%' }}>{clip(opts.name, 40)}</div>
+        )}
       </div>
     ),
     OG_SIZE,
