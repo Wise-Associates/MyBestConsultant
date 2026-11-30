@@ -1,5 +1,5 @@
 import { getActiveJobs } from '@/lib/appwrite/jobs'
-import { canonicalCallbackUrl, getSocialConfig, isBufferConfigured, isDevToolsEnabled, isDiffusionConfigured, isMakeConfigured, listRecentPosts } from '@/lib/social'
+import { bufferLinkedNetworks, canonicalCallbackUrl, getSocialConfig, isBufferConfigured, isDevToolsEnabled, isDiffusionConfigured, isMakeConfigured, listRecentPosts } from '@/lib/social'
 import { getLLMConfig } from '@/lib/ai/llm-config-store'
 import { isSceneStorageConfigured } from '@/lib/social-poster/store'
 import { SocialClient } from './social-client'
@@ -18,7 +18,7 @@ export default async function SocialAdminPage() {
       initialConfig={config}
       initialPosts={posts}
       jobs={jobs.slice(0, 100).map(j => ({ id: j.$id, title: j.title, company: j.companyName ?? '' }))}
-      env={{ configured: isDiffusionConfigured() }}
+      env={{ configured: isDiffusionConfigured(), bufferNetworks: bufferLinkedNetworks() }}
       devPanel={dev ? (
         <SocialDevPanel
           env={{ buffer: isBufferConfigured(), webhook: (process.env.MAKE_SOCIAL_WEBHOOK_URL ?? '').startsWith('https://'), secret: (process.env.SOCIAL_WEBHOOK_SECRET ?? '').length >= 16, configured: isMakeConfigured() }}

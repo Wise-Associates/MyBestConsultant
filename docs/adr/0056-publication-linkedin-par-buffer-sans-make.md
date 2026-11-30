@@ -52,3 +52,32 @@ passer par Make et refaire ce scénario dans la plateforme, avec le compte Buffe
 - Mise en place : `BUFFER_API_KEY` et `BUFFER_LINKEDIN_CHANNEL_ID` dans `.env.local`, en portée Preview de Vercel, et
   dans `/etc/mybestconsultant/app.env` sur le VPS (un humain) avant la mise en production ; relancer l'application ;
   « Envoyer un test » sur `/admin/social` ; puis « Relancer » les publications restées en échec pendant la panne.
+
+## Mise à jour du 2026-11-26 : Facebook, Instagram et X par Buffer
+
+Demande : publier aussi les offres sur les autres réseaux, avant l'agent « community manager ».
+
+- **Un canal Buffer par réseau**, facultatif : `BUFFER_FACEBOOK_CHANNEL_ID`, `BUFFER_INSTAGRAM_CHANNEL_ID`,
+  `BUFFER_X_CHANNEL_ID` (`CHANNEL_ENV`, `src/lib/buffer.ts`). Le canal LinkedIn reste obligatoire pour passer par
+  Buffer : sans lui, l'ancien circuit (Make, puis LinkedIn direct en secours) garde la main, comme avant.
+- **`deliverViaBuffer`** publie en parallèle, sur chaque réseau coché dans `/admin/social` qui a son canal, le texte
+  propre au réseau (`captions`, déjà rédigé par `buildContent`) et la même affiche ; un réseau coché sans canal est
+  « sauté » avec la variable à définir (`planBufferDelivery`, testé). Un réseau en échec n'empêche pas les autres :
+  publication « partielle ».
+- **Métadonnées exigées par Buffer** (schéma GraphQL lu le 2026-11-26) : Facebook `metadata.facebook.type = post` ;
+  Instagram `metadata.instagram.type = post` et `shouldShareToFeed = true` (déjà dans le guide Make) ; rien pour X.
+  Le canal X a le service `twitter` chez Buffer : « Envoyer un test » vérifie le service de chaque canal configuré.
+- **Longueurs** (guide « Character limits » de Buffer) : Instagram 2 196, chaque retour à la ligne comptant double
+  (`instagramLength`, légende ramenée à 2 150) ; X 280, chaque lien valant 23 (`xLength`, inchangé) ; Facebook
+  5 000 (légende de 2 900 au plus, inchangée).
+- **« Relancer » ne republie pas un réseau déjà publié** : la relance garde les résultats « publiés » de l'essai
+  précédent et `deliverViaBuffer` ne renvoie que les autres. Avant, une relance après un échec sur Instagram aurait
+  republié LinkedIn. Avec Make, rien ne change : Make reçoit toujours toute la publication et ses résultats
+  repartent de zéro. Limite connue : si l'écriture des résultats de Buffer échoue juste après l'envoi, la publication
+  reste « envoyée » sans eux, et une relance republierait ces réseaux (rare : la base doit être injoignable à ce moment).
+- **Instagram** : la légende renvoie au « lien dans la bio » ; le lien de la bio du compte est à régler à la main.
+  Un compte Instagram personnel n'accepte que les notifications de Buffer (`schedulingType: notification`) : il faut
+  un compte professionnel.
+- Mise en place : relier chaque compte à Buffer, puis définir sa variable (fichier local, portée Preview de Vercel,
+  `/etc/mybestconsultant/app.env` sur le VPS par un humain), relancer l'application, « Envoyer un test », puis cocher le
+  réseau dans `/admin/social`. Retirer une variable = réseau « sauté ».

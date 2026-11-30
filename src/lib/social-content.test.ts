@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DEFAULT_PUBLISHER_INTRO, DEFAULT_SOCIAL_CONFIG, boldText, brandPresentation, buildContent, networkHashtags, normalizeCopy, offerHashtags, roleHashtag, SOCIAL_CONTEXT_MAX, sanitizeSocialConfig, tenderProject, toHashtag,
+  DEFAULT_PUBLISHER_INTRO, DEFAULT_SOCIAL_CONFIG, boldText, brandPresentation, buildContent, instagramLength, networkHashtags, normalizeCopy, offerHashtags, roleHashtag, SOCIAL_CONTEXT_MAX, sanitizeSocialConfig, tenderProject, toHashtag,
   type CopyDraft, type JobLite,
 } from './social-content'
 
@@ -339,6 +339,18 @@ describe('textes rédigés par l’IA', () => {
     assert.ok(image.skills.every(s => s.length <= 40), image.skills.join(' | '))
     assert.ok(captions.instagram.includes('Capacité à travailler en équipe pluridisciplinaire'))
     assert.ok(captions.facebook.includes(mission))
+  })
+
+  it('tient la légende Instagram sous la limite de Buffer, chaque retour à la ligne comptant double', () => {
+    const missions = Array.from({ length: 40 }, (_, i) => `Mission ${i + 1} : piloter un chantier de gouvernance des données avec les équipes`)
+    const draft = normalizeCopy({ missionBullets: missions, profileBullets: ['Gouvernance des données'] }, job)
+    const { captions } = buildContent(job, { ...draft, missionBullets: missions }, DEFAULT_SOCIAL_CONFIG, opts)
+    assert.ok(instagramLength(captions.instagram) <= 2196, String(instagramLength(captions.instagram)))
+    assert.ok(captions.instagram.endsWith('…'))
+  })
+
+  it('compte les retours à la ligne double dans la longueur Instagram', () => {
+    assert.equal(instagramLength('a\nb\n\nc'), 9)
   })
 })
 
