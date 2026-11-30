@@ -100,10 +100,11 @@ un candidat d'une autre ville passait de 60 à 78). Retirer ★ reste possible, 
 **Confidentialité** : les critères sont montrés à ceux qui ouvrent l'offre publiée (son organisation ; pour un AO de la
 plateforme, publié sous l'organisation « admin », l'admin seulement à ce jour). Une version anonymisée ne doit pas y
 laisser le client, pour le jour où l'offre serait montrée plus largement : l'IA qui les propose reçoit l'AO aux noms du
-client remplacés (« le client »), comme celle de la version publiée ; la relecture signale en rouge un nom du client
-dans les critères ; la publication est refusée si un libellé, un nom de critère ou un autre intitulé nomme encore le
-client — noms connus et noms retirés par l'IA de la version, comme pour le texte publié (revue de sécurité du même
-jour). Le nom d'un critère ajouté, saisi dans le navigateur, ne va pas dans les consignes de la notation, seulement dans
+client remplacés (« le client »), comme celle de la version publiée. **Depuis le 2026-11-30, les critères ne sont plus
+anonymisés à la relecture ni à la publication** (demande de l'utilisateur : le matching ne doit jamais être bloqué par
+l'anonymisation) : la relecture ne signale plus un nom du client dans les critères et la publication ne refuse plus un
+libellé, un nom de critère ou un autre intitulé qui le nomme (refus ajouté par la revue de sécurité du 2026-11-24). Les
+critères ne sont pas publiés : seule l'organisation de l'offre les voit. Le nom d'un critère ajouté, saisi dans le navigateur, ne va pas dans les consignes de la notation, seulement dans
 les critères de l'offre du message (données).
 
 **Correctif lié** : le dernier sourcing d'un AO était enregistré coupé à 5 000 caractères, au milieu du JSON : illisible,
