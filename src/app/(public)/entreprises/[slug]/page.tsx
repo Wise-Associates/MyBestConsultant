@@ -24,7 +24,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     alternates: { canonical: `${BASE_URL}/entreprises/${brand.slug}` },
     openGraph: {
       title: `${brand.name} recrute`, description: desc, type: 'website',
-      ...(brand.profile.coverUrl ? { images: [brand.profile.coverUrl] } : {}),
     },
   }
 }
