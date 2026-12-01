@@ -16,12 +16,19 @@ const ANTHRACITE = '#2C2C2E'
 
 const LOGO_TIMEOUT_MS = 5_000
 
+// Le seul logo des aperçus, sur toutes les pages (demande du 2026-12-01 : « only this logo on every publication
+// in LinkedIn ») : ni logo d'entreprise, ni couverture de page employeur, ni logo de l'en-tête du site.
+// Remplacer le fichier dans Appwrite garde l'adresse ; changer de fichier = changer cette adresse.
+const PREVIEW_LOGO_URL =
+  'https://appwrite.mybestconsultant.fr/v1/storage/buckets/logos/files/6afeb628c8387366db94/view?project=bestconsultant'
+const PREVIEW_NAME = 'MyBestConsultant'
+
 /**
  * Télécharge le logo (Appwrite du site seulement) et le rend dessinable. `null` quand il n'y en a pas,
  * qu'il est refusé ou illisible : l'image écrit alors le nom du site. Un échec est journalisé (adresse
  * du logo seulement, publique) : un logo qui ne s'affiche plus dans les aperçus doit se voir dans les logs.
  */
-export async function loadLogo(url: string | undefined): Promise<string | null> {
+async function loadLogo(url: string | undefined): Promise<string | null> {
   if (!url) return null
   if (!isAllowedLogoUrl(url, process.env.APPWRITE_ENDPOINT)) {
     console.warn(`[og-image] logo ignoré (hors de l'Appwrite du site) : ${url}`)
@@ -49,7 +56,7 @@ function clip(text: string, max: number): string {
 }
 
 /** Logo seul, centré sur fond blanc ; sans logo lisible, le nom écrit à sa place. */
-export function renderLogo(opts: { logo: string | null; name: string }): ImageResponse {
+function renderLogo(opts: { logo: string | null; name: string }): ImageResponse {
   return new ImageResponse(
     (
       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#FFFFFF', color: ANTHRACITE }}>
@@ -63,4 +70,9 @@ export function renderLogo(opts: { logo: string | null; name: string }): ImageRe
     ),
     OG_SIZE,
   )
+}
+
+/** Image d'aperçu de toutes les pages : le logo de la plateforme, ou son nom s'il est illisible. */
+export async function renderPreviewLogo(): Promise<ImageResponse> {
+  return renderLogo({ logo: await loadLogo(PREVIEW_LOGO_URL), name: PREVIEW_NAME })
 }
