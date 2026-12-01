@@ -561,8 +561,8 @@ l'application ni Internet. `mbc-deploy` crée `cotation-demo` s'il manque.
 
 Tant que le DNS de `demo.elisiia.com` ne pointe pas vers ce serveur, le journal de Caddy montre des échecs de
 certificat pour ce nom : c'est normal, et sans effet sur les autres certificats. Tant que la démo n'est pas déployée,
-ce nom répond 502. La retirer : partie 11 du guide de la démo (bloc, réseau et sa création ici, puis
-`mbc-deploy proxy`, et seulement ensuite `docker network rm cotation-demo`).
+ce nom répond 502. La retirer : partie « Fin de la démo » du guide de la démo (bloc, réseau et sa création ici,
+puis `mbc-deploy proxy`, et seulement ensuite `docker network rm cotation-demo`).
 
 ### Surveillance
 
