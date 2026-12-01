@@ -45,7 +45,7 @@ Internet ──► Caddy (ports 80 et 443, HTTPS) ──► mbc-app-blue  ou  mb
 |---|---|
 | `Dockerfile`, `.dockerignore` | Image de l'application (Next.js en mode `standalone`) |
 | `deploy/compose.app.yml` | Conteneur de l'application (une couleur), durci : lecture seule, sans privilège, sans port publié |
-| `deploy/compose.proxy.yml`, `deploy/caddy/Caddyfile` | Caddy : HTTPS, redirection du domaine nu, en-têtes, limites ; sert aussi `wise-associates.fr` (9, « Site Wise Associates ») |
+| `deploy/compose.proxy.yml`, `deploy/caddy/Caddyfile` | Caddy : HTTPS, redirection du domaine nu, en-têtes, limites ; sert aussi `wise-associates.fr` (9, « Site Wise Associates ») et `demo.elisiia.com` (9, « Démo Cotation ») |
 | `deploy/mbc-deploy.sh` | Déploiement sans coupure, retour arrière, état |
 | `deploy/crontab`, `deploy/mbc-cron.sh` | Tâches planifiées (remplacent les `crons` de `vercel.json`) |
 | `.github/workflows/deploy-vps.yml` | « Déployer en production », lancé à la main : vérification, image, `prod` placée sur `main`, envoi et bascule |
@@ -59,9 +59,10 @@ Internet ──► Caddy (ports 80 et 443, HTTPS) ──► mbc-app-blue  ou  mb
 
 Le `docker-compose.yml` à la racine du dépôt est un ancien Appwrite local de développement : il ne sert pas ici.
 
-Le serveur héberge aussi la veille (`veille-marches-emplois`, sans Caddy) et le site Wise Associates
-(`wise-associates.fr`, dépôt TNP-Clone, servi par ce Caddy). Chacun a son guide `docs/deploiement-vps.md`, son
-script de déploiement et sa clé SSH ; leurs conteneurs ne sont pas sur le réseau `mbc`.
+Le serveur héberge aussi la veille (`veille-marches-emplois`, sans Caddy), le site Wise Associates
+(`wise-associates.fr`, dépôt TNP-Clone, servi par ce Caddy) et la démo Cotation (`demo.elisiia.com`, dépôt
+MagaVis/POC_AFD_COTATION_DEMO, servie par ce Caddy). Chacun a son guide `docs/deploiement-vps.md`, son script de
+déploiement et sa clé SSH ; leurs conteneurs ne sont pas sur le réseau `mbc`.
 
 ## 2. Le serveur
 
@@ -534,6 +535,35 @@ Tant que le DNS de `wise-associates.fr` pointe vers l'ancien hébergement, le jo
 certificat pour ces deux noms : c'est normal, et sans effet sur les certificats de MyBestConsultant. Tant que le
 conteneur `wise-site` n'existe pas, ce site répond 502, MyBestConsultant n'en est pas affecté.
 
+### Démo Cotation
+
+Caddy sert aussi `demo.elisiia.com` (dernier bloc de `deploy/caddy/Caddyfile`) : le proxy `cotation-proxy` de la
+démo Cotation, déployée par le dépôt MagaVis/POC_AFD_COTATION_DEMO (son guide `docs/deploiement-vps.md`, son
+ADR 0002), sur le réseau Docker **interne** `cotation-demo`, que Caddy rejoint en plus de `mbc` et `wise-site`
+(`deploy/compose.proxy.yml`). Ce proxy demande un compte à chaque invité et ne laisse passer que la consultation ;
+l'API et l'interface de la démo sont sur un autre réseau interne, que Caddy ne rejoint pas. La démo n'atteint ni
+l'application ni Internet. `mbc-deploy` crée `cotation-demo` s'il manque.
+
+**Mise en place, une fois, dans cet ordre** (mêmes raisons que pour le site Wise Associates ci-dessus) :
+
+1. Sur le serveur, avant la mise en production qui apporte ce bloc (sans effet s'il existe déjà) :
+   `sudo docker network inspect cotation-demo > /dev/null 2>&1 || sudo docker network create --internal cotation-demo`.
+2. Mise en production (« Déployer en production »). Le journal signale que `mbc-deploy.sh` diffère de la copie
+   installée et que `compose.proxy.yml` a changé.
+3. `sudo install -m 755 /opt/mybestconsultant/repo/deploy/mbc-deploy.sh /usr/local/bin/mbc-deploy`.
+4. Hors des heures de travail : `sudo -u deploy mbc-deploy proxy` (Caddy recréé, coupure de quelques secondes).
+5. Vérifier :
+
+   ```bash
+   sudo docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' mbc-caddy   # cotation-demo mbc wise-site
+   curl -sI https://www.mybestconsultant.fr | head -1                                               # HTTP/2 200
+   ```
+
+Tant que le DNS de `demo.elisiia.com` ne pointe pas vers ce serveur, le journal de Caddy montre des échecs de
+certificat pour ce nom : c'est normal, et sans effet sur les autres certificats. Tant que la démo n'est pas déployée,
+ce nom répond 502. La retirer : partie 11 du guide de la démo (bloc, réseau et sa création ici, puis
+`mbc-deploy proxy`, et seulement ensuite `docker network rm cotation-demo`).
+
 ### Surveillance
 
 Vercel signalait les pannes ; plus personne ne le fait. Mettez en place une sonde externe (UptimeRobot, Better Stack…)
@@ -542,8 +572,8 @@ sur `https://www.mybestconsultant.fr/logo.png` toutes les minutes, avec alerte p
 ### Sauvegarde
 
 Rien à sauvegarder sur le serveur hormis `app.env` (gestionnaire de mots de passe de l'équipe). Serveur perdu : un
-nouveau serveur, ce guide (parties 3 et 4, `VPS_HOST` et `VPS_SSH_KNOWN_HOSTS` à changer), Run workflow, DNS. La veille
-et le site Wise Associates se réinstallent ensuite avec leurs propres guides.
+nouveau serveur, ce guide (parties 3 et 4, `VPS_HOST` et `VPS_SSH_KNOWN_HOSTS` à changer), Run workflow, DNS. La veille,
+le site Wise Associates et la démo Cotation se réinstallent ensuite avec leurs propres guides.
 Les sauvegardes d'Appwrite restent celles de son serveur.
 
 ### Ce qui protège la production
