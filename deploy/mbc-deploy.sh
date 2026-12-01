@@ -92,10 +92,12 @@ trap '' HUP PIPE
 exec > >(tee -p "$LOG" >&2) 2>&1
 
 # Réseaux de Caddy (compose.proxy.yml), créés s'ils manquent (serveur neuf ou reconstruit), avant tout démarrage de
-# Caddy, « proxy » compris : « mbc » pour l'application ; « wise-site », interne (ni Internet ni l'application), pour
-# le site Wise Associates (dépôt TNP-Clone), dont le script de déploiement refuse un réseau non interne.
+# Caddy, « proxy » compris : « mbc » pour l'application ; « wise-site » et « cotation-demo », internes (ni Internet ni
+# l'application), pour le site Wise Associates (dépôt TNP-Clone) et la démo Cotation (dépôt
+# MagaVis/POC_AFD_COTATION_DEMO), dont les scripts de déploiement refusent un réseau non interne.
 docker network inspect "$NETWORK" > /dev/null 2>&1 || docker network create "$NETWORK" > /dev/null
 docker network inspect wise-site > /dev/null 2>&1 || docker network create --internal wise-site > /dev/null
+docker network inspect cotation-demo > /dev/null 2>&1 || docker network create --internal cotation-demo > /dev/null
 
 if [[ $action == proxy ]]; then
   # Recréer Caddy coupe le site quelques secondes : jamais pendant un déploiement, seulement par cette commande.

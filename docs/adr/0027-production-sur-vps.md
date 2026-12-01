@@ -8,6 +8,9 @@
 - Mise à jour du 2026-11-09 : ce Caddy sert aussi `wise-associates.fr` (site du dépôt TNP-Clone, son ADR 0003), par
   un réseau Docker interne `wise-site` qu'il est seul à partager avec ce site ; `mbc-deploy` crée ce réseau s'il
   manque (guide, partie 9 « Site Wise Associates »).
+- Mise à jour du 2026-12-01 : même principe pour `demo.elisiia.com` (démo Cotation, dépôt
+  MagaVis/POC_AFD_COTATION_DEMO, son ADR 0002), par le réseau interne `cotation-demo` (guide, partie 9 « Démo
+  Cotation »).
 
 ## Contexte
 

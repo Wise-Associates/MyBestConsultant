@@ -1,7 +1,8 @@
 # Proxy de production de MyBestConsultant (ADR 0027, docs/deploiement-vps.md).
 # Caddy obtient et renouvelle seul les certificats HTTPS, dès que le DNS de chaque nom pointe vers ce serveur.
 # Après une modification : elle est appliquée au déploiement suivant (mbc-deploy recharge Caddy).
-# Il sert aussi le site Wise Associates (dépôt TNP-Clone) : blocs en fin de fichier.
+# Il sert aussi le site Wise Associates (dépôt TNP-Clone) et la démo Cotation (dépôt MagaVis/POC_AFD_COTATION_DEMO) :
+# blocs en fin de fichier.
 
 # Adresse canonique : www (comme sur Vercel). Le domaine nu redirige.
 mybestconsultant.fr {
@@ -50,4 +51,22 @@ www.wise-associates.fr {
 
 	# Arrêté ou absent, le conteneur fait répondre 502 à ce site seulement.
 	reverse_proxy wise-site:3000
+}
+
+# Démo Cotation (dépôt MagaVis/POC_AFD_COTATION_DEMO, son ADR 0002 et son docs/deploiement-vps.md) : conteneur
+# cotation-proxy, déployé par cotation-deploy, joint par le réseau interne cotation-demo (compose.proxy.yml). Ce proxy
+# demande un compte à chaque invité, puis ne laisse passer que la consultation ; ce bloc ne fait que le HTTPS. Tant que
+# le DNS de demo.elisiia.com ne pointe pas ici, Caddy n'obtient pas ce certificat et réessaie seul (sans effet sur
+# les autres sites) ; tant que la démo n'est pas déployée, ce nom répond 502.
+demo.elisiia.com {
+	# Sans includeSubDomains : les autres noms d'elisiia.com gardent leur propre réglage.
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Seuls envois des invités : deux calculs en JSON de quelques Ko (le proxy de la démo refuse tout le reste).
+	request_body {
+		max_size 1MB
+	}
+
+	# Arrêtée ou absente, la démo fait répondre 502 à ce nom seulement.
+	reverse_proxy cotation-proxy:8080
 }
