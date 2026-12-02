@@ -69,3 +69,33 @@ consigne sans guillemets ni caractères de contrôle.
 - Mise en place : bucket `social_scenes` créé par `npm run schema:push -- dev|prod` (ADR 0017, qui remplace le script
   `social:setup` du 2026-10-23), puis `APPWRITE_STORAGE_SOCIAL_SCENES`.
   Le code fonctionne sans (affiches sans photo).
+
+## Mise à jour du 2026-12-02 : affiche lumineuse
+
+Demande de l'utilisateur : « plus de lumière, de sourires et d'énergie », puis « plus d'énergie, des couleurs plus
+attirantes, comme l'image de référence », pour l'affiche des offres publiées (publication d'un AO et « Publier un job »,
+même affiche). Référence : photo de bureau ensoleillée, collègues qui rient ensemble ; panneau presque noir à droite,
+titre en capitales penchées, icônes, bouton orange → jaune, vague orange et coin jaune en bas.
+
+- **Photo** (`scenePrompt`, `rules.ts`) : lumière dorée du soleil, couleurs chaudes et saturées (pas pâles, pas
+  froides, pas de murs blancs), trois personnes serrées qui rient, visages en grand, une chemise et quelques détails
+  orange, toujours le métier de l'offre. **Portrait** `1024x1536` (au lieu de `1536x1024`), groupe dans la moitié
+  gauche (le bord du panneau, relevé sur la référence, est à 59 % de la largeur en haut, 51 % au milieu, puis s'évase vers la gauche en bas, jusqu'à 40 %, par-dessus la
+  vague orange (« une petite courbe en bas ») ;
+  « réduire le haut du panneau, plus de place pour les personnes »). Toujours aucun texte dans l'image. Un premier essai (« plein jour, tons clairs ») donnait une photo pâle.
+- **Affiche avec photo** (`PhotoPoster`, `poster.tsx`) : photo sur toute l'affiche, sans voile sombre (une lueur orange
+  en bas la réchauffe) ; panneau `#1B1F22` à droite, bord en courbe souligné comme sur la première référence (un
+  croissant orange large en haut, effilé jusqu'à mi-hauteur, puis un filet or sur tout le bord, plus épais en bas) ; vague orange en bas à gauche, coin jaune en bas à
+  droite. Dans le panneau, répartis sur toute la hauteur : l'entreprise en capitales, dernier mot en orange, trait
+  effilé ; le titre en capitales penchées (chaque mot incliné de 8° : aucune police Inter ExtraBold italique dans le
+  dépôt, et incliner tout le bloc décalerait les lignes), trait effilé ; l'accroche ; les conditions en icônes au trait
+  (lieu, contrat, télétravail, rémunération sans son libellé : `posterFacts`, trois par ligne au plus, `factRows`) ; le
+  profil, chaque ligne suivie d'une barre orange ; « Postulez en ligne → » sur toute la largeur. Couleurs relevées sur
+  la référence : orange `#F88300` et jaune `#FDAC03` (bouton, traits, icônes), vague `#E9570E`, coin `#FDB400`. Toujours
+  sans logo ni nom du site (demande du 2026-11-26). Taille du titre : `panelTitleFontSize` (longueur et mot le plus
+  long, qui doit tenir sur une ligne du panneau). Règles testées dans `rules.test.ts`.
+- **Affiche sans photo** (`PlainPoster` : OpenAI indisponible, quota atteint, exemple de `/admin/social`) : inchangée.
+- Dans un `<svg>`, Satori ne dessine que des éléments SVG écrits en clair : un composant React à l'intérieur fait
+  disparaître tout le dessin, sans erreur.
+- Une photo déjà enregistrée (paysage) est recadrée au centre dans la nouvelle mise en page si son affiche est de
+  nouveau téléchargée ; les réseaux ont déjà la leur. Aucune variable ni structure à changer.

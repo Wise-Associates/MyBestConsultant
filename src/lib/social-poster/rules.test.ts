@@ -2,8 +2,9 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   QUEUED_MAX_MS, isQueuedOverdue, parsePosterImage, posterCacheControl, posterTarget, posterUrl, sceneFailureReason, scenePrompt, sceneTimeoutMs,
-  titleFontSize,
+  PANEL_TEXT_WIDTH, UPPERCASE_CHAR_EM, factRows, panelTitleFontSize, posterFacts, titleFontSize,
 } from './rules'
+import { SAMPLE_JOB, conditionLines } from '../social-content'
 
 const IMAGE = {
   title: 'Architecte Cloud AWS',
@@ -59,7 +60,70 @@ describe('titleFontSize', () => {
   })
 })
 
+describe('panelTitleFontSize', () => {
+  it('réduit le titre du panneau (en capitales) à mesure qu\'il s\'allonge', () => {
+    assert.equal(panelTitleFontSize('Data Engineer'), 70)
+    assert.equal(panelTitleFontSize('Architecte Cloud AWS'), 56)
+    assert.equal(panelTitleFontSize('Développeur Full Stack Java et Angular'), 51)
+    assert.equal(panelTitleFontSize('Consultant fonctionnel SAP S/4HANA Finance, contrôle de gestion et trésorerie'), 44)
+  })
+
+  it('garde le mot le plus long sur une ligne du panneau (un mot n\'est jamais coupé)', () => {
+    const size = panelTitleFontSize('Administrateur Infrastructure Microsoft Exchange')
+    assert.equal(size, 40)
+    assert.ok(size * 'ADMINISTRATEUR'.length * UPPERCASE_CHAR_EM <= PANEL_TEXT_WIDTH)
+  })
+
+  it('ne descend pas sous un minimum lisible, même pour un mot démesuré', () => {
+    assert.equal(panelTitleFontSize('x'.repeat(60)), 30)
+  })
+})
+
+describe('posterFacts', () => {
+  it('met le lieu puis les conditions, chacun avec son icône ; la rémunération sans son libellé', () => {
+    assert.deepEqual(posterFacts({ ...IMAGE, facts: ['Freelance', 'Hybride', 'TJM : 650 €/jour'] }), [
+      { icon: 'location', label: 'Paris' }, { icon: 'contract', label: 'Freelance' },
+      { icon: 'remote', label: 'Hybride' }, { icon: 'pay', label: '650 €/jour' },
+    ])
+  })
+
+  it('reconnaît chaque mode de travail écrit par conditionLines (libellés tenus d\'accord)', () => {
+    for (const remote of ['onsite', 'hybrid', 'remote']) {
+      const facts = conditionLines({ ...SAMPLE_JOB, remote, salary: undefined }).filter(l => !l.startsWith('📍'))
+      assert.deepEqual(posterFacts({ ...IMAGE, location: '', facts }).map(f => f.icon), ['contract', 'remote'], remote)
+    }
+  })
+
+  it('reconnaît un salaire annuel et se passe du lieu', () => {
+    const facts = conditionLines({ ...SAMPLE_JOB, contractType: 'cdi', remote: undefined, salary: 55000 }).filter(l => !l.startsWith('📍'))
+    const shown = posterFacts({ ...IMAGE, location: '', facts })
+    assert.deepEqual(shown.map(f => f.icon), ['contract', 'pay'])
+    assert.match(shown[1].label, /^55.000 €\/an$/)
+  })
+
+  it('garde quatre conditions au plus', () => {
+    assert.equal(posterFacts({ ...IMAGE, facts: ['CDI', 'Hybride', 'Salaire : 50 000 €/an', 'Autre'] }).length, 4)
+  })
+})
+
+describe('factRows', () => {
+  it('met trois conditions au plus sur une ligne, quatre en deux lignes de deux', () => {
+    assert.deepEqual(factRows([]), [])
+    assert.deepEqual(factRows(['a']), [['a']])
+    assert.deepEqual(factRows(['a', 'b', 'c']), [['a', 'b', 'c']])
+    assert.deepEqual(factRows(['a', 'b', 'c', 'd']), [['a', 'b'], ['c', 'd']])
+  })
+})
+
 describe('scenePrompt', () => {
+  it('demande une photo chaude, saturée et joyeuse, groupe à gauche (le panneau des textes couvre la droite)', () => {
+    const prompt = scenePrompt(IMAGE)
+    assert.match(prompt, /warm golden sunlight/i)
+    assert.match(prompt, /laughing and smiling/i)
+    assert.match(prompt, /not washed out/i)
+    assert.match(prompt, /inside the left half of the frame/i)
+  })
+
   it('décrit le métier et interdit tout texte dans l\'image (les textes sont écrits par la plateforme)', () => {
     const prompt = scenePrompt(IMAGE)
     assert.match(prompt, /"Architecte Cloud AWS"/)

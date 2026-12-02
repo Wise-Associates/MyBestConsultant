@@ -81,12 +81,55 @@ export function parsePosterImage(raw: unknown): PostImage | null {
   }
 }
 
-/** Taille du titre selon sa longueur : il doit tenir sur trois lignes au plus dans la largeur de l'affiche. */
+/** Affiche sans photo : taille du titre selon sa longueur, pour tenir sur trois lignes au plus dans la largeur de l'affiche. */
 export function titleFontSize(title: string): number {
   if (title.length <= 22) return 104
   if (title.length <= 36) return 88
   if (title.length <= 52) return 72
   return 60
+}
+
+/** Affiche avec photo : largeur des textes dans le panneau de droite (poster.tsx). */
+export const PANEL_TEXT_WIDTH = 420
+// Largeur d'une capitale d'Inter ExtraBold, en em, prise large (« M », « W ») : le titre du panneau est en capitales,
+// comme sur l'affiche de référence ; mesurée sur des intitulés réels rendus par poster.tsx.
+export const UPPERCASE_CHAR_EM = 0.74
+const PANEL_TITLE_MIN = 30
+
+/**
+ * Affiche avec photo : taille du titre (en capitales) dans le panneau, selon sa longueur (six lignes au plus) et son mot
+ * le plus long, qui doit tenir sur une ligne (le rendu ne coupe pas un mot : il déborderait du panneau).
+ */
+export function panelTitleFontSize(title: string): number {
+  const byLength = title.length <= 14 ? 80 : title.length <= 26 ? 66 : title.length <= 42 ? 54 : 44
+  const longestWord = Math.max(1, ...title.split(/\s+/).map(w => w.length))
+  const byWord = Math.floor(PANEL_TEXT_WIDTH / (longestWord * UPPERCASE_CHAR_EM))
+  return Math.max(PANEL_TITLE_MIN, Math.min(byLength, byWord))
+}
+
+export type PosterFactIcon = 'location' | 'contract' | 'remote' | 'pay'
+export interface PosterFact { icon: PosterFactIcon; label: string }
+
+// Libellés du télétravail écrits par conditionLines (REMOTE, social-content.ts) ; un test vérifie qu'ils concordent.
+const REMOTE_FACTS = new Set(['Présentiel', 'Hybride', 'Full remote'])
+
+/**
+ * Conditions de l'offre en ligne d'icônes (affiche avec photo, comme « IA | Recrutement | Innovation » de la référence) :
+ * le lieu, puis les conditions enregistrées (contrat, télétravail, rémunération — conditionLines). La rémunération perd
+ * son libellé (« TJM : 650 €/jour » → « 650 €/jour ») : l'icône le dit, et la colonne est étroite.
+ */
+export function posterFacts(image: PostImage): PosterFact[] {
+  const facts: PosterFact[] = image.location ? [{ icon: 'location', label: image.location }] : []
+  for (const fact of image.facts) {
+    if (fact.includes('€')) facts.push({ icon: 'pay', label: fact.replace(/^[^:]*:\s*/, '') })
+    else facts.push({ icon: REMOTE_FACTS.has(fact) ? 'remote' : 'contract', label: fact })
+  }
+  return facts.slice(0, 4)
+}
+
+/** Répartition des conditions en lignes : trois au plus sur une ligne, quatre en deux lignes de deux. */
+export function factRows<T>(facts: T[]): T[][] {
+  return facts.length <= 3 ? (facts.length ? [facts] : []) : [facts.slice(0, 2), facts.slice(2, 4)]
 }
 
 /**
@@ -99,12 +142,19 @@ export function scenePrompt(image: PostImage): string {
   const clean = (s: string, max: number) => s.replace(/["“”«»\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
   const title = clean(image.title, 120)
   const skills = image.skills.length ? `, key skills: ${image.skills.map(k => clean(k, 40)).join(', ')}` : ''
+  // Lumière, sourires, énergie : demande de l'utilisateur du 2026-12-02, d'après des affiches de référence (photo de bureau
+  // en plein jour, collègues qui rient ensemble). Portrait : la photo occupe la gauche de l'affiche, le panneau des textes
+  // couvre la droite (poster.tsx).
+  // Second essai du même jour : la première photo générée était pâle (murs blancs, tons froids, personnes coupées par le
+  // panneau) ; la référence a des couleurs chaudes et saturées et un groupe serré, visages en grand.
   return [
-    `Photorealistic, cinematic editorial photograph for a job advertisement, matching this exact role: "${title}"${skills}.`,
-    'Show the real environment, tools and activity of this job (examples: a data engineer at dual monitors with pipelines and dashboards; a cybersecurity consultant in a security operations room; a project manager leading a workshop at a whiteboard; a cloud architect reviewing architecture diagrams; a developer coding).',
-    'One or two diverse, natural, smiling professionals in smart business attire actively doing that work, candid confident expression, high-end editorial photography, shallow depth of field, modern premium office, warm orange-gold accent light (#E8A33D) and deep anthracite tones (#2C2C2E).',
-    'Landscape composition with the people in the upper and middle part; the bottom third darker and calm.',
-    'Absolutely no text, letters, numbers, logos, watermarks, signs or readable screens anywhere in the image.',
+    `Photorealistic, vibrant and joyful lifestyle photograph for a recruitment campaign, matching this exact role: "${title}"${skills}.`,
+    'Show the real environment, tools and activity of this job (examples: data engineers around a laptop; cybersecurity consultants in a security operations room; a project manager leading a lively workshop at a whiteboard; cloud architects sketching an architecture together; developers pair programming).',
+    'Three diverse professionals in smart casual attire, tightly grouped and leaning in together, genuinely laughing and smiling with big bright smiles, high energy, a candid moment of teamwork, looking at each other or at their work rather than at the camera; medium close shot, heads and shoulders large in the frame.',
+    'Warm golden sunlight streaming through large windows of a modern office, lush green plants, warm wood, one person wearing a bright orange or rust shirt, orange chairs and a few orange details in the background.',
+    'Rich, saturated, warm colors with strong contrast, premium advertising photography, shallow depth of field; not pastel, not washed out, not cold, not bluish, no plain white walls.',
+    'Vertical portrait composition: the whole group of people stays inside the left half of the frame, nobody in the right half; the right half of the frame is a soft out-of-focus warm office background.',
+    'Absolutely no text, letters, numbers, logos, watermarks, signs or readable screens anywhere in the image (any laptop screen is turned away or blurred).',
   ].join(' ')
 }
 

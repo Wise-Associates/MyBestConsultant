@@ -10,8 +10,9 @@ import { sceneFailureReason, scenePrompt } from './rules'
 const OPENAI_IMAGES_URL = 'https://api.openai.com/v1/images/generations'
 /** Le modèle qu'utilisait kie.ai ; OPENAI_IMAGE_MODEL permet d'en changer sans toucher au code. */
 const DEFAULT_IMAGE_MODEL = 'gpt-image-2'
-// 1536x1024 est accepté par tous les modèles « gpt-image » ; l'affiche en garde le haut (recadrage « cover »).
-const SCENE_SIZE = '1536x1024'
+// Portrait, accepté par tous les modèles « gpt-image » : la photo remplit l'affiche (recadrage « cover ») et le panneau
+// des textes en couvre la droite (poster.tsx). Avant le 2026-12-02 : 1536x1024, en haut de l'affiche.
+const SCENE_SIZE = '1024x1536'
 // Une génération prend 30 à 90 s ; au-delà, la publication part sans photo. Réduit au temps restant (sceneTimeoutMs).
 const SCENE_TIMEOUT_MS = 150_000
 const MAX_SCENE_BYTES = 8 * 1024 * 1024
