@@ -29,4 +29,10 @@ describe('renderPoster', () => {
     const long = { ...image, title: 'Consultant fonctionnel SAP S/4HANA Finance, contrôle de gestion et trésorerie — Île-de-France', tagline: 'Évoluez au cœur d’une équipe experte, à la hauteur de vos ambitions' }
     assert.deepEqual(pngSize(await renderPoster(long, null)), { width: POSTER_WIDTH, height: POSTER_HEIGHT })
   })
+
+  it('tient avec une photo, un intitulé très long et sans entreprise (panneau de droite)', async () => {
+    const scene = { bytes: new Uint8Array(readFileSync(path.join(process.cwd(), 'public', 'logo.png'))), mime: 'image/png' as const }
+    const long = { ...image, company: '', title: 'Administrateur Infrastructure Microsoft Exchange et Active Directory', tagline: 'Évoluez au cœur d’une équipe experte, à la hauteur de vos ambitions' }
+    assert.deepEqual(pngSize(await renderPoster(long, scene)), { width: POSTER_WIDTH, height: POSTER_HEIGHT })
+  })
 })
