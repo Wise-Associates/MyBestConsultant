@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   MAX_OFFERS_PER_RUN, OFFERS_PER_CALL, VIVIER_MATCH_MIN_SCORE, matchingOffers, mergeOfferScores, newOffersFor,
   VIVIER_MATCHING_SYSTEM, offerBatches, offersToCompare, parseOfferScores, parseVivierMatching, serializeOfferScores,
-  profileForAi, vivierMatchingPrompt, vivierScore, type OfferScore, type OfferToScore,
+  profileForAi, vivierMatchingPrompt, vivierScore, needsOfferScoring, STORED_SCORES_MAX_CHARS, type OfferScore, type OfferToScore,
 } from './vivier-matching'
 
 const offer = (id: string): OfferToScore => ({ $id: id, title: `Offre ${id}`, skills: ['Java'], location: 'Lyon', description: 'Mission fictive.' })
@@ -38,22 +38,58 @@ describe('vivier général : offres correspondant à un CV', () => {
 })
 
 describe('vivier général : scores enregistrés sur le CV', () => {
-  it('relit ce qu\'il a enregistré, sans raison pour les offres non correspondantes', () => {
+  it('relit ce qu\'il a enregistré, raisons comprises, sous 65 aussi (affichées par le Matching IA, ADR 0065)', () => {
     const stored = parseOfferScores(serializeOfferScores([score('a', 40, 'Trop junior'), score('b', 88, 'Java et Lyon')]))
-    assert.deepEqual(stored, [score('b', 88, 'Java et Lyon'), score('a', 40, '')])
+    assert.deepEqual(stored, [score('b', 88, 'Java et Lyon'), score('a', 40, 'Trop junior')])
   })
 
-  it('ne garde la raison que des 10 meilleures correspondances (taille de l\'attribut)', () => {
-    const many = Array.from({ length: 100 }, (_, i) => score(`offre-${i}`, 100 - (i % 30), 'x'.repeat(400)))
+  it('garde les raisons des meilleurs scores tant qu\'elles tiennent dans l\'attribut (20 000 caractères)', () => {
+    // 100 offres ouvertes (getOpenJobsOfTenant) aux identifiants d'AO et raisons de 300 caractères échappées.
+    const many = Array.from({ length: 100 }, (_, i) => score(`ao6ae0953500168aad7a${String(i).padStart(2, '0')}`, 100 - i, `"${'é'.repeat(298)}"`))
     const json = serializeOfferScores(many)
-    assert.ok(json.length < 20_000)
-    assert.equal(parseOfferScores(json).filter(s => s.reason).length, 10)
+    assert.ok(json.length <= STORED_SCORES_MAX_CHARS, `${json.length} caractères`)
+    const stored = parseOfferScores(json)
+    assert.equal(stored.length, 100)
+    const kept = stored.filter(s => s.reason).map(s => s.score)
+    assert.ok(kept.length > 10, `${kept.length} raisons gardées`)
+    // Les meilleurs scores d'abord : aucune raison effacée au-dessus d'une raison gardée.
+    assert.deepEqual(kept, stored.slice(0, kept.length).map(s => s.score))
+  })
+
+  it('une raison trop longue pour la place restante laisse passer une plus courte', () => {
+    const many = Array.from({ length: 70 }, (_, i) => score(`offre-${i}`, 100 - i, 'x'.repeat(300)))
+    const json = serializeOfferScores([...many, score('courte', 1, 'Trop junior')])
+    assert.equal(parseOfferScores(json).find(s => s.jobId === 'courte')?.reason, 'Trop junior')
   })
 
   it('traite un enregistrement absent ou illisible comme jamais comparé', () => {
     assert.deepEqual(parseOfferScores(null), [])
     assert.deepEqual(parseOfferScores('{pas du json'), [])
     assert.deepEqual(parseOfferScores('[{"jobId":"a","score":"élevé","reason":""}]'), [])
+  })
+})
+
+describe('score d\'un CV à faire par le matching d\'une offre (ADR 0065)', () => {
+  const FP = 'a1b2c3d4'
+  it('jamais noté pour l\'offre : à noter', () => {
+    assert.equal(needsOfferScoring(undefined, FP), true)
+    assert.equal(needsOfferScoring(undefined, null), true)
+  })
+
+  it('noté sur les critères en vigueur : gardé ; sur d\'anciens libellés ou des critères retirés : à noter', () => {
+    assert.equal(needsOfferScoring({ reason: `Critères v1#${FP} · o · op — Profil proche` }, FP), false)
+    assert.equal(needsOfferScoring({ reason: 'Critères v1#00000000 · o · op' }, FP), true)
+    assert.equal(needsOfferScoring({ reason: `Critères v1#${FP} · o` }, null), true)
+  })
+
+  it('noté sur un autre format de critères : à noter, que l\'offre ait encore des critères ou non', () => {
+    assert.equal(needsOfferScoring({ reason: 'Critères v9#a1b2c3d4 · o' }, FP), true)
+    assert.equal(needsOfferScoring({ reason: 'Critères v9#a1b2c3d4 · o' }, null), true)
+  })
+
+  it('score du barème (comparaison à l\'import) ou raison effacée faute de place : gardé, jamais renoté', () => {
+    assert.equal(needsOfferScoring({ reason: 'Poids v2 · Poste : oui · Techno : 3 sur 4' }, FP), false)
+    assert.equal(needsOfferScoring({ reason: '' }, FP), false)
   })
 })
 

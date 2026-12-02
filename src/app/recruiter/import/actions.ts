@@ -230,7 +230,7 @@ export async function confirmImport(jobs: ExtractedJob[]): Promise<{ imported: n
       })
       const created = { ...doc, $id: doc.$id } as never
       after(() => tryAutoPublishJob(created, deliveryDeadline(requestStart)))
-      await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never)
+      await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never, { emailVerified: !!user.emailVerification })
       imported++
     }
 
@@ -275,6 +275,7 @@ export async function importJobsChunk(
     }
   }
   const ownership = jobOwnership(user)
+  const emailVerified = !!user.emailVerification
   let created = 0
   const failed: { title: string; error: string }[] = []
 
@@ -301,7 +302,7 @@ export async function importJobsChunk(
       const { tryAutoPublishJob, deliveryDeadline } = await import('@/lib/social')
       const { tryAutoSourceCandidates } = await import('@/lib/auto-source-candidates')
       after(() => tryAutoPublishJob({ ...doc, $id: doc.$id } as never, deliveryDeadline(requestStart)))
-      await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never).catch(() => undefined)
+      await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never, { emailVerified }).catch(() => undefined)
     }
   }
 

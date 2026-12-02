@@ -9,7 +9,13 @@ import { smtpConfigured } from '@/lib/smtp'
 // Fires automatically right after a job is created (mirrors tryAutoPostJobToLinkedIn's
 // call sites and its silent-failure contract — sourcing must never block job creation).
 // Runs in after() for AO publications: nobody waits for it there, so failures are logged.
-export async function tryAutoSourceCandidates(job: Job & { $id: string }): Promise<void> {
+// `emailVerified` : adresse du compte qui publie l'offre vérifiée (null : admin de la plateforme). Non vérifiée, les viviers
+// ne sont pas notés : leur quota est commun à toute la plateforme et l'inscription est libre (revue de sécurité du 2026-12-02).
+export async function tryAutoSourceCandidates(job: Job & { $id: string }, { emailVerified }: { emailVerified: boolean | null }): Promise<void> {
+  // Viviers de l'organisation de l'offre (ADR 0065), en même temps que la base candidats et ses e-mails : à la suite, la
+  // publication d'un AO dépasserait les 300 s de ses tâches after(). Ne lève jamais (journalisé).
+  const viviers = import('@/lib/vivier-offer-scoring').then(m => m.scoreViviersInBackground(job.$id, emailVerified)).catch(err =>
+    console.error('[sourcing] notation des viviers non lancée', job.$id, err instanceof Error ? err.message : err))
   let ranking: MatchResult | undefined
   try {
     const { matchCandidatesForJob, generateOutreachMessageCore, sendOutreachEmailCore } = await import('@/lib/sourcing-core')
@@ -52,6 +58,7 @@ export async function tryAutoSourceCandidates(job: Job & { $id: string }): Promi
     // best-effort — a matching failure must never break job creation
     console.error('[sourcing] matching de la base candidats échoué', job.$id, e instanceof Error ? e.message : e)
   }
+  await viviers
 }
 
 /** Arrêt demandé pour l'offre `jobId` ; illisible : journalisé, les e-mails partent comme sans arrêt (comportement d'avant). */

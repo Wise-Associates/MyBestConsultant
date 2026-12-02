@@ -309,6 +309,17 @@ export function criteriaBreakdown(reason: string, set: OfferCriteriaSet): Criter
 /** Raison notée sur des critères (v3), même coupée par son stockage ; avec d'autres libellés, elle est à renoter. */
 export const isCriteriaSummary = (reason: string) => reason.startsWith(CRITERIA_MARK_PREFIX)
 
+const MARK_HEAD = new RegExp(`^${CRITERIA_MARK_PREFIX}(\\d{1,3})#([0-9a-f]{8})`)
+
+/**
+ * Empreinte des libellés sur lesquels la raison a été notée (« Critères v1#a1b2c3d4 · … » → « a1b2c3d4 »), lue même sur
+ * une raison coupée ; null sans résumé v3 ou d'un autre format (CRITERIA_SET_VERSION) : à renoter dans ce cas.
+ */
+export function criteriaMarkFingerprint(reason: string): string | null {
+  const m = reason.match(MARK_HEAD)
+  return m && Number(m[1]) === CRITERIA_SET_VERSION ? m[2] : null
+}
+
 /**
  * Raison sans son résumé v3 (lettres illisibles pour un humain) : la phrase de l'IA, pour un affichage brut. Le résumé
  * ne contient jamais « — » : tout ce qui le précède part, même s'il a été coupé (sourcing d'un AO, sourcing-json.ts).

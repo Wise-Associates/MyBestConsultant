@@ -42,6 +42,6 @@ export async function createAdminJob(job: AdminJobInput, tenantId: string, creat
     ...jobOwnership(creator),
   })
   await tryAutoPostJobToLinkedIn({ ...doc, $id: doc.$id } as never)
-  await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never)
+  await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never, { emailVerified: null })
   return doc.$id
 }

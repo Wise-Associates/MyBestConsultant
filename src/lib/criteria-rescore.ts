@@ -14,14 +14,17 @@ import { offerDetails } from '@/lib/match-scoring'
 import { matchVivierCvAgainstJob, runPoolMatching, vivierCvText } from '@/lib/matching-core'
 import { criteriaFingerprint, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { aoSourceContext, criteriaScorer, readCvForScoring, type OfferForMatching } from '@/lib/sourcing-core'
+import { isCriteriaSummary } from '@/lib/criteria-scoring'
+import { rescoreStoredVivierScores, scoreViviersInBackground } from '@/lib/vivier-offer-scoring'
 
 // Notations demandées par un changement de critères (ADR 0061 phase 3), en arrière-plan (after() des actions du Matching
 // IA) :
 // - critères généraux de l'offre : libellés changés, les candidats de l'offre sont renotés comme par « Rafraîchir »
-//   (base candidats déjà notés, CV des viviers de l'offre) ; poids ou ★ seuls, leurs scores enregistrés sont recalculés
-//   sans IA (les seuils automatiques les lisent) ;
+//   (base candidats déjà notés, CV des viviers de l'offre, puis un passage des viviers généraux : ADR 0065) ; poids ou ★
+//   seuls, leurs scores enregistrés sont recalculés sans IA, vivier général compris (les seuils automatiques les lisent) ;
 // - critères propres d'un recruteur (offre ou candidat) aux libellés nouveaux : jugés pour ses candidats — base
-//   candidats notés pour l'offre et CV de son vivier de l'offre —, JUDGE_MAX par passage, enregistrés dans
+//   candidats notés pour l'offre, CV de son vivier de l'offre et de son vivier général notés sur les critères de l'offre
+//   (ADR 0065) —, JUDGE_MAX par passage, enregistrés dans
 //   criteria_judgements (criteria-judgements-store.ts) et partagés par les recruteurs aux mêmes libellés.
 
 /** CV jugés au plus par passage pour des critères propres (environ 2 min à 5 en parallèle) ; la suite : « Noter la suite ». */
@@ -108,22 +111,33 @@ async function stillExists(jobId: string, key: string): Promise<boolean> {
 /**
  * Candidats d'une offre à juger pour un recruteur : base candidats notés pour l'offre — seulement des candidats avec CV et
  * non désinscrits (isAutoMatchable : un candidat qui s'est désinscrit n'est plus envoyé à l'IA, revue de sécurité du
- * 2026-11-24) —, CV de son vivier de l'offre.
+ * 2026-11-24) —, CV de son vivier de l'offre, et CV de son vivier général notés sur les critères de l'offre (matching de
+ * l'offre, ADR 0065 ; ceux notés sur le barème à l'import ne le sont jamais sur des critères).
  */
 async function candidatesOf(jobId: string, vivierOwner: string): Promise<{ key: string; cvText: () => Promise<string> }[]> {
   const { databases } = createAdminClient()
-  const [pool, vivier] = await Promise.all([
+  const [pool, vivier, generalRows] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'candidateId'])]),
     listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [
       Query.equal('jobId', jobId), Query.equal('recruiterId', vivierOwner), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
     ]),
+    COLLECTIONS.VIVIER_OFFER_MATCHES
+      ? listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_OFFER_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'vivierCvId', 'reason'])])
+      : Promise.resolve([]),
   ])
-  const users = await listAllByValues(databases, DB_ID, COLLECTIONS.USERS, '$id', [...new Set(pool.map(m => String(m.candidateId)))], [
-    Query.select(['$id', 'role', 'cvFileId', 'optedOutOfOutreach']),
+  const generalIds = generalRows.filter(r => isCriteriaSummary(String(r.reason ?? ''))).map(r => String(r.vivierCvId))
+  const [users, general] = await Promise.all([
+    listAllByValues(databases, DB_ID, COLLECTIONS.USERS, '$id', [...new Set(pool.map(m => String(m.candidateId)))], [
+      Query.select(['$id', 'role', 'cvFileId', 'optedOutOfOutreach']),
+    ]),
+    // Ses CV seulement (un vivier est personnel), du vivier général.
+    listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', generalIds, [
+      Query.equal('recruiterId', vivierOwner), Query.isNull('jobId'), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
+    ]),
   ])
   return [
     ...users.filter(u => isAutoMatchable({ role: u.role, cvFileId: u.cvFileId, optedOutOfOutreach: u.optedOutOfOutreach })).map(u => ({ key: `p:${u.$id}`, cvText: () => readCvForScoring(String(u.cvFileId)) })),
-    ...vivier.map(v => ({ key: `v:${v.$id}`, cvText: () => vivierCvText(v.cvFileId as string | undefined, profileOf(v)) })),
+    ...[...vivier, ...general].map(v => ({ key: `v:${v.$id}`, cvText: () => vivierCvText(v.cvFileId as string | undefined, profileOf(v)) })),
   ]
 }
 
@@ -203,6 +217,10 @@ export async function rescoreGeneral(jobId: string, previous: OfferCriteriaSet |
         const profile = profileOf(v)
         if (profile) await matchVivierCvAgainstJob(jobId, v.$id, profile)
       })
+      // Vivier général (ADR 0065) : CV notés sur les anciens libellés, puis les plus proches pas encore notés, comme un
+      // passage du matching ; la suite à « Rafraîchir ».
+      // Adresse vérifiée par saveOfferCriteriaAction (takeCriteriaJudgeSlot), seul appelant d'une renotation.
+      await scoreViviersInBackground(jobId, true)
       return
     }
     const pool = await listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'score', 'reason'])])
@@ -211,6 +229,7 @@ export async function rescoreGeneral(jobId: string, previous: OfferCriteriaSet |
       ? [{ id: v.$id, score: v.matchScore, reason: String(v.matchReason ?? '') }] : [])), next)
     await mapLimit(poolChanges, CONCURRENCY, c => databases.updateDocument(DB_ID, COLLECTIONS.JOB_MATCHES, c.id, { score: c.score }))
     await mapLimit(vivierChanges, CONCURRENCY, c => databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, c.id, { matchScore: c.score }))
+    await rescoreStoredVivierScores(jobId, next)
   } catch (err) {
     console.error('[critères] scores de l\'offre non recalculés après le changement de ses critères', jobId, message(err))
   }

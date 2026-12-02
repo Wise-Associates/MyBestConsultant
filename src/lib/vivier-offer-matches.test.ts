@@ -20,12 +20,12 @@ describe('identifiant d\'une correspondance CV / offre', () => {
 })
 
 describe('lignes voulues pour un CV', () => {
-  it('une par offre notée 65 ou plus, avec son score et sa raison', () => {
+  it('une par offre comparée, quel que soit le score (sous 65 : « Moins de 65 » du Matching IA, ADR 0065)', () => {
     const rows = wantedRows('org-fictive', 'cv1', [
-      { jobId: 'a', score: 64, reason: '' }, { jobId: 'b', score: 65, reason: 'Profil proche' }, { jobId: 'c', score: 90, reason: '' },
+      { jobId: 'a', score: 64, reason: 'Trop junior' }, { jobId: 'b', score: 65, reason: 'Profil proche' }, { jobId: 'c', score: 90, reason: '' },
     ])
-    assert.deepEqual([...rows.values()], [row('b', 65, 'Profil proche'), row('c', 90)])
-    assert.deepEqual([...rows.keys()], [matchRowId('cv1', 'b'), matchRowId('cv1', 'c')])
+    assert.deepEqual([...rows.values()], [row('a', 64, 'Trop junior'), row('b', 65, 'Profil proche'), row('c', 90)])
+    assert.deepEqual([...rows.keys()], [matchRowId('cv1', 'a'), matchRowId('cv1', 'b'), matchRowId('cv1', 'c')])
   })
 
   it('coupe la raison à la taille de l\'attribut (300 caractères)', () => {
@@ -41,8 +41,8 @@ describe('lignes voulues pour un CV', () => {
     assert.equal(kept.reason, 'Profil 🚀 proche')
   })
 
-  it('aucune quand le CV ne correspond à aucune offre', () => {
-    assert.equal(wantedRows('org-fictive', 'cv1', [{ jobId: 'a', score: 30, reason: '' }]).size, 0)
+  it('aucune quand le CV n\'a été comparé à aucune offre', () => {
+    assert.equal(wantedRows('org-fictive', 'cv1', []).size, 0)
   })
 })
 
@@ -60,7 +60,7 @@ describe('lignes à écrire et à supprimer', () => {
     assert.deepEqual(write.map(([, r]) => r.tenantId), ['org-fictive'])
   })
 
-  it('supprime la ligne d\'une offre retirée ou passée sous le seuil', () => {
+  it('supprime la ligne d\'une offre retirée des scores (fermée, supprimée)', () => {
     const { write, remove } = rowChanges(ids([row('a', 70), row('b', 80)]), ids([row('a', 70)]))
     assert.deepEqual(write, [])
     assert.deepEqual(remove, [matchRowId('cv1', 'b')])

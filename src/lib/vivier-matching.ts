@@ -2,6 +2,7 @@ import { parseModelJson } from '@/lib/ai/model-json'
 import { z } from 'zod'
 import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
 import { SOURCING_MIN_SCORE } from './sourcing-rules'
+import { criteriaMarkFingerprint, isCriteriaSummary } from './criteria-scoring'
 import {
   CV_CHARS_FOR_SCORING, criteriaBlock, judgedScore, judgementFields, judgementSummary, matchRules, offerCriteria, offerDetails,
   offerTextForAi, parseJudgements, type MatchJudgements,
@@ -24,8 +25,12 @@ export const OFFERS_PER_CALL = 5
  * (getOpenJobsOfTenant), pour qu'un CV qui correspond déjà à une offre ait été comparé à toutes les autres.
  */
 export const MAX_OFFERS_PER_RUN = 100
-/** Raisons gardées pour les meilleures offres seulement : le JSON doit tenir dans l'attribut (20 000 caractères). */
-const REASONS_KEPT = 10
+/**
+ * Taille du JSON des scores d'un CV (attribut offerMatchesJson, 20 000 caractères), avec une marge : les raisons sont
+ * gardées des meilleurs scores aux moins bons tant qu'elles y tiennent (ADR 0065 : aussi sous 65, affichées par le
+ * Matching IA ; avant, seulement les 10 meilleures correspondances).
+ */
+export const STORED_SCORES_MAX_CHARS = 19_000
 // shortcut: 300 = taille de vivier_offer_matches.reason ; le résumé des dix critères du matching (ADR 0036) en prend
 // déjà 260 environ, un titre à plusieurs longs métiers le coupe et la carte perd son détail (le score reste juste).
 // Agrandir l'attribut (nouvel attribut + migration) si cela arrive souvent.
@@ -47,7 +52,7 @@ export const VIVIER_MATCHING_REFUSAL = {
   partial: 'Une partie de vos offres n\'a pas pu être comparée à ce CV (service IA indisponible) ; il correspond déjà à au moins une offre.',
 } as const
 
-/** Score d'un CV pour une offre ; `reason` vide au-delà des REASONS_KEPT meilleures. */
+/** Score d'un CV pour une offre ; `reason` vide quand elle ne tient plus dans le JSON du CV (serializeOfferScores). */
 export interface OfferScore {
   jobId: string
   score: number
@@ -95,14 +100,38 @@ export function parseOfferScores(json: string | null | undefined): OfferScore[] 
   }
 }
 
-/** JSON enregistré : meilleurs scores d'abord, raison gardée pour les REASONS_KEPT meilleurs correspondants. */
+/**
+ * JSON enregistré : meilleurs scores d'abord ; raisons gardées dans cet ordre tant que le JSON reste sous
+ * STORED_SCORES_MAX_CHARS (une raison trop longue pour la place restante est passée, une plus courte peut suivre).
+ */
 export function serializeOfferScores(scores: OfferScore[]): string {
   const sorted = [...scores].sort((a, b) => b.score - a.score)
-  return JSON.stringify(sorted.map((s, i) => ({
-    jobId: s.jobId,
-    score: s.score,
-    reason: i < REASONS_KEPT && s.score >= VIVIER_MATCH_MIN_SCORE ? s.reason.slice(0, REASON_MAX) : '',
-  })))
+  const entries = sorted.map(s => ({ jobId: s.jobId, score: s.score, reason: '' }))
+  let size = JSON.stringify(entries).length
+  sorted.forEach((s, i) => {
+    const reason = s.reason.slice(0, REASON_MAX)
+    // Caractères ajoutés au JSON par la raison, échappements compris (guillemets de la chaîne vide déjà comptés).
+    const extra = JSON.stringify(reason).length - 2
+    if (size + extra > STORED_SCORES_MAX_CHARS) return
+    entries[i].reason = reason
+    size += extra
+  })
+  return JSON.stringify(entries)
+}
+
+/**
+ * Score d'un CV pour une offre à faire par un passage du matching de l'offre (ADR 0065) : jamais noté pour elle, ou noté
+ * sur des critères de l'offre dont les libellés ont changé depuis, ou d'un autre format (`fingerprint` : empreinte des
+ * critères en vigueur, null si l'offre n'en a pas). Un score du barème (comparaison du vivier général à l'import) est gardé (choix de l'utilisateur
+ * du 2026-12-02 : pas de renotation des anciens scores) ; une raison effacée faute de place aussi.
+ */
+export function needsOfferScoring(stored: { reason: string } | undefined, fingerprint: string | null): boolean {
+  if (!stored) return true
+  // Score du barème ou raison effacée faute de place : gardé.
+  if (!isCriteriaSummary(stored.reason)) return false
+  // Résumé d'un autre format de critères (marque illisible) : à noter, même si l'offre n'a plus de critères.
+  const marked = criteriaMarkFingerprint(stored.reason)
+  return marked === null || marked !== fingerprint
 }
 
 /** Nouveaux scores ajoutés aux anciens (le plus récent l'emporte) ; les offres fermées ou supprimées sont retirées. */

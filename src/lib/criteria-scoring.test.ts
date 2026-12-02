@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   criteriaBreakdown, criteriaJudgedScore, criteriaScoreOf, criteriaSummary, criteriaSystemPrompt, criteriaUserMessage,
-  isCriteriaSummary, parseCriteriaJudgements, reasonWithoutCriteria,
+  criteriaMarkFingerprint, isCriteriaSummary, parseCriteriaJudgements, reasonWithoutCriteria,
 } from './criteria-scoring'
 import { withTitleRelations } from './match-scoring'
 import { CRITERIA_LIMITS, criteriaFingerprint, defaultCriteriaSet, evenLabels, type OfferCriteriaSet } from './offer-criteria'
@@ -167,5 +167,19 @@ describe('notation sur les critères d’une offre (v3)', () => {
     const values = big.criteria.map(c => ({ id: c.id, values: c.labels.map(() => 'non précisé' as const) }))
     const summary = criteriaSummary({ fingerprint: criteriaFingerprint(big), roles: big.criteria[0].labels.map(l => ({ title: l.label, fit: 'non' })), criteria: values })
     assert.ok(summary.length < 300, `${summary.length} caractères`)
+  })
+})
+
+describe('empreinte des libellés d’une raison notée sur des critères', () => {
+  it('se lit en tête du résumé, même sur une raison coupée par son stockage', () => {
+    const reason = `${criteriaSummary(judged())} — Pas d’Angular.`
+    assert.equal(criteriaMarkFingerprint(reason), criteriaFingerprint(SET))
+    assert.equal(criteriaMarkFingerprint(reason.slice(0, 22)), criteriaFingerprint(SET))
+  })
+
+  it('aucune pour une raison du barème, vide ou d’un autre format de critères', () => {
+    assert.equal(criteriaMarkFingerprint('Poids v2 · Poste : oui · Techno : 3 sur 4'), null)
+    assert.equal(criteriaMarkFingerprint(''), null)
+    assert.equal(criteriaMarkFingerprint('Critères v9#a1b2c3d4 · o'), null)
   })
 })

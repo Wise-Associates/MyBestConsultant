@@ -8,8 +8,7 @@ import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getOpenJobsOfTenant } from '@/lib/appwrite/jobs'
 import { viewerCanOpenJob } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { assertVivierOfferMatchesReady, deleteVivierOfferMatchesOf, syncVivierOfferMatches } from '@/lib/appwrite/vivier-offer-matches'
-import { releaseDailySlot, takeDailySlotId } from '@/lib/ao/state'
+import { assertVivierOfferMatchesReady, deleteVivierOfferMatchesOf, saveVivierOfferScores } from '@/lib/appwrite/vivier-offer-matches'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { classifySourceInBackground } from '@/lib/cv-classify'
@@ -23,11 +22,10 @@ import {
 import { vivierExportKey } from '@/lib/cv-export/stored'
 import { getEsnTemplateInfo } from '@/lib/cv-export/templates'
 import { APOLLO_PERSON_ID as MBC_APOLLO_PERSON_ID, PLAIN_EMAIL as MBC_PLAIN_EMAIL } from '@/lib/mbc-search/rules'
-import { loadTenantAccess } from '@/lib/tenant-access'
+import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
 import type { UserProfile } from '@/types'
 import {
-  VIVIER_MATCHING_DAILY_LIMITS, VIVIER_MATCHING_REFUSAL, matchingOffers, mergeOfferScores, offersToCompare, parseOfferScores,
-  serializeOfferScores, type OfferScore, type ProfileToScore,
+  VIVIER_MATCHING_REFUSAL, matchingOffers, offersToCompare, parseOfferScores, type OfferScore, type ProfileToScore,
 } from '@/lib/vivier-matching'
 
 export interface VivierCv {
@@ -351,37 +349,19 @@ async function compareWithNewOffers(user: UserProfile, tenantId: string, docId: 
     $id: j.$id, title: j.title ?? '', skills: j.skills, location: j.location ?? '', description: j.description ?? '',
   })))
 
-  // Relu juste avant l'écriture : une autre comparaison du même CV a pu se terminer pendant l'appel à l'IA.
-  const latest = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)
+  // Scores du CV et correspondances lues par le Matching IA des offres (ADR 0026), CV relu juste avant l'écriture.
   const openIds = new Set(offers.map(o => o.$id))
-  const merged = mergeOfferScores(parseOfferScores(latest.offerMatchesJson as string | null), scores, openIds)
-  const stored = serializeOfferScores(merged)
-  // Correspondances lues par le Matching IA des offres (ADR 0026) écrites d'abord, d'après les scores tels qu'enregistrés :
-  // si elles échouent, les scores ne le sont pas non plus et la prochaine synchronisation refait la comparaison.
-  await syncVivierOfferMatches(tenantId, docId, parseOfferScores(stored))
-  await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId, { offerMatchesJson: stored })
+  const merged = await saveVivierOfferScores(tenantId, docId, scores, openIds)
   if (!failed) return null
   return matchingOffers(merged, openIds).length > 0 ? VIVIER_MATCHING_REFUSAL.partial : VIVIER_MATCHING_REFUSAL.failed
 }
 
-/**
- * Avant chaque comparaison d'un CV aux offres : adresse e-mail vérifiée, puis une place sur les quotas du jour
- * (organisation, puis toutes). Une comparaison qui échoue compte quand même (l'IA a pu être facturée).
- */
+/** Place du quota pour comparer un CV (vivier-matching-quota.ts) ; refus : message de la page du vivier. */
 async function matchingSlot(user: UserProfile, tenantId: string): Promise<string | null> {
-  if (!user.emailVerification) return VIVIER_MATCHING_REFUSAL.unverified
-  const now = new Date()
-  // Quota de la formule de l'organisation (plans.ts).
-  const limit = (await loadTenantAccess(tenantId)).entitlements.dailyQuotas.vivierMatching
-  const own = await takeDailySlotId('vivierMatchOrg', tenantId, now, limit)
-  if (!own) return VIVIER_MATCHING_REFUSAL.organisation(limit)
-  if (!(await takeDailySlotId('vivierMatchAll', 'platform', now, VIVIER_MATCHING_DAILY_LIMITS.allOrganisations))) {
-    console.warn('Vivier : plafond quotidien des comparaisons CV / offres atteint pour toutes les organisations')
-    // La place de l'organisation n'a pas servi : rendue, pour ne pas compter un refus de la plateforme contre elle.
-    await releaseDailySlot(own)
-    return VIVIER_MATCHING_REFUSAL.platform
-  }
-  return null
+  const refused = await takeVivierMatchingSlot(tenantId, !!user.emailVerification)
+  if (!refused) return null
+  if (refused.kind === 'organisation') return VIVIER_MATCHING_REFUSAL.organisation(refused.limit)
+  return VIVIER_MATCHING_REFUSAL[refused.kind]
 }
 
 /**

@@ -552,7 +552,7 @@ export async function publishLinkedInJob(jobId: string): Promise<{ error?: strin
       await tryAutoPostJobToLinkedIn({ ...newDoc, $id: newDoc.$id } as never)
     }
     const { tryAutoSourceCandidates } = await import('@/lib/auto-source-candidates')
-    await tryAutoSourceCandidates({ ...newDoc, $id: newDoc.$id } as never)
+    await tryAutoSourceCandidates({ ...newDoc, $id: newDoc.$id } as never, { emailVerified: null })
 
     revalidatePath('/admin/linkedin')
     revalidatePath('/jobs')
@@ -589,7 +589,7 @@ export async function publishMultipleLinkedInJobs(jobIds: string[]): Promise<{ p
         if (liCfg?.autoPostOnPublish) {
           await tryAutoPostJobToLinkedIn({ ...newDoc, $id: newDoc.$id } as never)
         }
-        await tryAutoSourceCandidates({ ...newDoc, $id: newDoc.$id } as never)
+        await tryAutoSourceCandidates({ ...newDoc, $id: newDoc.$id } as never, { emailVerified: null })
         published++
       } catch { /* skip individual failures */ }
     }
