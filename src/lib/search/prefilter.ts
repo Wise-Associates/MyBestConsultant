@@ -1,5 +1,6 @@
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
 import { poolFilter, type OfferForSearch } from './cv-search'
+import { statsFilter } from './cv-stats'
 import { cvIndexUid, isSearchConfigured, multiSearch } from './meili'
 import { profileQueries, searchProfileOf, selectHits, type FilterResult } from './offer-filter'
 
@@ -37,6 +38,30 @@ export async function prefilterPool(offer: OfferForSearch, exclude: Set<string>,
     return { ...result, indexed }
   } catch (err) {
     console.error('[recherche] préfiltre indisponible : candidats les plus récents', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+/** Viviers lus par le préfiltre d'une offre : celui d'un recruteur, ou ceux de tous les recruteurs d'une organisation. */
+export type VivierSearchScope = { tenantId: string; ownerId?: string }
+
+/**
+ * CV des viviers les plus proches de l'offre (ADR 0065), par les mêmes recherches et le même filtre des critères que la
+ * base candidats, sur les CV des viviers de `scope` : filtre des statistiques des CV (« Mon vivier », ou les viviers de
+ * l'organisation), cv-stats.ts. Tous les CV retenus, dans l'ordre ; l'appelant revérifie chacun dans Appwrite et garde
+ * ceux qui restent à noter (vivier-offer-scoring.ts). null si le préfiltre n'est pas configuré ou ne répond pas.
+ */
+export async function prefilterVivier(offer: OfferForSearch, scope: VivierSearchScope, criteria?: OfferCriteriaSet | null): Promise<Omit<FilterResult, 'indexed'> | null> {
+  if (!isSearchConfigured()) return null
+  const filter = statsFilter(scope.ownerId ? { kind: 'vivier', tenantId: scope.tenantId, ownerId: scope.ownerId } : { kind: 'tenant', tenantId: scope.tenantId })
+  // Organisation ou recruteur qui ne sont pas des identifiants : aucun CV (jamais tout l'index).
+  if (!filter) return { ids: [], found: 0, excluded: 0 }
+  try {
+    const profile = searchProfileOf(offer, criteria)
+    const lists = await multiSearch(profileQueries(profile, filter, cvIndexUid()))
+    return selectHits(profile, lists, Number.MAX_SAFE_INTEGER)
+  } catch (err) {
+    console.error('[recherche] préfiltre des viviers indisponible : CV les plus récents', err instanceof Error ? err.message : err)
     return null
   }
 }

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { REASON_MAX, VIVIER_MATCH_MIN_SCORE, type OfferScore } from './vivier-matching'
+import { REASON_MAX, type OfferScore } from './vivier-matching'
 
-// Correspondances du vivier général (ADR 0026) : une ligne par CV et par offre à laquelle il correspond (65 ou plus),
-// collection vivier_offer_matches, pour que le Matching IA d'une offre lise par un index ses seuls CV correspondants.
+// Correspondances du vivier général (ADR 0026) : une ligne par CV et par offre à laquelle il a été comparé, collection
+// vivier_offer_matches, pour que le Matching IA d'une offre lise par un index les CV du vivier notés pour elle. Toutes
+// depuis le 2026-12-02 (ADR 0065 : les CV notés sous 65 s'affichent dans « Moins de 65 ») ; avant, 65 ou plus seulement.
 // Avant : les scores enregistrés sur chaque CV (vivier_cvs.offerMatchesJson) cherchés par sous-chaîne, sans index et
 // plafonnés à 200 CV non triés, si bien qu'un CV noté 90 pouvait manquer. offerMatchesJson reste la source : ces lignes
 // en sont la copie, réécrite à chaque enregistrement des scores d'un CV et reconstruite par `npm run vivier:matches`.
@@ -35,17 +36,16 @@ function rowReason(reason: string): string {
   return Array.from(reason.replace(LONE_SURROGATE, '')).slice(0, REASON_MAX).join('')
 }
 
-/** Lignes qu'un CV doit avoir d'après ses scores : une par offre notée VIVIER_MATCH_MIN_SCORE ou plus. */
+/** Lignes qu'un CV doit avoir d'après ses scores : une par offre notée, quel que soit le score. */
 export function wantedRows(tenantId: string, vivierCvId: string, scores: OfferScore[]): Map<string, VivierOfferMatchRow> {
   return new Map(scores
-    .filter(s => s.score >= VIVIER_MATCH_MIN_SCORE)
     .map(s => [matchRowId(vivierCvId, s.jobId), { tenantId, jobId: s.jobId, vivierCvId, score: s.score, reason: rowReason(s.reason) }]))
 }
 
 const sameRow = (a: VivierOfferMatchRow, b: VivierOfferMatchRow) =>
   a.tenantId === b.tenantId && a.jobId === b.jobId && a.vivierCvId === b.vivierCvId && a.score === b.score && a.reason === b.reason
 
-/** Lignes à écrire (absentes ou différentes) et à supprimer (offre retirée des scores ou passée sous le seuil). */
+/** Lignes à écrire (absentes ou différentes) et à supprimer (offre retirée des scores : fermée ou supprimée). */
 export function rowChanges(
   existing: Map<string, VivierOfferMatchRow>, wanted: Map<string, VivierOfferMatchRow>,
 ): { write: [string, VivierOfferMatchRow][]; remove: string[] } {

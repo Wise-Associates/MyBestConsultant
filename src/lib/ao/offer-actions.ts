@@ -27,6 +27,9 @@ import { getJobMatches, runPoolMatching } from '@/lib/matching-core'
 import { candidateNames, matchCandidatesForOffer } from '@/lib/sourcing-core'
 import { offerDetails } from '@/lib/match-scoring'
 import { bestMatches } from '@/lib/sourcing-rules'
+import { scoreViviersForJob } from '@/lib/vivier-offer-scoring'
+import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
+import { vivierPassReport } from '@/lib/vivier-offer-pass'
 import type { AoCommentView, AoDashboardActions, AoSyncPassResult, PublicationDraft, PublicationMode, PublicationPreview, SourcingResult } from './dashboard-types'
 import { cityKey, titleKey } from './fingerprint'
 import { parseSender } from './origin'
@@ -321,7 +324,8 @@ async function rewriteForPublication(offer: AoOffer, clients: string[], names: s
 /**
  * Publie une offre AO : sa copie anonymisée, ou non anonymisée si la personne qui publie l'a choisi (parsePublishInput).
  * `jobTenantId` : organisation de l'offre publique (« admin » pour les boîtes de la plateforme, comme l'import
- * d'offres ; celle du recruteur sinon). `publisher` : auteur de l'offre publique, son recruteur affecté si l'AO n'en a pas.
+ * d'offres ; celle du recruteur sinon). `publisher` : auteur de l'offre publique, son recruteur affecté si l'AO n'en a pas ;
+ * son adresse non vérifiée, les viviers ne sont pas notés à la publication (ADR 0065).
  */
 export async function publishAoOfferOf(
   tenantId: string,
@@ -329,7 +333,7 @@ export async function publishAoOfferOf(
   input: PublicationDraft,
   jobTenantId: string,
   paths: string[],
-  publisher: JobCreator,
+  publisher: JobCreator & { emailVerification: boolean },
 ): ReturnType<AoDashboardActions['publish']> {
   // Début de la requête : la diffusion sur les réseaux, en arrière-plan, doit finir avant maxDuration (page.tsx).
   const requestStart = Date.now()
@@ -403,7 +407,7 @@ export async function publishAoOfferOf(
       const { tryAutoPublishJob, deliveryDeadline } = await import('@/lib/social')
       const { tryAutoSourceCandidates } = await import('@/lib/auto-source-candidates')
       after(() => tryAutoPublishJob(publicJob, deliveryDeadline(requestStart), version.social))
-      after(() => tryAutoSourceCandidates(publicJob))
+      after(() => tryAutoSourceCandidates(publicJob, { emailVerified: !!publisher.emailVerification }))
     }
     for (const path of paths) revalidatePath(path)
     return { jobId, notice }
@@ -501,11 +505,22 @@ export async function aoOfferSourcingOf(
         if (refused) return { error: refused }
       }
       // Une partie des CV non notés (IA indisponible) : les notes enregistrées s'affichent, avec l'avertissement.
-      const run = recompute ? await runPoolMatching(offer.jobId, undefined, 'all') : null
-      if (run?.error && run.matched === 0) return { error: run.error }
+      // Viviers en même temps que la base candidats (ADR 0065) : celui du recruteur, ceux de l'organisation pour l'admin ;
+      // quota des comparaisons du vivier sans nouvelle vérification d'adresse (faite par `beforeAi` côté recruteur).
+      const [run, viviers] = recompute
+        ? await Promise.all([
+          runPoolMatching(offer.jobId, undefined, 'all'),
+          scoreViviersForJob(offer.jobId, { tenantId, ownerId: vivierOwner ?? undefined, takeSlot: () => takeVivierMatchingSlot(tenantId, null) })
+            .then(r => vivierPassReport(r).problem, err => {
+              console.error('AO: viviers non notés pour le sourcing', offer.jobId, errorOf(err))
+              return 'Les CV des viviers n’ont pas pu être notés pour le moment.'
+            }),
+        ])
+        : [null, '']
+      if (run?.error && run.matched === 0) return { error: [run.error, viviers].filter(Boolean).join(' ') }
       const { matches, poolComputedAt } = await getJobMatches(offer.jobId, tenantId, vivierOwner)
       const kept = bestMatches(matches).map(m => ({ id: `${m.source}:${m.id}`, name: m.name, score: m.score, reason: m.reason, origin: m.source }))
-      return { candidates: kept, computedAt: poolComputedAt, error: run?.error }
+      return { candidates: kept, computedAt: poolComputedAt, error: [run?.error, viviers].filter(Boolean).join(' ') || undefined }
     }
 
     let record = recompute ? null : await getAoOfferSourcing(offer.$id)

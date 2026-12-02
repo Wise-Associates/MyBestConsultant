@@ -1,7 +1,9 @@
 #!/usr/bin/env -S npx tsx
 // Reconstruit les correspondances du vivier général (collection vivier_offer_matches, ADR 0026) à partir des scores
-// enregistrés sur chaque CV (vivier_cvs.offerMatchesJson) : une ligne par CV et par offre notée 65 ou plus. Idempotent :
-// crée les lignes manquantes, corrige celles qui diffèrent, supprime celles dont le CV n'existe plus ou n'y correspond plus.
+// enregistrés sur chaque CV (vivier_cvs.offerMatchesJson) : une ligne par CV et par offre notée, quel que soit le score
+// (ADR 0065 ; avant, 65 ou plus). Idempotent : crée les lignes manquantes, corrige celles qui diffèrent, supprime celles
+// dont le CV n'existe plus ou dont l'offre n'est plus dans ses scores.
+// Passage à l'ADR 0065 : un --apply ajoute les lignes sous 65 des CV déjà comparés (sans raison : elle n'était pas gardée).
 //   npm run vivier:matches -- .env.dev                 → affiche ce qui serait fait, ne modifie rien
 //   npm run vivier:matches -- .env.dev --apply         → projet DEV
 //   npm run vivier:matches -- .env --prod --apply      → production (à lancer par un humain)

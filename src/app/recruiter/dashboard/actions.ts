@@ -70,7 +70,7 @@ export async function createJobAction(formData: FormData): Promise<{ error?: str
     const { tryAutoPublishJob, deliveryDeadline } = await import('@/lib/social')
     after(() => tryAutoPublishJob(job, deliveryDeadline(requestStart)))
     const { tryAutoSourceCandidates } = await import('@/lib/auto-source-candidates')
-    await tryAutoSourceCandidates(job)
+    await tryAutoSourceCandidates(job, { emailVerified: !!user.emailVerification })
 
     revalidatePath('/recruiter/dashboard')
     // Identifiant de l'offre créée : la page « Publier un job » ouvre son détail.

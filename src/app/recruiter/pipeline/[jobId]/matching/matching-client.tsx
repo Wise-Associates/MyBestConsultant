@@ -9,7 +9,7 @@ import {
   ExternalLink, UserPlus, CheckCircle2, Kanban, Clock, Target, Search, Sparkles, SlidersHorizontal,
 } from 'lucide-react'
 import { LocalTime } from '@/components/shared/local-time'
-import { getMatchesAction, refreshPoolMatchingAction, addToFunnelAction, runApplicationMatchingAction, setMatchReviewAction } from '../matching-actions'
+import { getMatchesAction, refreshPoolMatchingAction, refreshVivierMatchingAction, addToFunnelAction, runApplicationMatchingAction, setMatchReviewAction } from '../matching-actions'
 import type { JobMatchResult } from '@/lib/matching-core'
 import {
   EMPTY_MATCHING_FILTERS, filterMatches, isFilteringMatches, matchingFiltersFromSearchParams, withMatchingFilters,
@@ -301,23 +301,27 @@ export function MatchingClient({
   }
 
   // « Rafraîchir » recalcule tout (demande du 2026-11-04 ; plus de bouton « Recalculer tout » ni de confirmation) : les
-  // scores déjà calculés de la base candidats, puis les candidats pas encore notés. Deux requêtes, chacune dans les 300 s
-  // de la page (page.tsx) : réunies, jusqu'à 150 notations n'y tiendraient pas. Une candidature se recalcule sur sa
-  // carte (« Relancer »).
+  // scores déjà calculés de la base candidats, puis les candidats pas encore notés, puis les CV de mes viviers pas encore
+  // notés pour l'offre (ADR 0065 : vivier de l'offre sans score, vivier général préfiltré par l'index). Trois requêtes,
+  // chacune dans les 300 s de la page (page.tsx) : réunies, jusqu'à 160 notations n'y tiendraient pas. Une candidature se
+  // recalcule sur sa carte (« Relancer »).
   function refresh() {
     setFlash(null)
     startRefreshing(async () => {
       try {
         const rescored = await refreshPoolMatchingAction(jobId, 'all')
-        // Premier passage en échec complet (IA indisponible, aucun CV) : le second échouerait de même.
+        // Premier passage en échec complet (IA indisponible, aucun CV) : le second échouerait de même. Les viviers passent
+        // quand même : une base candidats vide n'empêche pas de noter mes CV.
         let added: { matched?: number; error?: string } = {}
         if (rescored.matched || !rescored.error) added = await refreshPoolMatchingAction(jobId, 'new')
+        const viviers = await refreshVivierMatchingAction(jobId)
         const s = (n: number) => (n > 1 ? 's' : '')
         const done = [
           rescored.matched ? `${rescored.matched} score${s(rescored.matched)} recalculé${s(rescored.matched)}` : '',
           added.matched ? `${added.matched} nouveau${added.matched > 1 ? 'x' : ''} candidat${s(added.matched)} noté${s(added.matched)}` : '',
+          viviers.done ?? '',
         ].filter(Boolean).join(', ')
-        setFlash([done && `${done}.`, rescored.error, added.error].filter(Boolean).join(' ') || null)
+        setFlash([done && `${done}.`, rescored.error, added.error, viviers.error].filter(Boolean).join(' ') || null)
         setMatches(await getMatchesAction(jobId))
         setPage(1)
       } catch (e) {

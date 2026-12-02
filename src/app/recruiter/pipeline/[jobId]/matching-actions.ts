@@ -27,6 +27,11 @@ import { isCriteriaJudgementsConfigured } from '@/lib/criteria-judgements-store'
 import { judgeOnCriteria, loadCriteriaContext, rescoreGeneral, takeCriteriaJudgeSlot, type JudgeOutcome } from '@/lib/criteria-rescore'
 import { needsJudging } from '@/lib/criteria-view'
 import { saveOwnCriteria } from '@/lib/scoring-weights-store'
+import { scoreViviersForJob } from '@/lib/vivier-offer-scoring'
+import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
+import { vivierPassReport } from '@/lib/vivier-offer-pass'
+import { isCriteriaSummary } from '@/lib/criteria-scoring'
+import { parseOfferScores } from '@/lib/vivier-matching'
 
 // Server Actions appelables avec n'importe quel identifiant d'offre (publics : liens /jobs/<id>) : l'offre doit être de
 // l'organisation du recruteur ou partagée par la plateforme (tenantId ''), comme pour la page. `profileId` : le
@@ -86,6 +91,30 @@ export async function refreshPoolMatchingAction(jobId: string, mode: unknown = '
   const result = await runPoolMatching(jobId, undefined, mode)
   revalidatePath(`/recruiter/pipeline/${jobId}/matching`)
   return result
+}
+
+/**
+ * Viviers du recruteur dans « Rafraîchir » (ADR 0065), troisième requête après les deux de la base candidats (chacune
+ * dans les 300 s de la page) : CV de son vivier de l'offre restés sans score, puis de son vivier général les plus proches
+ * de l'offre (index de recherche), VIVIER_PASS_MAX au plus. Offre ouverte par le recruteur (requireJobAccess), ses CV
+ * seulement (un vivier est personnel) ; adresse e-mail vérifiée et une place du quota des comparaisons du vivier par CV
+ * noté. `done` / `error` : compte rendu affiché par la page.
+ */
+export async function refreshVivierMatchingAction(jobId: string): Promise<{ scored?: number; done?: string; error?: string }> {
+  const access = await requireJobAccess(jobId)
+  if (!access.emailVerified) return { error: vivierPassReport({ scored: 0, matching: 0, failed: 0, refused: { kind: 'unverified' } }).problem }
+  try {
+    const result = await scoreViviersForJob(jobId, {
+      tenantId: access.tenantId, ownerId: access.profileId,
+      takeSlot: () => takeVivierMatchingSlot(access.tenantId, access.emailVerified),
+    })
+    if (result.scored > 0) revalidatePath(`/recruiter/pipeline/${jobId}/matching`)
+    const { done, problem } = vivierPassReport(result)
+    return { scored: result.scored, done: done || undefined, error: problem || undefined }
+  } catch (err) {
+    console.error('[matching] viviers non notés (« Rafraîchir »)', jobId, err instanceof Error ? err.message : err)
+    return { error: 'Les CV de votre vivier n’ont pas pu être notés pour le moment : réessayez dans quelques minutes.' }
+  }
 }
 
 /**
@@ -315,8 +344,11 @@ export async function saveJobScoringWeightsAction(jobId: unknown, weights: unkno
  */
 async function candidateOfJob(
   jobId: string, key: string, access: { tenantId: string; profileId: string },
-  /** Critères propres (ADR 0061) : un CV du vivier général, noté sur le barème, n'est jamais jugé sur eux. */
-  { offerVivierOnly = false }: { offerVivierOnly?: boolean } = {},
+  /**
+   * Critères propres (ADR 0061) : un CV du vivier général n'est jugé sur eux que s'il est noté sur les critères de l'offre
+   * (matching de l'offre, ADR 0065), jamais sur le barème (comparaison à l'import).
+   */
+  { criteriaScoredOnly = false }: { criteriaScoredOnly?: boolean } = {},
 ): Promise<boolean> {
   const { databases } = createAdminClient()
   const id = key.slice(2)
@@ -330,7 +362,11 @@ async function candidateOfJob(
   }
   if (key.startsWith('v:')) {
     const cv = await getOrNull(COLLECTIONS.VIVIER_CVS)
-    return !!cv && cv.tenantId === access.tenantId && cv.recruiterId === access.profileId && (offerVivierOnly ? cv.jobId === jobId : !cv.jobId || cv.jobId === jobId)
+    if (!cv || cv.tenantId !== access.tenantId || cv.recruiterId !== access.profileId) return false
+    if (cv.jobId) return cv.jobId === jobId
+    if (!criteriaScoredOnly) return true
+    const stored = parseOfferScores(cv.offerMatchesJson as string | null).find(s => s.jobId === jobId)
+    return !!stored && isCriteriaSummary(stored.reason)
   }
   const rows = await databases.listDocuments(DB_ID, COLLECTIONS.JOB_MATCHES, [
     Query.equal('jobId', jobId), Query.equal('candidateId', id), Query.select(['$id']), Query.limit(1),
@@ -424,7 +460,7 @@ async function saveOwn(jobId: string, candidate: string, input: unknown): Promis
   if (set && criteriaFingerprint(set) !== criteriaFingerprint(general) && !isCriteriaJudgementsConfigured()) {
     return { error: 'Vos propres libellés ne sont pas encore activés sur la plateforme : changez seulement les poids et les ★ des critères de l’offre.' }
   }
-  if (set && candidate && !await candidateOfJob(jobId, candidate, access, { offerVivierOnly: true })) return { error: 'Candidat introuvable pour cette offre : rechargez la page.' }
+  if (set && candidate && !await candidateOfJob(jobId, candidate, access, { criteriaScoredOnly: true })) return { error: 'Candidat introuvable pour cette offre : rechargez la page.' }
   const saved = await loadWeightsForJob(access.userId, jobId)
   const judging = !!set && needsJudging(set, general, candidate ? [saved.candidateCriteria[candidate], saved.criteria] : [saved.criteria])
   const slot = judging ? await takeCriteriaJudgeSlot(access.emailVerified, access.tenantId) : null

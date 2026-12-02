@@ -3,7 +3,7 @@ import { Query, type Models } from 'node-appwrite'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { listAllDocuments } from '@/lib/appwrite/list-all'
-import type { OfferScore } from '@/lib/vivier-matching'
+import { mergeOfferScores, parseOfferScores, serializeOfferScores, type OfferScore } from '@/lib/vivier-matching'
 import { rowChanges, wantedRows, type VivierOfferMatchRow } from '@/lib/vivier-offer-matches'
 
 // Lignes de vivier_offer_matches (ADR 0026, règles dans src/lib/vivier-offer-matches.ts) : correspondances des CV du
@@ -56,6 +56,22 @@ export async function syncVivierOfferMatches(tenantId: string, vivierCvId: strin
       if (errorCode(err) !== 404) throw err
     })),
   ])
+}
+
+/**
+ * Enregistre de nouveaux scores d'un CV du vivier général (`fresh`) avec les siens : CV relu juste avant (une autre
+ * comparaison du même CV a pu se terminer pendant l'appel à l'IA), le plus récent l'emporte, offres hors `openJobIds`
+ * retirées. Lignes de vivier_offer_matches écrites d'abord, d'après les scores tels qu'enregistrés : si elles échouent,
+ * les scores ne le sont pas non plus et la comparaison suivante les refait. Renvoie les scores enregistrés.
+ */
+export async function saveVivierOfferScores(tenantId: string, vivierCvId: string, fresh: OfferScore[], openJobIds: Set<string>): Promise<OfferScore[]> {
+  const { databases } = createAdminClient()
+  const latest = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, vivierCvId)
+  const stored = serializeOfferScores(mergeOfferScores(parseOfferScores(latest.offerMatchesJson as string | null), fresh, openJobIds))
+  const saved = parseOfferScores(stored)
+  await syncVivierOfferMatches(tenantId, vivierCvId, saved)
+  await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, vivierCvId, { offerMatchesJson: stored })
+  return saved
 }
 
 /** Supprime les lignes d'un CV (avant le CV lui-même). */

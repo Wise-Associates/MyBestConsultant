@@ -222,7 +222,7 @@ const VIVIER_FIELDS = ['$id', '$createdAt', '$updatedAt', 'tenantId', 'jobId', '
 
 // Combined, ranked results for the Matching page — 3 populations: job_matches (pool,
 // candidates who haven't applied), vivier_cvs (CVs of `vivierOwner` in this job's vivier, or in their general vivier
-// when the CV corresponds to this job: rows of vivier_offer_matches, ADR 0026), and applications
+// when the CV was scored for this job: rows of vivier_offer_matches, ADR 0026 — every score since ADR 0065), and applications
 // (candidates who actually applied — scored by the automatic matching that runs on every new application, incl.
 // profiles proposed by headhunters). Every list is read in full, page by page: a capped read silently dropped people.
 // `tenantId` = the caller's organisation: a job shared by the platform has the viviers of every organisation.
@@ -335,7 +335,7 @@ export async function getJobMatches(
     }
   })
 
-  // Vivier de l'offre (score sur le CV) et vivier général (CV qui correspond à l'offre, comme sur sa carte).
+  // Vivier de l'offre (score sur le CV) et vivier général (CV noté pour l'offre, quel que soit le score : ADR 0065).
   const vivierScored = [
     ...vivierDocs.filter(d => d.matchScore != null)
       .map(d => ({ d, score: d.matchScore as number, reason: (d.matchReason as string) ?? '', matchedAt: d.$updatedAt })),
