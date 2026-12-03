@@ -78,7 +78,9 @@ même affiche). Référence : photo de bureau ensoleillée, collègues qui rient
 titre en capitales penchées, icônes, bouton orange → jaune, vague orange et coin jaune en bas.
 
 - **Photo** (`scenePrompt`, `rules.ts`) : lumière dorée du soleil, couleurs chaudes et saturées (pas pâles, pas
-  froides, pas de murs blancs), trois personnes serrées qui rient, visages en grand, une chemise et quelques détails
+  froides, pas de murs blancs), trois personnes qui rient autour d'un bureau, **vues de plus loin** (plan moyen, à mi-corps, avec
+  le bureau autour : fenêtres, plantes, table, ordinateur, tasse, carnet ; demande du 2026-12-03, les visages en grand
+  du deuxième essai ne laissaient rien voir de l'environnement), une chemise et quelques détails
   orange, toujours le métier de l'offre. **Portrait** `1024x1536` (au lieu de `1536x1024`), groupe dans la moitié
   gauche (le bord du panneau, relevé sur la référence, est à 59 % de la largeur en haut, 51 % au milieu, puis s'évase vers la gauche en bas, jusqu'à 40 %, par-dessus la
   vague orange (« une petite courbe en bas ») ;

@@ -124,6 +124,14 @@ describe('scenePrompt', () => {
     assert.match(prompt, /inside the left half of the frame/i)
   })
 
+  it('cadre le groupe de plus loin, à mi-corps, avec le bureau visible autour (référence du 2026-12-03)', () => {
+    const prompt = scenePrompt(IMAGE)
+    assert.match(prompt, /medium-wide shot/i)
+    assert.match(prompt, /from the waist up/i)
+    assert.match(prompt, /surrounding office clearly visible/i)
+    assert.doesNotMatch(prompt, /close shot|heads and shoulders large|shallow depth of field/i)
+  })
+
   it('décrit le métier et interdit tout texte dans l\'image (les textes sont écrits par la plateforme)', () => {
     const prompt = scenePrompt(IMAGE)
     assert.match(prompt, /"Architecte Cloud AWS"/)
@@ -132,7 +140,7 @@ describe('scenePrompt', () => {
   })
 
   it('borne l\'intitulé reçu du recruteur', () => {
-    assert.ok(scenePrompt({ ...IMAGE, title: 'x'.repeat(500) }).length < 2000)
+    assert.equal(scenePrompt({ ...IMAGE, title: 'x'.repeat(500) }).length, scenePrompt({ ...IMAGE, title: 'x'.repeat(120) }).length)
   })
 
   it('empêche l\'intitulé de fermer la citation pour ajouter des consignes', () => {
