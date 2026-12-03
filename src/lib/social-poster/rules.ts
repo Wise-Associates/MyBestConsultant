@@ -147,12 +147,15 @@ export function scenePrompt(image: PostImage): string {
   // couvre la droite (poster.tsx).
   // Second essai du même jour : la première photo générée était pâle (murs blancs, tons froids, personnes coupées par le
   // panneau) ; la référence a des couleurs chaudes et saturées et un groupe serré, visages en grand.
+  // Troisième essai (2026-12-03) : les visages remplissaient la photo, sans rien autour ; la référence montre le groupe
+  // de plus loin, à mi-corps, avec le bureau autour (fenêtres, plantes, table, ordinateur, tasse, carnet).
   return [
     `Photorealistic, vibrant and joyful lifestyle photograph for a recruitment campaign, matching this exact role: "${title}"${skills}.`,
     'Show the real environment, tools and activity of this job (examples: data engineers around a laptop; cybersecurity consultants in a security operations room; a project manager leading a lively workshop at a whiteboard; cloud architects sketching an architecture together; developers pair programming).',
-    'Three diverse professionals in smart casual attire, tightly grouped and leaning in together, genuinely laughing and smiling with big bright smiles, high energy, a candid moment of teamwork, looking at each other or at their work rather than at the camera; medium close shot, heads and shoulders large in the frame.',
+    'Three diverse professionals in smart casual attire gathered around a wooden desk (one or two seated, one standing and leaning in), genuinely laughing and smiling with big bright smiles, high energy, a candid moment of teamwork, looking at each other or at their work rather than at the camera.',
+    'Medium-wide shot from a few meters away: people seen from the waist up, filling only the middle of the frame height with space above their heads; the surrounding office clearly visible behind them, the desk in the foreground with a laptop, a coffee mug, an orange notebook and a pen.',
     'Warm golden sunlight streaming through large windows of a modern office, lush green plants, warm wood, one person wearing a bright orange or rust shirt, orange chairs and a few orange details in the background.',
-    'Rich, saturated, warm colors with strong contrast, premium advertising photography, shallow depth of field; not pastel, not washed out, not cold, not bluish, no plain white walls.',
+    'Rich, saturated, warm colors with strong contrast, premium advertising photography, moderate depth of field (background softly blurred but recognizable); not pastel, not washed out, not cold, not bluish, no plain white walls.',
     'Vertical portrait composition: the whole group of people stays inside the left half of the frame, nobody in the right half; the right half of the frame is a soft out-of-focus warm office background.',
     'Absolutely no text, letters, numbers, logos, watermarks, signs or readable screens anywhere in the image (any laptop screen is turned away or blurred).',
   ].join(' ')
