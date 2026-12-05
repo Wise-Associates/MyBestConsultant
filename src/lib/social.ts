@@ -9,7 +9,7 @@ import { listAllDocuments } from '@/lib/appwrite/list-all'
 import { callLLM } from '@/lib/ai/llm-router'
 import { CALENDLY_URL } from '@/lib/site-links'
 import {
-  DEFAULT_SOCIAL_CONFIG, NETWORKS, NETWORK_LABEL, SAMPLE_JOB, WISE_POLES, brandPresentation, buildContent, fallbackCopy, jobLiteOf, normalizeCopy, sanitizeSocialConfig,
+  DEFAULT_SOCIAL_CONFIG, NETWORKS, NETWORK_LABEL, SAMPLE_JOB, WISE_POLES, brandPresentation, buildContent, fallbackCopy, jobLiteOf, normalizeCopy, sanitizeSocialConfig, unreviewedCopy,
   type CopyDraft, type JobLite, type Network, type PostImage, type SocialConfig, type SocialContent, type SocialEdits,
 } from '@/lib/social-content'
 import { SAMPLE_POSTER_ID, SCENE_DAILY_LIMITS, isQueuedOverdue, parsePosterImage, posterUrl, sceneTimeoutMs } from '@/lib/social-poster/rules'
@@ -453,7 +453,7 @@ async function prepareLocked(job: Job, opts: PrepareOptions, cfg: SocialConfig):
   // Textes relus avant la publication (aperçu du post d'un AO, ADR 0058) : ils remplacent ceux de l'IA, bornés de
   // nouveau ; le post LinkedIn est alors celui de l'aperçu.
   const generated = await generateCopy(lite)
-  const copy = opts.edits ? normalizeCopy({ ...generated, ...opts.edits }, lite) : generated
+  const copy = opts.edits ? normalizeCopy({ ...generated, ...opts.edits }, lite) : unreviewedCopy(generated, lite)
   const site = await canonicalOrigin()
   const content = buildContent(lite, copy, cfg, { baseUrl: site, calendlyUrl: resolveCalendly(cfg) })
 

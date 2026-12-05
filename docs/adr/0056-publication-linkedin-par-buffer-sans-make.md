@@ -91,3 +91,8 @@ Demande : publier aussi les offres sur les autres réseaux, avant l'agent « com
   avec son propre lien (`utm_source=facebook`) et ses hashtags (2 expertises et le contrat). Facebook replie lui-même un
   long message (« Voir plus »). L'anonymisation ne change pas : le texte vient de la même offre publique.
 - Instagram et X gardent leur format court (limites de 2 196 et 280 caractères).
+- Diffusion d'un appel d'offres **sans post relu** (LinkedIn non coché dans `/admin/social`, « Publier » de cette page,
+  relance) : « Le projet » était le contexte rédigé à part par l'IA, qui répétait la phrase d'ouverture du post
+  (« Wise Associates recrute pour… » deux fois de suite, constaté sur Facebook). Il est désormais `tenderProject`, comme à
+  la relecture (ADR 0060) : `unreviewedCopy`, appliqué par `prepareLocked` (`src/lib/social.ts`) quand aucune version
+  relue n'est transmise. Les offres qui ne viennent pas d'un appel d'offres gardent le contexte de l'IA.

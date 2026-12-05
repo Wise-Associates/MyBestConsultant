@@ -376,6 +376,15 @@ export function tenderProject(description: string): string {
   return text
 }
 
+/**
+ * Textes de l'IA d'une diffusion sans post relu (LinkedIn non coché, « Publier » de /admin/social, relance) : pour un
+ * appel d'offres, « Le projet » est tenderProject, comme à la relecture (ADR 0060). Rédigé à part par l'IA, il répétait
+ * la phrase qui ouvre le post (constaté le 2026-12-05 : « Wise Associates recrute pour… » deux fois de suite).
+ */
+export function unreviewedCopy(copy: CopyDraft, job: JobLite): CopyDraft {
+  return isTenderJob(job.id) ? { ...copy, context: tenderProject(job.description) } : copy
+}
+
 /** Intitulé dans la phrase de recrutement : sans « H/F », parenthèses ni « Consultant » en tête (« Consultant SAP FI (H/F) » → « SAP FI »). */
 function recruitTitle(title: string): string {
   return title.replace(/\([^)]*\)/g, ' ').replace(/\b[HF]\s*\/\s*[HF]\b/gi, ' ')
