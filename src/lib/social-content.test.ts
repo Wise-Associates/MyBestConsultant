@@ -88,6 +88,14 @@ describe('texte LinkedIn d’une offre', () => {
     assert.equal(description[kept.length], ' ')
   })
 
+  it('Facebook reçoit le même texte que LinkedIn, avec son lien et ses hashtags', () => {
+    const { linkedin, facebook } = buildContent(job, copy, DEFAULT_SOCIAL_CONFIG, opts).captions
+    const [liBody] = linkedin.split(`\n\n${applyLine}`)
+    assert.ok(facebook.startsWith(`${liBody}\n\n👉 Voir l’offre et postuler : https://exemple.test/jobs/6a0000000000000000c1?utm_source=facebook`), facebook)
+    assert.ok(facebook.includes('🧩 Profil recherché\n• Maîtrise de Collibra'), facebook)
+    assert.ok(facebook.endsWith('\n\n#GouvernanceDesDonnees #StrategieSI #Freelance'), facebook)
+  })
+
   it('sans description, reprend l’accroche et les puces rédigées par l’IA, entières', () => {
     const { linkedin } = buildContent({ ...job, description: '' }, copy, DEFAULT_SOCIAL_CONFIG, opts).captions
     assert.ok(linkedin.includes('Rejoignez un projet stratégique'))
@@ -338,7 +346,7 @@ describe('textes rédigés par l’IA', () => {
     const { image, captions } = buildContent(job, draft, DEFAULT_SOCIAL_CONFIG, opts)
     assert.ok(image.skills.every(s => s.length <= 40), image.skills.join(' | '))
     assert.ok(captions.instagram.includes('Capacité à travailler en équipe pluridisciplinaire'))
-    assert.ok(captions.facebook.includes(mission))
+    assert.ok(captions.instagram.includes(mission))
   })
 
   it('tient la légende Instagram sous la limite de Buffer, chaque retour à la ligne comptant double', () => {
