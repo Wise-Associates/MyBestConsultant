@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DEFAULT_PUBLISHER_INTRO, DEFAULT_SOCIAL_CONFIG, boldText, brandPresentation, buildContent, instagramLength, networkHashtags, normalizeCopy, offerHashtags, roleHashtag, SOCIAL_CONTEXT_MAX, sanitizeSocialConfig, tenderProject, toHashtag,
+  DEFAULT_PUBLISHER_INTRO, DEFAULT_SOCIAL_CONFIG, boldText, brandPresentation, buildContent, instagramLength, networkHashtags, normalizeCopy, offerHashtags, roleHashtag, SOCIAL_CONTEXT_MAX, sanitizeSocialConfig, tenderProject, toHashtag, unreviewedCopy,
   type CopyDraft, type JobLite,
 } from './social-content'
 
@@ -153,6 +153,21 @@ describe('contexte en tête de la publication LinkedIn', () => {
     assert.equal(tenderProject('### Au programme\n- Qualifier'), '')
     // Une autre offre de la plateforme garde la présentation de Wise Associates.
     assert.ok(buildContent(platform, copy, DEFAULT_SOCIAL_CONFIG, opts).captions.linkedin.includes(DEFAULT_PUBLISHER_INTRO))
+  })
+
+  it('appel d’offres diffusé sans post relu : « Le projet » suit la phrase d’ouverture au lieu de la répéter', () => {
+    const opening = 'Wise Associates recrute pour un organisme public de statistiques un profil pour administrer des clusters Kubernetes.'
+    const description = `### Le contexte\n${opening} Les services servent des millions d’usagers.\n\n### Au programme\n- Administrer les clusters`
+    const tender = { ...platform, id: 'ao6ade47a6000511fc0b22', description }
+    // Texte de l'IA de la diffusion, qui reprenait la même phrase.
+    const repeated = { ...copy, context: 'Wise Associates recrute pour un organisme public de statistiques un Ingénieur Kubernetes.' }
+    const { linkedin, facebook } = buildContent(tender, unreviewedCopy(repeated, tender), DEFAULT_SOCIAL_CONFIG, opts).captions
+    for (const text of [linkedin, facebook]) {
+      assert.ok(text.includes(`${opening}\n\n🧭 Le projet : Les services servent des millions d’usagers.\n\n🎯 Au programme`), text)
+      assert.equal(text.split('Wise Associates recrute').length, 2, text)
+    }
+    // Une offre qui n'est pas un appel d'offres garde le projet de l'IA.
+    assert.equal(unreviewedCopy(repeated, platform).context, repeated.context)
   })
 
   it('« Le projet » tient lieu de la section « Le contexte » de la description, qui n’est pas répétée (ADR 0060)', () => {
