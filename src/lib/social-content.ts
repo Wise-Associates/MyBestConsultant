@@ -243,6 +243,7 @@ export function jobUrl(baseUrl: string, jobId: string, network?: Network): strin
 }
 
 // Limite de LinkedIn : 3 000 caractères par publication ; marge gardée, la façon dont Buffer et LinkedIn comptent n'étant pas documentée.
+// Appliquée aussi au texte Facebook (limite bien plus haute), qui est le même.
 const LINKEDIN_MAX_CHARS = 2900
 
 const HEADING_EMOJI: Record<SectionKind, string> = { context: '🏢', tasks: '🎯', profile: '🧩', terms: '📋', other: '📌' }
@@ -578,13 +579,18 @@ export function buildContent(job: JobLite, copy: CopyDraft, cfg: SocialConfig, o
     : job.fromPlatform
       ? join(cfg.publisherIntro, recruitLine(job, copy.pole), project)
       : join(job.publisherAbout ?? '', orgRecruitLine(job), project)
-  const liEnd = join([cta(urls.linkedin), rdv].filter(Boolean).join('\n'), tags.linkedin.join(' '))
   const liTop = hasDescription ? join(head, meta, context) : join(head, copy.tagline, meta, context)
   // « Le projet » rédigé par l'IA tient lieu des sections de contexte de la description, qui ne sont pas répétées.
   const liText = copy.context ? withoutContextSections(lead ? rest : job.description) : lead ? rest : job.description
-  const liBody = hasDescription ? fitDescription(liText, LINKEDIN_MAX_CHARS - liTop.length - liEnd.length - 4) : join(program, profile)
-  const linkedin = clip(join(liTop, liBody, liEnd), LINKEDIN_MAX_CHARS)
-  const facebook = clip(join(head, copy.tagline, meta, program, [cta(urls.facebook), rdv].filter(Boolean).join('\n'), tags.facebook.join(' ')), 2900)
+  // Facebook reçoit le même texte que LinkedIn, avec son lien et ses hashtags (demande du 2026-12-05 : son ancien format
+  // court, accroche et 3 puces de l'IA, ne reprenait pas l'offre publiée) ; Facebook replie lui-même un long message.
+  const fullCaption = (network: 'linkedin' | 'facebook') => {
+    const end = join([cta(urls[network]), rdv].filter(Boolean).join('\n'), tags[network].join(' '))
+    const body = hasDescription ? fitDescription(liText, LINKEDIN_MAX_CHARS - liTop.length - end.length - 4) : join(program, profile)
+    return clip(join(liTop, body, end), LINKEDIN_MAX_CHARS)
+  }
+  const linkedin = fullCaption('linkedin')
+  const facebook = fullCaption('facebook')
   // Instagram : les liens des légendes ne sont pas cliquables → on renvoie vers le lien de la bio, sans nommer le site
   // (demande du 2026-11-26).
   const instagram = fitInstagram(join(head, copy.tagline, meta, program, profile, ['👉 Postuler : lien dans la bio', rdv].filter(Boolean).join('\n'), tags.instagram.join(' ')))

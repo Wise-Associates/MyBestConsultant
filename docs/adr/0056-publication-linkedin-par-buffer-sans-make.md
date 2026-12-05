@@ -81,3 +81,13 @@ Demande : publier aussi les offres sur les autres réseaux, avant l'agent « com
 - Mise en place : relier chaque compte à Buffer, puis définir sa variable (fichier local, portée Preview de Vercel,
   `/etc/mybestconsultant/app.env` sur le VPS par un humain), relancer l'application, « Envoyer un test », puis cocher le
   réseau dans `/admin/social`. Retirer une variable = réseau « sauté ».
+
+## Mise à jour du 2026-12-05 : Facebook reçoit le texte de LinkedIn
+
+- Le texte Facebook était un format court (accroche et 3 puces rédigées par l'IA) : il ne reprenait ni la description de
+  l'offre publiée ni le profil recherché, alors que la version anonymisée relue dans MBC est complète. Facebook reçoit
+  désormais **le même texte que LinkedIn** (`buildContent`, `src/lib/social-content.ts`) : contexte, description complète
+  raccourcie section par section au-delà de 2 900 caractères (même borne que LinkedIn, bien sous les 5 000 de Facebook),
+  avec son propre lien (`utm_source=facebook`) et ses hashtags (2 expertises et le contrat). Facebook replie lui-même un
+  long message (« Voir plus »). L'anonymisation ne change pas : le texte vient de la même offre publique.
+- Instagram et X gardent leur format court (limites de 2 196 et 280 caractères).
