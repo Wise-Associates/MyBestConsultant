@@ -64,7 +64,7 @@ demo.elisiia.com {
 
 	# Seuls envois des invités : deux calculs en JSON de quelques Ko (le proxy de la démo refuse tout le reste).
 	request_body {
-		max_size 1MB
+		max_size 20MB
 	}
 
 	# Arrêtée ou absente, la démo fait répondre 502 à ce nom seulement.
