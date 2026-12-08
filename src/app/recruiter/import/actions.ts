@@ -13,6 +13,7 @@ import { after } from 'next/server'
 import { extractTextFromFile } from '@/lib/import-file-extract'
 import { parseSpreadsheetJobs } from '@/lib/job-import'
 import { activeJobsLimitDenial } from '@/lib/tenant-access'
+import { readOrganisationName } from '@/lib/appwrite/organisation-name'
 
 export interface ExtractedJob {
   id: string            // temp client-side id
@@ -51,7 +52,8 @@ export async function parseFileWithLLM(formData: FormData): Promise<ParseResult>
 
     let text = ''
     let filename = 'paste'
-    const defaultCompany = user.companyName ?? `${user.firstName} ${user.lastName}`
+    // Entreprise des offres qui n'en citent pas : l'organisation, jamais le nom du recruteur (job-company.ts).
+    const defaultCompany = await readOrganisationName(user.tenantId ?? '')
 
     if (file && file.size > 0) {
       if (file.size > 5 * 1024 * 1024) return { jobs: [], rawPreview: '', error: 'Fichier trop volumineux (max 5 Mo)' }

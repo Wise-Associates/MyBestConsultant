@@ -13,6 +13,7 @@ import { loadOfferViewer } from '@/lib/offer-viewer'
 import { PAY_NEEDS_CONTRACT } from '@/lib/job-pay'
 import { aoAccessFor } from '@/lib/ao/platform-view'
 import { activeJobsLimitDenial } from '@/lib/tenant-access'
+import { readOrganisationName } from '@/lib/appwrite/organisation-name'
 import { deleteJobClients } from '@/lib/appwrite/job-clients'
 import { deleteWeightsOfJob } from '@/lib/scoring-weights-store'
 import type { Job } from '@/types'
@@ -59,7 +60,8 @@ export async function createJobAction(formData: FormData): Promise<{ error?: str
       contractType,
       remote,
       salary: salaryRaw && Number.isFinite(salary) ? salary : undefined,
-      companyName: formData.get('companyName') as string || undefined,
+      // Nom de l'organisation lu par le serveur, jamais un champ du formulaire (job-company.ts).
+      companyName: (await readOrganisationName(user.tenantId)) || undefined,
       expiresAt,
       // Affectée à celui qui la crée (réaffectable dans « Mes offres »).
       ...jobOwnership(user),
