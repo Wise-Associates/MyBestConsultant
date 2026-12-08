@@ -160,7 +160,7 @@ if (command === 'teach') {
   const needKey = apply || running.length > 0
   let client: Anthropic | null = null
   if (needKey) {
-    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
     const keyFile = resolve(option('--key-env') ?? join(repoRoot, '..', 'nosana-llm-deployer', '.env'))
     const apiKey = existsSync(keyFile) ? readEnv(keyFile).FT_ANTHROPIC_API_KEY?.trim() : ''
     if (!apiKey) { console.error(`FT_ANTHROPIC_API_KEY absente de ${keyFile} : clé dédiée à l'affinage, jamais celle de Config IA.`); process.exit(1) }
@@ -312,7 +312,7 @@ if (command === 'eval') {
   const model = option('--model') ?? ''
   const label = option('--label') ?? ''
   if (!/^https:\/\/[^\s]+\/v1$/.test(url) || !model || !/^[\w.-]+$/.test(label)) { console.error(USAGE); process.exit(1) }
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
   const keyFile = resolve(option('--key-env') ?? join(repoRoot, '..', 'nosana-llm-deployer', '.env'))
   const apiKey = existsSync(keyFile) ? readEnv(keyFile).LLM_API_KEY?.trim() : ''
   if (!apiKey) { console.error(`LLM_API_KEY (clé de la passerelle du déploiement) absente de ${keyFile}.`); process.exit(1) }
@@ -369,7 +369,7 @@ if (command === 'judge-assistant') {
   if (!/^[\w.-]+$/.test(label) || !(maxUsd > 0) || (!teacherMode && (!/^https:\/\/[^\s]+\/v1$/.test(url) || !model)) || (langArg && !(langArg in EVAL_SETS))) { console.error(USAGE); process.exit(1) }
   const langs = (langArg ? [langArg] : Object.keys(EVAL_SETS)) as EvalLang[]
   const conversations = langs.flatMap(lang => EVAL_SETS[lang].map(q => ({ ...q, lang })))
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
   const keyFile = resolve(option('--key-env') ?? join(repoRoot, '..', 'nosana-llm-deployer', '.env'))
   const env = existsSync(keyFile) ? readEnv(keyFile) : {}
   const anthropicKey = env.FT_ANTHROPIC_API_KEY?.trim()
@@ -466,7 +466,7 @@ if (command === 'judge-assistant') {
  * la production). Arrêt dès que le coût réel atteint --max-usd, ou au premier « crédits épuisés ».
  */
 async function teachWithOpenAi(items: DatasetItem[], maxUsd: number) {
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
   const keyFile = resolve(option('--key-env') ?? join(repoRoot, '..', 'nosana-llm-deployer', '.env'))
   const apiKey = existsSync(keyFile) ? readEnv(keyFile).FT_OPENAI_API_KEY?.trim() : ''
   if (!apiKey) { console.error(`FT_OPENAI_API_KEY absente de ${keyFile} : clé OpenAI dédiée à l'affinage, jamais celle de Config IA.`); process.exit(1) }

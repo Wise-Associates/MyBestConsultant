@@ -22,8 +22,9 @@ services:
     tmpfs:
       # Synthèse vocale des entretiens, fichiers en cours de lecture.
       - /tmp:size=512m
-      # Cache de Next.js (images optimisées, données) : perdu à chaque déploiement, c'est voulu.
-      - /app/.next/cache:size=256m,uid=1000,gid=1000
+      # Cache de Next.js (images optimisées, données) : perdu à chaque déploiement, c'est voulu. Dossier du serveur
+      # dans l'image depuis le monorepo (ADR 0068) : /app/apps/app.
+      - /app/apps/app/.next/cache:size=256m,uid=1000,gid=1000
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # Une version qui s'emballe (envois en rafale, fichier piégé) est arrêtée et relancée seule, sans faire tomber

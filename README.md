@@ -29,6 +29,18 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## Structure du dépôt (monorepo, ADR 0068)
+
+- `apps/app` : l'application Next.js (espaces connectés, back-office, offres, et pour l'instant tout le site public) ;
+  `apps/web` (site public sur www) viendra ensuite, avec le code partagé dans `packages/`
+  ([ADR 0068](docs/adr/0068-monorepo-web-et-app.md)).
+- Toutes les commandes se lancent **depuis la racine** : `npm install`, `npm run dev` (ou `npm run dev:local`),
+  `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`, et les scripts de données (`npm run schema:check --
+  dev`, `npm run ao:setup -- .env.dev`…). Arguments transmis : `npm run dev -- -p 3001`.
+- Les fichiers `.env*` locaux restent **à la racine** (modèle : `.env.example`) ; `apps/app/scripts/next.mjs` les
+  charge avant de lancer Next.
+- Vercel (previews) : « Root Directory » du projet = `apps/app`.
+
 ## Déploiement
 
 - **Previews** : Vercel déploie `pre-dev` et `dev`, branchées sur le projet Appwrite DEV.
