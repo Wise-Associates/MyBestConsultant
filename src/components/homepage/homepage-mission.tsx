@@ -100,9 +100,12 @@ export async function HomepageMission() {
             overflow: 'hidden', border: '1px solid rgba(196,154,60,0.3)',
             boxShadow: '0 30px 70px rgba(0,0,0,0.12), 0 0 60px rgba(196,154,60,0.15)',
           }}>
+            {/* Affiche = première image de la vidéo (cadrage 3:4) : elle s'enchaîne sans saut avec la lecture et reste
+                visible quand le téléphone bloque la lecture automatique. Jusqu'au 2026-12-08, c'était un autre portrait,
+                absent de la vidéo, retiré à la demande de l'utilisateur. */}
             <video
               autoPlay muted loop playsInline
-              poster="/homepage/mission-portrait.jpg"
+              poster="/homepage/mission-video-poster.jpg"
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             >
               <source src="https://wise-portage.fr/wp-content/uploads/2026/09/0910-2.mp4" type="video/mp4" />
