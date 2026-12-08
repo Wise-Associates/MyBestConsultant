@@ -1,7 +1,7 @@
 import 'server-only'
 import { Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import type { StoredRun } from './monitoring'
 import { parseRunReport, runDocumentId, type RunReport } from './run-report'
 

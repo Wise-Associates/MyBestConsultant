@@ -1,7 +1,7 @@
 import 'server-only'
 import { ID, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { MAX_CONFIG_LENGTH, parseVeilleConfig, VEILLE_SCHEMA_VERSION, type VeilleConfig } from './config'
 
 // Réglages de la veille en versions (collection veille_config, aucune permission client) : chaque enregistrement crée

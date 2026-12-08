@@ -10,9 +10,9 @@ import { JobAssigneeSelect } from './job-assignee-select'
 import type { DashboardJobRow } from './jobs-list-client'
 import { RECRUITMENT_STEPS, reportHref } from '@/lib/recruitment-steps'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
-import { startNavigationProgress } from '@/components/shared/navigation-progress'
+import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
 import { ROW_GRID } from './dashboard-layout'
-import { amberBadge, badge, neutralBadge } from '@/components/shared/list-styles'
+import { amberBadge, badge, neutralBadge } from '@mbc/ui/shared/list-styles'
 
 const CONTRACT_LABELS: Record<string, string> = {
   cdi: 'CDI', cdd: 'CDD', freelance: 'Freelance', mission: 'Mission',

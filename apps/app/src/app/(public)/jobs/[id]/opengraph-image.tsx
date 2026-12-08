@@ -1,4 +1,4 @@
-import { renderPreviewLogo, OG_SIZE } from '@/lib/og-image'
+import { renderPreviewLogo, OG_SIZE } from '@mbc/ui/og-image'
 
 // Image d'aperçu d'une offre partagée (LinkedIn…) : le logo de la plateforme, comme toutes les pages ;
 // intitulé et site sont écrits par LinkedIn à côté de la vignette (og:title, og:url).

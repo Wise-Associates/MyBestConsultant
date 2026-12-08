@@ -6,9 +6,11 @@
 .claude
 .vercel
 .next
+**/.next
 node_modules
-*.tsbuildinfo
-next-env.d.ts
+**/node_modules
+**/*.tsbuildinfo
+**/next-env.d.ts
 npm-debug.log*
 deploy
 docs

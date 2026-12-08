@@ -1,9 +1,9 @@
 'use server'
 
 import { Query, ID } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { wrapEmailHtml } from '@/lib/email-template'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { wrapEmailHtml } from '@mbc/core/email-template'
 import { revalidatePath } from 'next/cache'
 
 function escapeHtml(s: string) {

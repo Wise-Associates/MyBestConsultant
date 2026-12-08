@@ -69,9 +69,9 @@ if (env.APPWRITE_PROJECT_ID !== DEV_PROJECT_ID && !flags.includes('--prod')) {
 Object.assign(process.env, env)
 
 const { AppwriteException, Query } = await import('node-appwrite')
-const { createAdminClient } = await import('../src/lib/appwrite/client')
-const { DB_ID, COLLECTIONS, BUCKETS } = await import('../src/lib/appwrite/config')
-const { listAllDocuments } = await import('../src/lib/appwrite/list-all')
+const { createAdminClient } = await import('../../../packages/core/src/appwrite/client')
+const { DB_ID, COLLECTIONS, BUCKETS } = await import('../../../packages/core/src/appwrite/config')
+const { listAllDocuments } = await import('../../../packages/core/src/appwrite/list-all')
 const { PLATFORM_TENANT_ID } = await import('../src/lib/ao/tenancy')
 const { cvProfileJsonError } = await import('../src/lib/candidate-profile-input')
 const { mergeBackfilledProfile, needsProfileExtraction, storedProfileUnreadable } = await import('../src/lib/cv-profile-backfill')

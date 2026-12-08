@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { BriefcaseBusiness, ChevronDown } from 'lucide-react'
-import { JOB_CONTRACTS, normalizeContracts, type JobContract } from '@/lib/recruiter-job-filters'
+import { JOB_CONTRACTS, normalizeContracts, type JobContract } from '@mbc/core/recruiter-job-filters'
 
 // Filtre « Type de contrat » de « Mes offres » (demande du 2026-11-06 : choix multiple). Appliqué dans le navigateur, à
 // chaque case cochée (la liste est déjà lue en entier) ; même bouton que le filtre « Recruteurs », pour que les deux

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import {
   inviteMember, loadTeam, removeMember, resendInvite, setMemberActive, setMemberRole, transferOwnership, type TeamMember,
 } from '@/lib/team'

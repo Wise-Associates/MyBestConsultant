@@ -1,11 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { isDocumentId } from '@/lib/ao/access'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { changeOrganisationSetting, reactivateOrganisation, suspendOrganisation, transferOrganisation, updateOrganisation } from '@/lib/admin/org-admin'
 import { runOrgDeletion, type OrgDeletionResult } from '@/lib/admin/org-deletion'
-import { settingChangeSchema } from '@/lib/organisation-settings'
+import { settingChangeSchema } from '@mbc/core/organisation-settings'
 
 // Actions de la fiche d'une organisation (ADR 0073). Une Server Action est un point d'entrée POST public : chacune
 // vérifie l'admin elle-même et la forme des identifiants reçus avant d'appeler le module.

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import type { TeamMember } from '@/lib/team'
 import { TEAM_ROLE_LABEL } from '@/lib/team-roles'
-import { timeAgoFr } from '@/lib/format-date'
+import { timeAgoFr } from '@mbc/core/format-date'
 import type { ActivityItem } from './data'
 
 // Équipe du recruteur : ses membres (lecture seule) et l'historique partagé de l'équipe. La gestion des comptes

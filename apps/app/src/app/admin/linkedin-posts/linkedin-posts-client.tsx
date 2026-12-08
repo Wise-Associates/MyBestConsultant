@@ -12,8 +12,8 @@ import { postJobAction, saveLinkedInChannelConfig, previewPostText } from './act
 import type { LinkedInPostJob, LinkedInChannelConfig } from './actions'
 import { GroupsModal } from './groups-modal'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { formatDateFr } from '@/lib/format-date'
-import { payText } from '@/lib/job-pay'
+import { formatDateFr } from '@mbc/core/format-date'
+import { payText } from '@mbc/core/job-pay'
 
 const CONTRACT: Record<string, string> = { cdi: 'CDI', cdd: 'CDD', freelance: 'Freelance', mission: 'Mission' }
 const REMOTE: Record<string, string> = { onsite: 'Présentiel', hybrid: 'Hybride', remote: 'Remote' }

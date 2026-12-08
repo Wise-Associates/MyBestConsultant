@@ -1,8 +1,8 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID } from '@/lib/appwrite/config'
-import { getCurrentUser, requireAdmin } from '@/lib/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID } from '@mbc/core/appwrite/config'
+import { getCurrentUser, requireAdmin } from '@mbc/core/appwrite/auth'
 import { ID, Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
 

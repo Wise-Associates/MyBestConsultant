@@ -7,10 +7,10 @@ import {
   Columns3, Layout, Upload, Globe, FileText, X,
 } from 'lucide-react'
 import { saveHeaderConfig, saveFooterConfig, uploadLogo } from './actions'
-import type { HeaderConfig, FooterConfig, CtaButton, FooterColumn, PageVisibility } from '@/types/layout'
-import { DEFAULT_HEADER, DEFAULT_FOOTER } from '@/types/layout'
+import type { HeaderConfig, FooterConfig, CtaButton, FooterColumn, PageVisibility } from '@mbc/core/types/layout'
+import { DEFAULT_HEADER, DEFAULT_FOOTER } from '@mbc/core/types/layout'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { LOGO_HEIGHT_RANGE, navbarSize } from '@/lib/navbar-size'
+import { LOGO_HEIGHT_RANGE, navbarSize } from '@mbc/core/navbar-size'
 
 function uid() { return Math.random().toString(36).slice(2, 9) }
 

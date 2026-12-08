@@ -1,7 +1,7 @@
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { getJobsByTenant, getApplicationsByTenant } from '@/lib/appwrite/jobs'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getJobsByTenant, getApplicationsByTenant } from '@mbc/core/appwrite/jobs'
 import { getFunnelStages } from '@/lib/appwrite/funnel'
 
 async function listAll(collection: string, queries: string[]) {

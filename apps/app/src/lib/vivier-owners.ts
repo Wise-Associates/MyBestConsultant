@@ -1,11 +1,11 @@
 import 'server-only'
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { listAllByValues } from '@/lib/appwrite/list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import type { OwnerNames, VivierViewer } from '@/lib/vivier-access'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Viviers partagés par l'organisation (ADR 0066) : droits du recruteur connecté et noms de ceux qui ont importé les CV
 // (« Vivier de Prénom Nom »), lus sur le serveur.

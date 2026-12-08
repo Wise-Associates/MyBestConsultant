@@ -1,4 +1,4 @@
-import type { Job } from '@/types'
+import type { Job } from '@mbc/core/types'
 import type { MatchResult } from '@/lib/sourcing-core'
 import { bestMatches } from '@/lib/sourcing-rules'
 import { smtpConfigured } from '@/lib/smtp'

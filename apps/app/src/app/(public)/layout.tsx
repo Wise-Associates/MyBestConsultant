@@ -1,5 +1,5 @@
-import { SiteNavbar } from '@/components/shared/site-navbar'
-import { SiteFooter } from '@/components/shared/site-footer'
+import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
+import { SiteFooter } from '@mbc/ui/shared/site-footer'
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (

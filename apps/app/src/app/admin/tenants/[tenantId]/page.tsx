@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import { isDocumentId } from '@/lib/ao/access'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { isAdminAuditConfigured, listAudit, pendingOrgDeletion, type AuditEntry } from '@/lib/admin/audit-store'
 import { loadOrgAdminView } from '@/lib/admin/org-admin'
 import { orgDeletionPreview, type OrgDeletionPreview } from '@/lib/admin/org-deletion'

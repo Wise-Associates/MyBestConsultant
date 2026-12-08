@@ -1,8 +1,8 @@
 import 'server-only'
 import { Query, type Models } from 'node-appwrite'
 import { z } from 'zod'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { nextScraperStatus, SCRAPER_SITES, type ScraperSite, type ScraperStatus, type ScraperStatusReport } from './scraper-status'
 
 // État de session des sites du scraper d'appels d'offres (collection scraper_status, aucune permission client ;

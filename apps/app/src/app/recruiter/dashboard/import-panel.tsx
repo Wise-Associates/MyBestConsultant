@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { importJobsChunk, parseFileWithLLM, type ExtractedJob, type ParseResult } from '../import/actions'
 import { JobCard } from '../import/import-client'
-import { payText } from '@/lib/job-pay'
+import { payText } from '@mbc/core/job-pay'
 
 const ACCEPT = '.csv,.txt,.tsv,.md,.docx,.doc,.xlsx,.xls,.pdf,.pptx,.rtf,.odt,.ods,.odp'
 const MAX_FILE = 5 * 1024 * 1024

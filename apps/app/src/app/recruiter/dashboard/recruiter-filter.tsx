@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState, useTransition, type CSSProperties } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronDown, Loader2, UserRound } from 'lucide-react'
-import { startNavigationProgress } from '@/components/shared/navigation-progress'
-import { RECRUITERS_PARAM, recruiterSelectionParam, type RecruiterSelection } from '@/lib/recruiter-job-filters'
+import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
+import { RECRUITERS_PARAM, recruiterSelectionParam, type RecruiterSelection } from '@mbc/core/recruiter-job-filters'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
 
 // Filtre « Recruteurs » de « Mes offres » (demande du 2026-11-03) : choix multiple appliqué par le serveur. Les cases

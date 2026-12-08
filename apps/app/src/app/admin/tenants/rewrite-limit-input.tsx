@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react'
 import { Check, Loader2 } from 'lucide-react'
-import { REWRITE_LIMIT_MAX } from '@/lib/organisation-settings'
+import { REWRITE_LIMIT_MAX } from '@mbc/core/organisation-settings'
 import { changeOrganisationSettingAction } from './[tenantId]/actions'
 
 /**

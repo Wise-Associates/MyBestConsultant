@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import {
   SIDEBAR_COOKIE, recruiterAccountSections, recruiterNavGroups, recruiterSectionOf, type RecruiterSection, type RecruiterSectionKey,
-} from '@/lib/recruiter-nav'
+} from '@mbc/core/recruiter-nav'
 import { useCvTemplateMenu, type CvTemplateMenu } from './cv-template-menu'
 
 // Menu latéral de l'espace recruteur (demande du 2026-11-13, à la place du sous-menu horizontal), monté par le layout

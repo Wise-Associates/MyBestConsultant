@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { listHunterProfiles } from '@/lib/hunter'
 import { HunterShell } from '../hunter-shell'
 import { VivierClient } from './vivier-client'

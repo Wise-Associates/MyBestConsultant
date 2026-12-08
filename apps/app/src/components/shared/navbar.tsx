@@ -4,8 +4,8 @@ import Link from 'next/link'
 import { BrainCircuit, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { logoutAction } from '@/app/(auth)/actions'
-import type { UserRole } from '@/types'
+import { logoutAction } from '@mbc/core/appwrite/logout-action'
+import type { UserRole } from '@mbc/core/types'
 
 const roleLabel: Record<UserRole, string> = {
   admin: 'Super Admin',

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { parseMailboxInput } from '@/lib/ao/mailbox-input'
 import { deleteMailbox, saveMailbox, setMailboxEnabled, testMailbox, type MailboxTest, type MailboxView } from '@/lib/ao/mailboxes'
 

@@ -1,8 +1,8 @@
 'use server'
 
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { applicationOfOrganisation } from '@/lib/screening-core'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import type { InterviewDetail, AdminInterviewRow } from '@/app/admin/interviews/actions'

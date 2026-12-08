@@ -1,7 +1,7 @@
 import 'server-only'
 import { AppwriteException } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS } from '@mbc/core/appwrite/config'
 import type { ChunkRange } from './recording-upload'
 
 // Dépôt d'un morceau d'enregistrement dans le bucket `recordings` (ADR 0074), par l'API d'Appwrite : node-appwrite ne

@@ -1,7 +1,7 @@
 import 'server-only'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { callLLMForModule } from '@/lib/ai/llm-router'
 import { interviewEndAnalysisPrompt, parseInterviewEndAnalysis } from '@/lib/interview-prompts'
 import { revalidatePath } from 'next/cache'

@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
+import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import { ROW_GRID } from '@/app/recruiter/dashboard/dashboard-layout'
 
 // Formes de chargement des pages de l'espace recruteur (loading.tsx des routes) : la page en gris, à la place du voile

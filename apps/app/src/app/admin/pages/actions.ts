@@ -2,14 +2,14 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID } from '@mbc/core/appwrite/config'
 import { Query, ID } from 'node-appwrite'
-import type { PageSection } from './types'
-import type { NavLink } from '@/types/layout'
-import { getLayoutConfig } from '@/lib/site-config'
+import type { PageSection } from '@mbc/core/types/pages'
+import type { NavLink } from '@mbc/core/types/layout'
+import { getLayoutConfig } from '@mbc/core/site-config'
 import { saveHeaderConfig } from '@/app/admin/header/actions'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 
 const COL = 'pages'
 

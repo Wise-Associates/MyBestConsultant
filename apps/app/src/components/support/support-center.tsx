@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronRight, Loader2, LifeBuoy, MessageSquarePlus, Send, X 
 import {
   CATEGORY_META, PRIORITY_META, SUPPORT_LIMITS, isOpenStatus,
   type Ticket, type TicketCategory, type TicketPriority,
-} from '@/lib/support-shared'
+} from '@mbc/core/support-shared'
 import { createTicketAction } from '@/lib/support-actions'
 import { StatusPill } from './ticket-view'
 import { AttachmentPicker, useAttachments } from './attachments'

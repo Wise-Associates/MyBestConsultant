@@ -15,7 +15,7 @@ import {
   testLinkedInPostAction, fetchLinkedInOrgsAction,
   type LinkedInScrapeConfig, type LinkedInJob, type ScrapeRun, type LinkedInPublishConfig,
 } from './actions'
-import { JobDescriptionDark } from '@/components/shared/job-description'
+import { JobDescriptionDark } from '@mbc/ui/shared/job-description'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 
 // ── LinkedIn Connection Panel ────────────────────────────────────

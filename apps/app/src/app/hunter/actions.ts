@@ -1,9 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import {
   createHunterProfile, deleteHunterProfile, importHunterCv, proposeProfiles, updateHunterProfile,
   type Hunter, type HunterProfile, type ProfileInput,

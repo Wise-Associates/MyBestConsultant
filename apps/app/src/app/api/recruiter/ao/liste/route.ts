@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoListPageResponse } from '@/lib/ao/http'
 
 // « Afficher 50 offres de plus » de /recruiter/parametres/boites-ao : les 50 offres filtrées suivantes (filtres et

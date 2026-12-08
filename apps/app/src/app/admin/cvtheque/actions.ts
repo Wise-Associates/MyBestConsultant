@@ -2,10 +2,10 @@
 
 import { after } from 'next/server'
 import { alertSavedSearches } from '@/lib/saved-searches-store'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import { PLATFORM_NAME, PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'

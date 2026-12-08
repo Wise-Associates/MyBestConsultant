@@ -4,9 +4,9 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Archive, Loader2, RotateCcw, Trash2, UserRound } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FUNNEL_LIMITS, failedStep, koStep, type FunnelStep, type KoDestination } from '@/lib/candidate-funnel'
+import { FUNNEL_LIMITS, failedStep, koStep, type FunnelStep, type KoDestination } from '@mbc/core/candidate-funnel'
 import { addToVivierAction, failCandidateAction, restoreCandidateAction } from './actions'
-import type { FunnelStage } from '@/types'
+import type { FunnelStage } from '@mbc/core/types'
 import type { PipelineCandidate } from './pipeline-client'
 
 // Échec (KO) d'un candidat du funnel (ADR 0077) : la fenêtre qui demande pourquoi et ce qu'il devient, et la liste des

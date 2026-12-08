@@ -1,9 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
-import { listAllByValues } from '@/lib/appwrite/list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { deleteVivierOfferMatchesOf } from '@/lib/appwrite/vivier-offer-matches'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
@@ -12,7 +12,7 @@ import { vivierExportKey } from '@/lib/cv-export/stored'
 import { detectedExtension } from '@/lib/upload-rules'
 import { takeVivierImportSlot } from '@/lib/vivier-matching-quota'
 import { vivierImportRefusalText, type ProfileStatus } from '@/lib/vivier-profile-queue'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Candidat du funnel mis au vivier général de l'organisation après un échec (ADR 0077) : son CV est copié dans le bucket
 // des viviers et enregistré comme un CV importé (profil créé ensuite par la file, ADR 0067). L'identifiant du CV et de son

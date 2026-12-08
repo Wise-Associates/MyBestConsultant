@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { getLatestVeilleConfig, isVeilleConfigStorageConfigured, type VeilleConfigVersion } from '@/lib/veille/store'
 import { VeilleSettings } from './veille-settings'
 

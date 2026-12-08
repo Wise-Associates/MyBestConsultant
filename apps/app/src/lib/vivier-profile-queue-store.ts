@@ -1,11 +1,11 @@
 import 'server-only'
 import { Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { acquireSyncLock, releaseSyncLock } from '@/lib/ao/state'
 import { mapLimit } from '@/lib/concurrency'
 import { createVivierCvProfile } from '@/lib/vivier-profile'
-import { listSuspendedTenantIds } from '@/lib/appwrite/tenant-details'
+import { listSuspendedTenantIds } from '@mbc/core/appwrite/tenant-details'
 import {
   PROCESSING_STALE_MS, QUEUE_CONCURRENCY, RUN_BUDGET_MS, afterAttempt, canStartAnother, claimDecision, claimPatch, parseAttempts,
   parseProfileStatus,

@@ -2,7 +2,7 @@ import { AO_CHANNEL_LABEL } from '@/lib/ao/filters'
 import { forwarderOf, senderOf } from '@/lib/ao/offer-index'
 import { formatSender } from '@/lib/ao/origin'
 import type { AoChannel, AoEmail } from '@/lib/ao/types'
-import { formatDateFr } from '@/lib/format-date'
+import { formatDateFr } from '@mbc/core/format-date'
 import { siteOfSource } from '@/lib/veille/monitoring'
 import { SCRAPER_SITES } from '@/lib/veille/scraper-status'
 

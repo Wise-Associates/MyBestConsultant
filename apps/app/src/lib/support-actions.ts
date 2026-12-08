@@ -1,11 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import {
   addInternalNote, createTicket, supportReply, updateTicketMeta, uploadSupportFile, userReply, userResolve, type Actor,
-} from '@/lib/support'
-import type { Attachment, Ticket, TicketMessage } from '@/lib/support-shared'
+} from '@mbc/core/support'
+import type { Attachment, Ticket, TicketMessage } from '@mbc/core/support-shared'
 
 type Result = { ticket?: Ticket; messages?: TicketMessage[]; error?: string }
 

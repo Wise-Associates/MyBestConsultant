@@ -3,8 +3,8 @@
 import { useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import type { SceneConfig } from '@/lib/site-config'
-import type { UserRole } from '@/types'
+import type { SceneConfig } from '@mbc/core/site-config'
+import type { UserRole } from '@mbc/core/types'
 
 type UserCtx = { role: UserRole } | null
 

@@ -1,5 +1,5 @@
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { listAllTickets } from '@/lib/support'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { listAllTickets } from '@mbc/core/support'
 import { AdminSupportClient } from './admin-support-client'
 
 export default async function AdminSupportPage() {

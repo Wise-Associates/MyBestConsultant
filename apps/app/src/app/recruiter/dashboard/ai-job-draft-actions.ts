@@ -1,7 +1,7 @@
 'use server'
 
 import { callLLM } from '@/lib/ai/llm-router'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { jobDraftPrompt, jobImprovePrompt, parseJobDraftAnswer, type JobDraft } from '@/lib/job-draft-prompts'
 
 export type { JobDraft } from '@/lib/job-draft-prompts'

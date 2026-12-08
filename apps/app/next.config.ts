@@ -1,9 +1,14 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { crossZoneRedirects, zoneUrlsFromEnv } from "../../packages/core/src/zones";
 
 // Monorepo (ADR 0068) : cette application est dans apps/app ; dépendances, fichiers .env* locaux (chargés par
 // scripts/next.mjs avant le démarrage de Next) et appwrite.config.json restent à la racine du dépôt.
 const repoRoot = path.join(__dirname, "..", "..");
+
+// app (espaces connectés) et web (www, site public) se renvoient les adresses que l'autre sert
+// (packages/core/src/zones.ts). Les deux adresses sont exigées : sans elles, ni build ni démarrage.
+const zoneUrls = zoneUrlsFromEnv(process.env);
 
 const nextConfig: NextConfig = {
   // Production sur un VPS (ADR 0027) : le build produit .next/standalone (serveur Node et seulement les modules
@@ -18,6 +23,8 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingRoot: repoRoot,
   turbopack: { root: repoRoot },
+  // Application en cours, pour les liens vers l'autre (packages/core/src/site-zone.ts) ; écrite dans le code au build.
+  env: { MBC_ZONE: "app" },
   experimental: {
     // Server Actions default to a 1MB request body limit — uploadFullInterviewRecording
     // (the interview's merged audio/video recording, sent as one multipart blob) blows
@@ -42,11 +49,13 @@ const nextConfig: NextConfig = {
     // Affiche des publications sur les réseaux : polices Inter lues sur disque au rendu (lib/social-poster).
     "/api/social/poster/*": ["./src/lib/social-poster/fonts/**/*"],
   },
-  // La page AO Offers s'appelle « Candidats » (2026-10-21) : l'ancienne adresse reste valable.
   async redirects() {
     return [
+      // La page AO Offers s'appelle « Candidats » (2026-10-21) : l'ancienne adresse reste valable.
       { source: "/admin/ao-offers", destination: "/admin/candidats", permanent: true },
       { source: "/admin/ao-offers/:path*", destination: "/admin/candidats/:path*", permanent: true },
+      // Site public (accueil, blog, entreprises…) : sur www. Pages construites dans l'admin : src/app/[slug]/page.tsx.
+      ...crossZoneRedirects("app", zoneUrls, process.env.NODE_ENV === "production"),
     ];
   },
 };

@@ -1,4 +1,4 @@
-import type { UserRole } from '@/types'
+import type { UserRole } from '@mbc/core/types'
 
 export const DASHBOARD_BY_ROLE: Record<UserRole, string> = {
   candidate: '/candidate/dashboard',

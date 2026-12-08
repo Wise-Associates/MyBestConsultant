@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import type { AoPageView } from '@/lib/ao/dashboard-types'
 import { filtersFromSearchParams, listSizeFromSearchParams } from '@/lib/ao/filters'
 import { emptyAoView, loadPlatformAoView, searchParamsOf } from '@/lib/ao/platform-view'

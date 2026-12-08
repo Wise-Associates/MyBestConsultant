@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, FolderSearch } from 'lucide-react'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { loadCvStats } from '@/lib/search/cv-stats-store'
 import type { StatsScope } from '@/lib/search/cv-stats'
 import { STATS_PERIMETER_LABEL, statProfilesHref, statsHref, statsPerimeterOf, type StatsPerimeter } from '@/lib/search/cv-stats-selection'

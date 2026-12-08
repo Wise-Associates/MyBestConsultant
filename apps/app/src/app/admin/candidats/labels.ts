@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { AoContract, AoEngagement, AoOfferStatus, AoRemote } from '@/lib/ao/types'
-import { payShort } from '@/lib/job-pay'
+import { payShort } from '@mbc/core/job-pay'
 
 // Libellés et styles partagés par la liste et le panneau de détail AO Offers.
 

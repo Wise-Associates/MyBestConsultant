@@ -6,8 +6,8 @@
 import { rescoreOnCriteria, type CriteriaContext } from '@/lib/criteria-view'
 import { displayEmail } from '@/lib/candidate-identity'
 import { callLLM } from '@/lib/ai/llm-router'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import {
@@ -15,7 +15,7 @@ import {
   type OfferScore, type OfferToScore, type ProfileToScore,
 } from '@/lib/vivier-matching'
 import { expertiseBoost, withRecommendationBonus } from '@/lib/recommendation-boost'
-import { listAllByValues, listAllDocuments } from '@/lib/appwrite/list-all'
+import { listAllByValues, listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { listVivierOfferMatches } from '@/lib/appwrite/vivier-offer-matches'
 import { planPoolRows, poolRowId } from '@/lib/pool-matching'
 import { withCheckedTitles } from '@/lib/title-check'

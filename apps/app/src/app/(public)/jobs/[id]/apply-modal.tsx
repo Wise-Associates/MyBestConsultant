@@ -4,7 +4,7 @@ import { useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Send, Upload, X, FileText, CheckCircle2, Loader2, Plus, Paperclip } from 'lucide-react'
-import { MobileApplyBar } from './mobile-apply-bar'
+import { MobileApplyBar } from '@mbc/ui/jobs/mobile-apply-bar'
 import {
   APPLY_ACCEPT, APPLY_GENERIC_ERROR, APPLY_MAX_DOCS, APPLY_MAX_LETTER, applyErrorMessage, fileProblem, filesProblem,
 } from '@/lib/application-submit'
@@ -13,11 +13,13 @@ interface Props {
   jobId: string
   jobTitle: string
   hasCV: boolean
+  /** Fenêtre ouverte d'emblée : candidat envoyé par « Postuler » de la page de l'offre sur www (`?postuler=1`). */
+  defaultOpen?: boolean
 }
 
-export function ApplyModal({ jobId, jobTitle, hasCV }: Props) {
+export function ApplyModal({ jobId, jobTitle, hasCV, defaultOpen = false }: Props) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const [coverLetter, setCoverLetter] = useState('')
   const [cvFile, setCvFile] = useState<File | null>(null)
   const [docFiles, setDocFiles] = useState<File[]>([])

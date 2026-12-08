@@ -1,12 +1,12 @@
 import 'server-only'
-import { countMatchesByJob, getApplicationsByJob } from '@/lib/appwrite/jobs'
+import { countMatchesByJob, getApplicationsByJob } from '@mbc/core/appwrite/jobs'
 import { jobsWithVivierMatches } from '@/lib/appwrite/vivier-offer-matches'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { candidatesWithReadyCv, cvExportErrorName } from '@/lib/cv-export/store'
 import type { StageLite } from '@/lib/funnel-stage-utils'
-import { viewerCanSeeApplication, type OfferViewer } from '@/lib/job-ownership'
+import { viewerCanSeeApplication, type OfferViewer } from '@mbc/core/job-ownership'
 import { recruitmentProgress, stepApp, type RecruitmentProgress, type StepApp } from '@/lib/recruitment-steps'
-import type { Application, Job } from '@/types'
+import type { Application, Job } from '@mbc/core/types'
 
 /**
  * Candidatures d'une offre pour la barre des étapes, et `found` de recruitmentProgress : `matches` (countMatchesByJob), et

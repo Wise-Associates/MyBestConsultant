@@ -1,11 +1,11 @@
 import 'server-only'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
-import { countActiveJobs } from '@/lib/appwrite/jobs'
+import { countActiveJobs } from '@mbc/core/appwrite/jobs'
 import { acceptedTerms } from '@/lib/plan-offers'
 import { loadOffer } from '@/lib/plan-offers-store'
-import { STANDARD_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@/lib/plans'
+import { STANDARD_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@mbc/core/plans'
 
 // Abonnement et droits d'une organisation, relus côté serveur au moment d'agir (ADR 0034) : par chaque Server Action,
 // route ou passage planifié qui ouvre une fonction réservée, prend une place de quota, invite ou publie. L'organisation

@@ -1,5 +1,5 @@
-import { getSiteConfig } from '@/lib/site-config'
-import { TEMPLATES } from '@/lib/templates'
+import { getSiteConfig } from '@mbc/core/site-config'
+import { TEMPLATES } from '@mbc/core/templates'
 import { DesignManager } from './design-manager'
 
 export default async function AdminDesignPage() {

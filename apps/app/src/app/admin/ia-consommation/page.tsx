@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import { Query } from 'node-appwrite'
-import { requireAdmin } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { listAllByValues } from '@/lib/appwrite/list-all'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { LLM_USAGE_RETENTION_DAYS, USAGE_READ_CAP, isLlmUsageConfigured, loadUsageRows } from '@/lib/ai/usage-store'
 import {

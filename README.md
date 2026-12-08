@@ -31,15 +31,24 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## Structure du dépôt (monorepo, ADR 0068)
 
-- `apps/app` : l'application Next.js (espaces connectés, back-office, offres, et pour l'instant tout le site public) ;
-  `apps/web` (site public sur www) viendra ensuite, avec le code partagé dans `packages/`
-  ([ADR 0068](docs/adr/0068-monorepo-web-et-app.md)).
-- Toutes les commandes se lancent **depuis la racine** : `npm install`, `npm run dev` (ou `npm run dev:local`),
-  `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`, et les scripts de données (`npm run schema:check --
-  dev`, `npm run ao:setup -- .env.dev`…). Arguments transmis : `npm run dev -- -p 3001`.
-- Les fichiers `.env*` locaux restent **à la racine** (modèle : `.env.example`) ; `apps/app/scripts/next.mjs` les
-  charge avant de lancer Next.
-- Vercel (previews) : « Root Directory » du projet = `apps/app`.
+- `apps/app` (`@mbc/app`, app.mybestconsultant.fr) : espaces candidat, chasseur et recruteur, back-office, connexion,
+  API, pages ouvertes par les e-mails, offres. `apps/web` (`@mbc/web`, www) : accueil, pages construites dans l'admin,
+  blog, entreprises, offres, MBC Agency, contact, mentions, formules ([ADR 0068](docs/adr/0068-monorepo-web-et-app.md)).
+  Chaque application renvoie vers l'autre les adresses qu'elle ne sert pas (`packages/core/src/zones.ts`).
+- `packages/core` (`@mbc/core`) et `packages/ui` (`@mbc/ui`) : le code utilisé par les deux applications (accès à
+  Appwrite, session, offres, configuration du site ; layout racine et feuille de style, barre et pied du site, pages des
+  offres). Importés par `@mbc/core/…` et `@mbc/ui/…`, sans étape de build.
+- Toutes les commandes se lancent **depuis la racine** : `npm install` ; app : `npm run dev` (ou `npm run dev:local`),
+  `npm run build`, `npm start` (port 3000) ; www : `npm run dev:web` (ou `npm run dev:web:local`), `npm run build:web`,
+  `npm run start:web` (port 3001) ; `npm test`, `npm run typecheck`, `npm run lint` pour tous les espaces de travail ;
+  scripts de données (`npm run schema:check -- dev`, `npm run ao:setup -- .env.dev`…). Arguments transmis :
+  `npm run dev -- -p 3005`.
+- Les fichiers `.env*` locaux restent **à la racine** (modèle : `.env.example`) ; `scripts/next.mjs` les charge avant
+  de lancer Next. **`NEXT_PUBLIC_APP_URL` et `NEXT_PUBLIC_WEB_URL` sont obligatoires** (en local :
+  `http://localhost:3000` et `http://localhost:3001`).
+- Après avoir récupéré la séparation, supprimer une fois `apps/app/.next/dev` (cache de `next dev` qui connaît encore
+  les pages déplacées vers www).
+- Vercel (previews) : « Root Directory » du projet = `apps/app` (un second projet pour `apps/web`).
 
 ## Déploiement
 

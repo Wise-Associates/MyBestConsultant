@@ -1,10 +1,10 @@
 import 'server-only'
 import type Stripe from 'stripe'
 import type { Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { getStripe, stripeStatusOf } from '@/lib/stripe'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Client et abonnement Stripe d'une organisation, partagés par le choix d'une formule (/abonnement) et l'acceptation
 // d'une offre sur mesure (/recruiter/abonnement). Règles de choix : src/lib/billing.ts (ADR 0034).

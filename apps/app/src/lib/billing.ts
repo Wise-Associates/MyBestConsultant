@@ -1,4 +1,4 @@
-import { planLabel, type PaidPlanId } from './plans'
+import { planLabel, type PaidPlanId } from '@mbc/core/plans'
 
 /** Formule payée par Stripe : une formule de la page des formules, ou l'offre sur mesure acceptée. */
 export type StripePlanId = PaidPlanId | 'custom'

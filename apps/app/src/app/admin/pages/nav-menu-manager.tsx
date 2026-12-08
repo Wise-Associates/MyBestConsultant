@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { Menu, ArrowUp, ArrowDown, X, Plus, Loader2, Check, AlertCircle, FileText, Code2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { saveNavLinks } from './actions'
-import type { NavLink } from '@/types/layout'
+import type { NavLink } from '@mbc/core/types/layout'
 
 interface AvailablePage extends NavLink {
   source: 'code' | 'cms'

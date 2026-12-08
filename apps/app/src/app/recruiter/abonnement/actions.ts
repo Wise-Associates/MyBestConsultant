@@ -1,13 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import type Stripe from 'stripe'
 import { checkoutStep, isAdminHold, isOpenSubscription } from '@/lib/billing'
 import { acceptDenial, acceptedDocument } from '@/lib/plan-offers'
-import { PLAN_PRICE_CENTS, type PaidPlanId } from '@/lib/plans'
+import { PLAN_PRICE_CENTS, type PaidPlanId } from '@mbc/core/plans'
 import { isPlanOffersConfigured, loadOffer, writeOffer } from '@/lib/plan-offers-store'
 import { ensurePlanProduct, errorForLog, getStripe } from '@/lib/stripe'
 import {

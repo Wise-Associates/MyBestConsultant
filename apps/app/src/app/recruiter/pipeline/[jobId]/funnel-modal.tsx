@@ -7,11 +7,11 @@ import {
   BadgeCheck, Bot, Brain, CalendarClock, Check, CheckCircle2, ChevronDown, ChevronUp, ClipboardList, GitBranch, GripVertical, Loader2, Lock,
   Minus, Phone, Plus, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, Trash2, Users, Video, X, Scale, ArrowRight,
 } from 'lucide-react'
-import type { FunnelStage } from '@/types'
+import type { FunnelStage } from '@mbc/core/types'
 import {
   FUNNEL_LIMITS, STEP_ORDER, STEP_TYPES, addStep, countOf, currentIndex, defaultFunnel, progress, removeLastOfType, renumber,
   type FunnelStep, type StepResult, type StepStatus, type StepType,
-} from '@/lib/candidate-funnel'
+} from '@mbc/core/candidate-funnel'
 import { generateStepReportAction, saveCandidateFunnelAction, saveStepProgressAction, validateStepAction } from './actions'
 import { KO_SHARED } from './ko-section'
 import type { PipelineCandidate } from './pipeline-client'

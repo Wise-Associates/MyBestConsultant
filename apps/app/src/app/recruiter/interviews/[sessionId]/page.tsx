@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getInterviewSessions } from '../actions'
 import Link from 'next/link'
 import { BackLink } from '@/components/recruiter/back-link'

@@ -2,10 +2,10 @@ import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, FileText } from 'lucide-react'
 import { BackLink } from '@/components/recruiter/back-link'
-import { formatDateFr } from '@/lib/format-date'
-import { jobState, type JobState } from '@/lib/recruiter-dashboard'
+import { formatDateFr } from '@mbc/core/format-date'
+import { jobState, type JobState } from '@mbc/core/recruiter-dashboard'
 import { RECRUITMENT_STEPS, reportHref, stepIndex, type RecruitmentProgress, type RecruitmentStepKey } from '@/lib/recruitment-steps'
-import type { Job } from '@/types'
+import type { Job } from '@mbc/core/types'
 
 // Bandeau des pages d'une offre (demande du 2026-12-15, maquette « version A, un écran par étape ») : l'offre, les actions
 // de la page et la barre des 5 étapes du recrutement. Remplace les onglets Matching IA | Funnel | Réponse client et le

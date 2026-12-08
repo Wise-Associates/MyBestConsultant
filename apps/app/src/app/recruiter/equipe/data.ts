@@ -1,7 +1,7 @@
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { getApplicationsByTenant, getJobsByTenant } from '@/lib/appwrite/jobs'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getApplicationsByTenant, getJobsByTenant } from '@mbc/core/appwrite/jobs'
 import { getFunnelStages } from '@/lib/appwrite/funnel'
 import { resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 

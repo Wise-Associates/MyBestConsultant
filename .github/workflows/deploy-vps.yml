@@ -144,6 +144,7 @@ jobs:
         env:
           COMMIT: ${{ needs.verify.outputs.commit }}
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_WEB_URL: ${{ vars.NEXT_PUBLIC_WEB_URL }}
           NEXT_PUBLIC_APPWRITE_ENDPOINT: ${{ vars.NEXT_PUBLIC_APPWRITE_ENDPOINT }}
           NEXT_PUBLIC_APPWRITE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_APPWRITE_PROJECT_ID }}
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
@@ -151,6 +152,7 @@ jobs:
         run: |
           docker build --tag "mybestconsultant:$COMMIT" \
             --build-arg NEXT_PUBLIC_APP_URL \
+            --build-arg NEXT_PUBLIC_WEB_URL \
             --build-arg NEXT_PUBLIC_APPWRITE_ENDPOINT \
             --build-arg NEXT_PUBLIC_APPWRITE_PROJECT_ID \
             --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY \

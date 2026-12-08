@@ -6,7 +6,7 @@
 // plateforme avec le résultat. Voir /admin/social pour le guide de configuration.
 
 import { kindOf, stripInline, type SectionKind } from './description-sections'
-import { payText } from './job-pay'
+import { payText } from '@mbc/core/job-pay'
 
 // YouTube Shorts viendra en phase 2 (il exige une vidéo, pas une image).
 export const NETWORKS = ['linkedin', 'instagram', 'facebook', 'x'] as const

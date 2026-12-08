@@ -2,20 +2,20 @@
 
 import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { ensureColumns, getStagesForJob, logFunnelEvent } from '@/lib/appwrite/funnel'
 import { applicationOfOrganisation } from '@/lib/screening-core'
-import { funnelForCandidate, serializeFunnel } from '@/lib/candidate-funnel'
+import { funnelForCandidate, serializeFunnel } from '@mbc/core/candidate-funnel'
 import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
-import { getJobById } from '@/lib/appwrite/jobs'
-import { viewerCanOpenJob, type OfferViewer } from '@/lib/job-ownership'
+import { getJobById } from '@mbc/core/appwrite/jobs'
+import { viewerCanOpenJob, type OfferViewer } from '@mbc/core/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { isJobClientsConfigured, saveJobClient } from '@/lib/appwrite/job-clients'
 import {
   CLIENT_LIMITS, jobClientSchema, newSubmission, parseClientSubmission, retainedFunnel, serializeClientSubmission, withResponse,
   type ClientSubmission, type JobClient,
-} from '@/lib/client-response'
+} from '@mbc/core/client-response'
 import { requireRecruiter } from '../actions'
 
 // Onglet « Réponse client » d'une offre (lib/client-response.ts) : noter l'envoi d'une sélection au client, puis sa

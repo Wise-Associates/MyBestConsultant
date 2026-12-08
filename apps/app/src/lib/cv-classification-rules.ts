@@ -6,7 +6,7 @@ import {
   AMBIGUOUS_CITIES, AMBIGUOUS_TERMS, CERTIFICATION_PATTERNS, COUNTRY_NAMES, GENERIC_ROLES, LANGUAGE_NAMES, ROLE_SEED,
   SECTOR_FALSE_FRIENDS, SECTOR_KEYWORDS, SENSITIVE_WORDS, SKILL_SEED, SOFT_SKILL_WORDS,
 } from './cv-classification-rules-data'
-import { FRANCE_REGIONS, INTERNATIONAL_LOCATIONS } from './regions'
+import { FRANCE_REGIONS, INTERNATIONAL_LOCATIONS } from '@mbc/core/regions'
 
 // Classement d'un CV sans IA (ADR 0044) : quand ni Claude ni GPT-4o mini ne répondent (panne, crédits, aucune clé) ou
 // que leur réponse est illisible, les champs de la classification sont tirés du texte du CV par des listes et des motifs,

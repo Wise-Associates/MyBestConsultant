@@ -1,4 +1,4 @@
-import type { LLMProvider } from '@/types'
+import type { LLMProvider } from '@mbc/core/types'
 import type { AIModule, OpenSourceModel } from '@/lib/ai/models'
 
 export type { LLMProvider }

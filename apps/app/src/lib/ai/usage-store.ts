@@ -21,9 +21,9 @@ export function recordLlmUsage(record: LlmUsageRecord, now = new Date()): void {
 
 async function store(record: LlmUsageRecord, now: Date): Promise<void> {
   try {
-    const { COLLECTIONS, DB_ID } = await import('@/lib/appwrite/config')
+    const { COLLECTIONS, DB_ID } = await import('@mbc/core/appwrite/config')
     if (!COLLECTIONS.LLM_USAGE) return
-    const { createAdminClient } = await import('@/lib/appwrite/client')
+    const { createAdminClient } = await import('@mbc/core/appwrite/client')
     await createAdminClient().databases.createDocument(DB_ID, COLLECTIONS.LLM_USAGE, ID.unique(), usageDocument(record))
     await purgeExpired(now)
   } catch (err) {
@@ -65,8 +65,8 @@ export async function deleteRowsBefore(
 async function purgeExpired(now: Date): Promise<void> {
   if (now.getTime() - lastPurgeAt < PURGE_EVERY_MS) return
   lastPurgeAt = now.getTime()
-  const { COLLECTIONS, DB_ID } = await import('@/lib/appwrite/config')
-  const { createAdminClient } = await import('@/lib/appwrite/client')
+  const { COLLECTIONS, DB_ID } = await import('@mbc/core/appwrite/config')
+  const { createAdminClient } = await import('@mbc/core/appwrite/client')
   try {
     await deleteRowsBefore(createAdminClient().databases, DB_ID, COLLECTIONS.LLM_USAGE, usageCutoff(now), { maxBatches: 5 })
   } catch (err) {
@@ -76,8 +76,8 @@ async function purgeExpired(now: Date): Promise<void> {
 
 /** Purge quotidienne (route de purge) : toutes les lignes périmées, jusqu'à `deadline`. Lève si Appwrite refuse. */
 export async function purgeExpiredLlmUsage(now: Date, deadline: number): Promise<number> {
-  const { COLLECTIONS, DB_ID } = await import('@/lib/appwrite/config')
-  const { createAdminClient } = await import('@/lib/appwrite/client')
+  const { COLLECTIONS, DB_ID } = await import('@mbc/core/appwrite/config')
+  const { createAdminClient } = await import('@mbc/core/appwrite/client')
   return deleteRowsBefore(createAdminClient().databases, DB_ID, COLLECTIONS.LLM_USAGE, usageCutoff(now), { deadline })
 }
 
@@ -87,15 +87,15 @@ const READ_PAGE = 1000
 const READ_FIELDS = ['$id', '$createdAt', 'feature', 'module', 'tenantId', 'provider', 'model', 'outcome', 'attempt', 'inputTokens',
   'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'durationMs', 'costMicroUsd', 'truncated']
 
-export const isLlmUsageConfigured = async () => !!(await import('@/lib/appwrite/config')).COLLECTIONS.LLM_USAGE
+export const isLlmUsageConfigured = async () => !!(await import('@mbc/core/appwrite/config')).COLLECTIONS.LLM_USAGE
 
 /**
  * Lignes écrites depuis `since`, les plus récentes d'abord, USAGE_READ_CAP au plus (`capped` : il y en a davantage).
  * Lève si la collection est illisible (la page affiche l'erreur).
  */
 export async function loadUsageRows(since: Date): Promise<{ rows: UsageRow[]; capped: boolean }> {
-  const { COLLECTIONS, DB_ID } = await import('@/lib/appwrite/config')
-  const { createAdminClient } = await import('@/lib/appwrite/client')
+  const { COLLECTIONS, DB_ID } = await import('@mbc/core/appwrite/config')
+  const { createAdminClient } = await import('@mbc/core/appwrite/client')
   const { databases } = createAdminClient()
   const rows: UsageRow[] = []
   let cursor: string | undefined

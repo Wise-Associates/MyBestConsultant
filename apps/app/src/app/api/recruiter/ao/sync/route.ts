@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoSyncResponse } from '@/lib/ao/http'
 import { aoRefusal } from '@/lib/ao/tenancy'
-import { featureDenial } from '@/lib/plans'
+import { featureDenial } from '@mbc/core/plans'
 import { loadTenantAccess } from '@/lib/tenant-access'
 
 // Un passage de « Synchroniser maintenant » de /recruiter/parametres/boites-ao, enchaîné par AoSyncProvider.

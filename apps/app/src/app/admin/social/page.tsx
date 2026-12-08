@@ -1,4 +1,4 @@
-import { getActiveJobs } from '@/lib/appwrite/jobs'
+import { getActiveJobs } from '@mbc/core/appwrite/jobs'
 import { canonicalCallbackUrl, directDelivery, getSocialConfig, isBufferConfigured, isDevToolsEnabled, isDiffusionConfigured, isMakeConfigured, isZernioConfigured, listRecentPosts } from '@/lib/social'
 import { ACCOUNT_ENV, LINKEDIN_ORGANIZATION_ENV, isOrganizationUrn } from '@/lib/zernio'
 import { getLLMConfig } from '@/lib/ai/llm-config-store'

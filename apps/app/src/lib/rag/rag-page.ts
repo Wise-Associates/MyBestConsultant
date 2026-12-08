@@ -1,7 +1,7 @@
 import 'server-only'
 import { AppwriteException, Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID } from '@mbc/core/appwrite/config'
 
 // Pages des routes /api/rag/* (ADR 0069, 0071) : documents dans l'ordre de leur identifiant, après le dernier de la page
 // précédente. Le lecteur retire de son index tout document absent d'un parcours complet : une erreur doit rester une

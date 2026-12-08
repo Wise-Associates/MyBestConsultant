@@ -1,9 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
-import { isEmptyClient, jobClientSchema, type JobClient } from '@/lib/client-response'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { isEmptyClient, jobClientSchema, type JobClient } from '@mbc/core/client-response'
 
 // Client d'une offre pour une organisation (collection `job_clients`, ADR 0040) : un document par offre et organisation,
 // d'identifiant déduit des deux (une offre de la plateforme est partagée : chaque organisation a son client). Lu et écrit

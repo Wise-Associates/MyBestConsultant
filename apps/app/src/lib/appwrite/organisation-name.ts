@@ -1,6 +1,6 @@
 import 'server-only'
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { companyOfOrganisation } from '@/lib/job-company'
 
 /**

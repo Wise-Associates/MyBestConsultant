@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultFunnel, type FunnelStep } from './candidate-funnel'
-import type { ClientSubmission } from './client-response'
+import { defaultFunnel, type FunnelStep } from '@mbc/core/candidate-funnel'
+import type { ClientSubmission } from '@mbc/core/client-response'
 import type { FoundPeople } from './found-people'
 import { cvLine, cvReady, cvStepBanner, hiredMoveAt, recruitmentReport, retainedAt, type CabinetCv, type ReportCandidate, type ReportInput } from './recruitment-report'
 

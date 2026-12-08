@@ -1,12 +1,12 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
-import type { HeaderConfig, FooterConfig } from '@/types/layout'
-import { getSiteConfig, getLayoutConfig } from '@/lib/site-config'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import type { HeaderConfig, FooterConfig } from '@mbc/core/types/layout'
+import { getSiteConfig, getLayoutConfig } from '@mbc/core/site-config'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 
 async function getOrCreateLayoutDoc() {
   const { databases } = createAdminClient()

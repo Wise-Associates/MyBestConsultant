@@ -1,9 +1,9 @@
 'use server'
 
 import { AppwriteException } from 'node-appwrite'
-import { getCurrentUser, getSessionToken, setSessionCookies } from '@/lib/appwrite/auth'
-import { createAdminClient, createSessionClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { getCurrentUser, getSessionToken, setSessionCookies } from '@mbc/core/appwrite/auth'
+import { createAdminClient, createSessionClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { translateAuthError } from '@/lib/appwrite/auth-errors'
 import {
   PasswordChangeSchema, firstIssue, profileInputSchema, rotateSessions, type ProfileInput, type SessionRotation,

@@ -1,6 +1,6 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
+import { createAdminClient } from '@mbc/core/appwrite/client'
 import { translateAuthError } from '@/lib/appwrite/auth-errors'
 
 export async function forgotPasswordAction(formData: FormData): Promise<{ error?: string; success?: true }> {

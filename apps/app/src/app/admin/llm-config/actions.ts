@@ -1,7 +1,7 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
 import type { ProviderConfig } from './types'
@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG } from './types'
 import { BUILTIN_MODEL_IDS, sanitizeOpenSourceModels, sanitizeRouting, sanitizeTemperature } from '@/lib/ai/models'
 import { invalidateLLMConfigCache } from '@/lib/ai/llm-router'
 import { forgetRecentLLMConfig, getLLMConfig as readLLMConfig } from '@/lib/ai/llm-config-store'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { claudeTokens, directCallRecord, openAiTokens, outcomeOf } from '@/lib/ai/usage'
 import { recordLlmUsage } from '@/lib/ai/usage-store'
 

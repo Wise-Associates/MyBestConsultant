@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Pencil } from 'lucide-react'
 import { JobEditModal } from '@/app/admin/jobs/job-edit-modal'
 import { updateOwnJobAction } from '@/app/recruiter/dashboard/actions'
-import type { Job } from '@/types'
+import type { Job } from '@mbc/core/types'
 
 /** « Modifier » du détail d'une offre : même fenêtre que dans « Mes offres », la page est relue à l'enregistrement. */
 export function EditJobButton({ job, className, style }: { job: Job; className: string; style: React.CSSProperties }) {

@@ -1,13 +1,13 @@
 // Composant client : importé seulement par cvtheque-client.tsx (« use client »), qui en fait du code navigateur.
 import { useState, type ReactNode } from 'react'
 import { MapPin, X } from 'lucide-react'
-import { RangeSlider } from '@/components/shared/range-slider'
-import { EMPTY_FILTERS, EXPERIENCE_MAX, RADIUS_MAX, normalizeText, type CvthequeFilters } from '@/lib/cvtheque-search'
-import { JOB_FAMILIES, type JobFamily } from '@/lib/job-families'
+import { RangeSlider } from '@mbc/ui/shared/range-slider'
+import { EMPTY_FILTERS, EXPERIENCE_MAX, RADIUS_MAX, normalizeText, type CvthequeFilters } from '@mbc/core/cvtheque-search'
+import { JOB_FAMILIES, type JobFamily } from '@mbc/core/job-families'
 
 // Colonne des filtres de la CV Thèque (refonte du 2026-11-13, à la manière des outils de recherche de profils) : titre
 // « Filtres » et « Réinitialiser », puis un filtre par donnée réellement connue des profils (règles :
-// src/lib/cvtheque-search.ts). Couleurs du thème du site seulement.
+// packages/core/src/cvtheque-search.ts). Couleurs du thème du site seulement.
 
 const inputCls = 'w-full h-9 px-3 rounded-lg text-sm outline-none transition-colors focus:border-[var(--color-brand-orange)]'
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' } as const

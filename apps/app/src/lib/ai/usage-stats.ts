@@ -1,4 +1,4 @@
-import { isDocumentId } from '@/lib/ao/access'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import type { LlmUsageRecord } from './usage'
 
 // Totaux de la page admin « Consommation IA » (ADR 0070), calculés sur les lignes de `llm_usage` de la période. Règles

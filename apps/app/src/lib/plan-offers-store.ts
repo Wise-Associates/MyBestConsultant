@@ -1,7 +1,7 @@
 import 'server-only'
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { offerOf, type PlanOffer } from '@/lib/plan-offers'
 
 // Offres sur mesure en base (collection plan_offers, ADR 0034) : un document par organisation, d'identifiant celui de

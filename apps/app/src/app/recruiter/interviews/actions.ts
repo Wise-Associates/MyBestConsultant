@@ -4,13 +4,13 @@ import { callLLMForModule } from '@/lib/ai/llm-router'
 
 // Tous les appels IA de ce fichier relèvent du module « Entretiens IA » (modèle réglable dans /admin/llm-config).
 const callLLM = callLLMForModule('interview')
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
 import { getEnabledGenericQuestions } from './generic-questions-actions'
-import { updateApplicationStatus } from '@/lib/appwrite/jobs'
+import { updateApplicationStatus } from '@mbc/core/appwrite/jobs'
 import { aiInterviewRecruiter, takeInterviewAiSlot } from '@/lib/interview-access'
 import { aiQuestionPlan, analysisInputSchema, followUpInputSchema, orderInterviewQuestions, questionsInputSchema, sessionInputSchema } from '@/lib/interview-rules'
 import { nullableReply, parseGeneratedQuestions, parseRecruiterAnalysis, questionGenerationPrompt, recruiterAnalysisPrompt, recruiterFollowUpPrompt } from '@/lib/interview-prompts'

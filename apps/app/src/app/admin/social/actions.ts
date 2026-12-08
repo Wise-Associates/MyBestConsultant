@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { deliverSocialPost, deliveryDeadline, listRecentPosts, prepareSocialPost, retryPost, saveSocialConfig, testDiffusion, type SocialPost } from '@/lib/social'
 import type { SocialConfig } from '@/lib/social-content'
 

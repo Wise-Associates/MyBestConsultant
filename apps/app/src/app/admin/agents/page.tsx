@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { ExternalLink, Images, Mail, MailCheck, PenLine, Send, ShieldCheck, Target, Telescope, TriangleAlert } from 'lucide-react'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { AGENTS_LINK_MINUTES, agentsDashboardLink } from '@/lib/agents-dashboard'
 

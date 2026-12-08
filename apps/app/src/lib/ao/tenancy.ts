@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Entitlements } from '@/lib/plans'
+import type { Entitlements } from '@mbc/core/plans'
 
 // Organisations du module AO Offers (docs/adr/0005-ao-boites-par-organisation.md) : chaque organisation lit ses
 // propres boîtes ; ses e-mails, offres, verrou de synchronisation et quotas d'IA lui sont propres.

@@ -1,13 +1,13 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
 import { getLinkedInPublishConfig, postJobToLinkedIn, buildPostTextPublic } from '@/lib/linkedin-publish'
 import { getLinkedInChannelConfig as readLinkedInChannelConfig } from '@/lib/linkedin-channel-config'
-import { requireAdmin } from '@/lib/appwrite/auth'
-import type { Job } from '@/types'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
+import type { Job } from '@mbc/core/types'
 
 export interface LinkedInPostJob {
   $id: string

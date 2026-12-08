@@ -5,7 +5,7 @@ import { FileText, ImageIcon, Loader2, Paperclip, X, FileArchive, FileSpreadshee
 import {
   ATTACHMENT_ACCEPT, SUPPORT_LIMITS, formatSize, isImageAttachment,
   type Attachment,
-} from '@/lib/support-shared'
+} from '@mbc/core/support-shared'
 import { uploadSupportFileAction } from '@/lib/support-actions'
 
 /** État des pièces jointes en cours de rédaction : envoi immédiat de chaque fichier, puis ids transmis au message. */

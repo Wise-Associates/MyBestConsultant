@@ -1,6 +1,6 @@
 import { getDefaultStages, getPipelines, getStatusLibrary } from '@/lib/appwrite/funnel'
-import { getJobsByTenant } from '@/lib/appwrite/jobs'
-import type { FunnelPipeline, FunnelStage } from '@/types'
+import { getJobsByTenant } from '@mbc/core/appwrite/jobs'
+import type { FunnelPipeline, FunnelStage } from '@mbc/core/types'
 
 export interface FunnelData {
   defaultStages: FunnelStage[]

@@ -1,11 +1,11 @@
 import 'server-only'
 import { Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { batchByLength } from './repo'
 import { acceptedTerms, type PlanOffer } from '@/lib/plan-offers'
 import { loadOffers } from '@/lib/plan-offers-store'
-import { entitlementsOf } from '@/lib/plans'
+import { entitlementsOf } from '@mbc/core/plans'
 import { aoRefusal, PLATFORM_NAME, PLATFORM_TENANT_ID } from './tenancy'
 
 // Boîtes de réception lues par AO Offers (collection AO_SOURCES, sans permission client) : celles de la plateforme

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse, after } from 'next/server'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getJobById } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getJobById } from '@mbc/core/appwrite/jobs'
 import { screenReceivedApplication } from '@/lib/screening-core'
 import {
   APPLY_GENERIC_ERROR, APPLY_REFUSAL_MESSAGE, APPLY_SESSION_EXPIRED, applyRefusal, filesProblem, storageErrorMessage,

@@ -2,9 +2,9 @@
 
 import { AppwriteException } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
-import { createUserAccountAndProfile, requireAdmin } from '@/lib/appwrite/auth'
-import { isTenantDetailsConfigured } from '@/lib/appwrite/tenant-details'
-import { parseRecruiterOrganisation } from '@/lib/signup-organisation'
+import { createUserAccountAndProfile, requireAdmin } from '@mbc/core/appwrite/auth'
+import { isTenantDetailsConfigured } from '@mbc/core/appwrite/tenant-details'
+import { parseRecruiterOrganisation } from '@mbc/core/signup-organisation'
 
 const field = (formData: FormData, key: string) => {
   const v = formData.get(key)

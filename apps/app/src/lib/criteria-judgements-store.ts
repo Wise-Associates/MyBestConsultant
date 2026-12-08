@@ -1,9 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { listAllByValues } from '@/lib/appwrite/list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { judgementKey } from './criteria-view'
 
 // Jugements de l'IA pour d'autres libellés que ceux de l'offre (ADR 0061 phase 3) : critères propres d'un recruteur pour

@@ -1,4 +1,4 @@
-import { COLLECTIONS } from '@/lib/appwrite/config'
+import { COLLECTIONS } from '@mbc/core/appwrite/config'
 import { handledUidsOf, nextCheckpoint, planRead, processingOrder, type ReadPlan } from './checkpoint'
 import { buildEmailContent, extractOffersFromEmail } from './extract'
 import { AiUnavailable, RetryLater, type ExtractionContext, type PassState } from './extractors/types'

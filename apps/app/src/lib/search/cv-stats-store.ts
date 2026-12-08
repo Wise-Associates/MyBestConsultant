@@ -1,6 +1,6 @@
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import {
   RISING_RECENT_MONTHS, STAT_FACETS, cvStatsView, risingSkills, sinceFilter, statsFilter, treeWithRoles, treeWithSkills,
   type CvStatsView, type JobTreeNode, type RisingSkill, type StatRow, type StatsScope,

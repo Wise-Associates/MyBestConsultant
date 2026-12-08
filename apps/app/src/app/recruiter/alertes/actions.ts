@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { ALERT_THRESHOLD_OPTIONS } from '@/lib/recruiter-alerts'
 import { saveAlertEmails, saveAlertThreshold } from '@/lib/recruiter-alerts-store'
 

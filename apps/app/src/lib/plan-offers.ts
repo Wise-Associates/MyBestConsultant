@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DAILY_QUOTAS, FEATURES, STANDARD_DAILY_QUOTAS, type DailyQuota, type Entitlements, type Feature } from './plans'
+import { DAILY_QUOTAS, FEATURES, STANDARD_DAILY_QUOTAS, type DailyQuota, type Entitlements, type Feature } from '@mbc/core/plans'
 
 // Offres sur mesure (ADR 0034, étape 2) : conditions préparées par l'admin pour une organisation (prix, période,
 // paiement, utilisateurs, offres actives, fonctions, quotas du jour), acceptées par son propriétaire ou un

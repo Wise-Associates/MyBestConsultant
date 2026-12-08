@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getSupportTicket } from '@/lib/support'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getSupportTicket } from '@mbc/core/support'
 import { TicketView } from '@/components/support/ticket-view'
 
 export default async function AdminTicketPage({ params }: { params: Promise<{ ticketId: string }> }) {

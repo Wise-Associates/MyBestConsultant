@@ -1,7 +1,7 @@
 import 'server-only'
 import { ID, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 
 // Journal des actions de l'admin sur les organisations et les comptes (ADR 0073) : qui, quoi, quand. Ni nom, ni e-mail,
 // ni texte d'erreur : des identifiants Appwrite (pseudonymes), des noms de champs et des nombres — il doit survivre à la

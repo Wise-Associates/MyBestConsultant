@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { FunnelStage, FunnelStageAutoAction } from '@/types'
+import type { FunnelStage, FunnelStageAutoAction } from '@mbc/core/types'
 import { PHASE_COLORS, STAGE_LIMITS, slugify } from '@/lib/funnel-config'
 
 // Éditeur des phases d'un pipeline (créer, renommer, colorer, ordonner, supprimer, choisir les statuts de chaque phase).

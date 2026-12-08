@@ -2,7 +2,7 @@ import { parseModelJson } from '@/lib/ai/model-json'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { maskContacts } from './contact-mask'
-import { JOB_FAMILIES, type JobFamily } from './job-families'
+import { JOB_FAMILIES, type JobFamily } from '@mbc/core/job-families'
 
 // Classification d'un CV (ADR 0044, phase 1) : champs normalisés tirés une fois par version de CV, pour le préfiltre
 // avant l'IA (phase 2, index de recherche) et les statistiques (phase 3). Listes fermées pour la famille de métiers, les

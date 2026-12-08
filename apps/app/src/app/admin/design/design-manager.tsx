@@ -8,8 +8,8 @@ import {
   ChevronDown, RotateCcw, Eye, AlertCircle, ExternalLink,
 } from 'lucide-react'
 import { updateTemplate, updateCustomColors } from './actions'
-import type { Template, TemplateVars } from '@/lib/templates'
-import { GOOGLE_FONTS, templateVarsToCss } from '@/lib/templates'
+import type { Template, TemplateVars } from '@mbc/core/templates'
+import { GOOGLE_FONTS, templateVarsToCss } from '@mbc/core/templates'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 
 // ── Groupes de couleurs ──────────────────────────────────────────

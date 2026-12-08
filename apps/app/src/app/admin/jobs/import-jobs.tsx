@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createJobsFromExtracted, type ExtractedJob } from './actions'
-import { payText } from '@/lib/job-pay'
+import { payText } from '@mbc/core/job-pay'
 
 type Provider = 'claude' | 'teckia'
 type Step = 'upload' | 'extracting' | 'review' | 'done'

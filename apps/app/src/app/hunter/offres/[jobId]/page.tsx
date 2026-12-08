@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getJobById } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getJobById } from '@mbc/core/appwrite/jobs'
 import { listHunterProfiles, listProposals } from '@/lib/hunter'
 import { matchProfileToJob } from '@/lib/hunter-match'
 import { HunterShell } from '../../hunter-shell'

@@ -4,8 +4,8 @@ import { zipSync } from 'fflate'
 import { AppwriteException } from 'node-appwrite'
 import { z } from 'zod'
 import { llmUnavailableReason } from '@/lib/ao/ai-failures'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import type { UserProfile } from '@/types'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import type { UserProfile } from '@mbc/core/types'
 import { exportBaseName } from './cv-data'
 import {
   CvExportError, bundleCvExport, exportCandidateCv, exportVivierCv, loadOrganisationVivierCv, vivierCvExists, type CvExportFile, type CvExportOptions,

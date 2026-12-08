@@ -3,19 +3,18 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
+import { createAdminClient } from '@mbc/core/appwrite/client'
 import { translateAuthError, EMAIL_EXISTS } from '@/lib/appwrite/auth-errors'
 import {
   createSession,
-  deleteSession,
   registerUser,
   setSessionCookies,
   getOrCreateUserProfile,
-} from '@/lib/appwrite/auth'
+} from '@mbc/core/appwrite/auth'
 import { afterAuthPath } from '@/lib/dashboard-routes'
-import { isTenantDetailsConfigured } from '@/lib/appwrite/tenant-details'
-import { parseRecruiterOrganisation, roleHasOrganisation } from '@/lib/signup-organisation'
-import type { UserRole } from '@/types'
+import { isTenantDetailsConfigured } from '@mbc/core/appwrite/tenant-details'
+import { parseRecruiterOrganisation, roleHasOrganisation } from '@mbc/core/signup-organisation'
+import type { UserRole } from '@mbc/core/types'
 
 // ── Schemas ──────────────────────────────────────────────────────
 
@@ -120,10 +119,5 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
   }
 
   redirect(afterAuthPath(parsed.data.role, formData.get('redirect')))
-}
-
-export async function logoutAction() {
-  await deleteSession()
-  redirect('/login')
 }
 

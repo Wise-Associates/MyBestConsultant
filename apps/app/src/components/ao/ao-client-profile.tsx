@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Building2, ExternalLink, Globe, Loader2, MapPin, Phone, RefreshCw, Search, Sparkles } from 'lucide-react'
-import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
+import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import {
   MAX_CREDITS, canRefresh, formatRevenue, industryLabel, sameCompanyName, type ClientCompany, type ClientContact, type ClientLookup, type ClientLookupResponse,

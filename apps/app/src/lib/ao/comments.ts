@@ -1,7 +1,7 @@
 import 'server-only'
 import { ID, Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { batchByLength } from './repo'
 
 // Commentaires internes sur une offre AO (collection AO_COMMENTS, sans permission client) : notes de suivi des

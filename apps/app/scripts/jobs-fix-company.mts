@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Client, Databases, Query, type Models } from 'node-appwrite'
 import { backupCollection, backupCollectionId, BackupStop } from '../src/lib/appwrite/collection-backup'
-import { listAllDocuments } from '../src/lib/appwrite/list-all'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { planJobCompany, type JobCompanyPlan, type PersonName } from '../src/lib/job-company'
 
 const DEV_PROJECT_ID = 'bestconsultant-dev'

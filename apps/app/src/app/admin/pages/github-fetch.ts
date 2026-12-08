@@ -1,6 +1,6 @@
 'use server'
 
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 
 export async function fetchGithubComponentHtml(rawUrl: string): Promise<{ html: string } | { error: string }> {
   await requireAdmin()

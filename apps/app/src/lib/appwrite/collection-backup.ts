@@ -1,5 +1,5 @@
 import { Query, type Databases, type Models } from 'node-appwrite'
-import { listAllDocuments } from './list-all'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 
 // Sauvegarde d'une collection dans une nouvelle collection du même projet, faite par les scripts qui modifient des
 // documents avant d'écrire (demande du 2026-11-02 : jobs → jobs_backup_02112026 pour scripts/jobs-move-tenant.mts et

@@ -1,9 +1,9 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { oneMonthFromNow } from '@/lib/appwrite/jobs'
-import { jobOwnership } from '@/lib/job-ownership'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { oneMonthFromNow } from '@mbc/core/appwrite/jobs'
+import { jobOwnership } from '@mbc/core/job-ownership'
 import { ID, Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
 import {
@@ -15,7 +15,7 @@ import {
   getLinkedInOrganizations,
   type LinkedInPublishConfig,
 } from '@/lib/linkedin-publish'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 
 // ── LinkedIn OAuth / Publish config ──────────────────────────────
 

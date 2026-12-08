@@ -1,58 +1,21 @@
-import { notFound } from 'next/navigation'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID } from '@/lib/appwrite/config'
-import { Query } from 'node-appwrite'
-import type { Metadata } from 'next'
-import { SectionRenderer } from '@/components/page-builder/section-renderer'
-import type { PageSection } from '@/app/admin/pages/types'
-import { SiteNavbar } from '@/components/shared/site-navbar'
+import { permanentRedirect, redirect } from 'next/navigation'
+import { webHref } from '@mbc/core/site-zone'
+import { encodePathSegment } from '@mbc/core/zones'
 
-// Slugs réservés — ne pas gérer ici
-const RESERVED = ['login', 'register', 'jobs', 'candidate', 'recruiter', 'admin', 'api']
-
-interface Props { params: Promise<{ slug: string }> }
-
-async function fetchPage(slug: string) {
-  const { databases } = createAdminClient()
-  const result = await databases.listDocuments(DB_ID, 'pages', [
-    Query.equal('slug', slug),
-    Query.equal('isPublished', true),
-    Query.limit(1),
-  ])
-  return result.documents[0] ?? null
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params
-  if (RESERVED.includes(slug)) return {}
-  const page = await fetchPage(slug)
-  if (!page) return {}
-  const keywords = (page.metaKeywords as string | undefined)
-    ?.split(',').map((k: string) => k.trim()).filter(Boolean)
-  return {
-    title: `${page.title} — MyBestConsultant`,
-    description: page.metaDescription ?? '',
-    ...(keywords && keywords.length > 0 ? { keywords } : {}),
+// Pages construites dans l'admin (/<slug>) : servies par www (ADR 0068). Toute page de premier niveau d'app a sa propre
+// route, qui passe avant celle-ci ; les autres adresses du site public sont renvoyées par next.config.ts.
+// Permanente en production seulement : un navigateur garde une redirection permanente sans limite (localhost compris).
+export default async function WebPageRedirect({ params, searchParams }: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const [{ slug }, query] = await Promise.all([params, searchParams])
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) search.append(key, v)
   }
-}
-
-export default async function PublicPage({ params }: Props) {
-  const { slug } = await params
-  if (RESERVED.includes(slug)) notFound()
-
-  const page = await fetchPage(slug)
-  if (!page) notFound()
-
-  const sections: PageSection[] = page.sections ? JSON.parse(page.sections) : []
-
-  return (
-    <div style={{ background: 'var(--color-background)', color: 'var(--color-text)', fontFamily: 'var(--font-body)' }}>
-      <SiteNavbar />
-      <main>
-        {sections.map((section, i) => (
-          <SectionRenderer key={i} section={section} />
-        ))}
-      </main>
-    </div>
-  )
+  // Next donne le segment encodé (« caf%C3%A9 ») : ne pas l'encoder une seconde fois.
+  const target = webHref(`/${encodePathSegment(slug)}${search.size > 0 ? `?${search}` : ''}`)
+  if (process.env.NODE_ENV === 'production') permanentRedirect(target)
+  redirect(target)
 }

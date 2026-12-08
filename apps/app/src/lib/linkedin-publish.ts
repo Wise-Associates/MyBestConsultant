@@ -2,11 +2,11 @@
 // Scopes requis: openid profile w_member_social
 // Pour page entreprise: ajouter w_organization_social (requiert LinkedIn MDP partner approval)
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
-import type { Job } from '@/types'
-import { payText } from '@/lib/job-pay'
+import type { Job } from '@mbc/core/types'
+import { payText } from '@mbc/core/job-pay'
 
 const LI_AUTH_URL = 'https://www.linkedin.com/oauth/v2/authorization'
 const LI_TOKEN_URL = 'https://www.linkedin.com/oauth/v2/accessToken'
@@ -325,8 +325,8 @@ export async function tryAutoPostJobToLinkedIn(job: Job & { $id: string }): Prom
     }
 
     if (posted) {
-      const { createAdminClient } = await import('@/lib/appwrite/client')
-      const { DB_ID, COLLECTIONS } = await import('@/lib/appwrite/config')
+      const { createAdminClient } = await import('@mbc/core/appwrite/client')
+      const { DB_ID, COLLECTIONS } = await import('@mbc/core/appwrite/config')
       const { databases } = createAdminClient()
       await databases.updateDocument(DB_ID, COLLECTIONS.JOBS, job.$id, {
         linkedinPostedAt: new Date().toISOString(),

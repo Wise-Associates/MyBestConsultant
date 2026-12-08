@@ -11,17 +11,17 @@ import { ContractFilter } from './contract-filter'
 import { JobsFilterPanel } from './jobs-filter-panel'
 import type { CandidateApp } from './applications-panel'
 import type { SocialInfo } from './social-status'
-import type { Job, FunnelStage } from '@/types'
-import type { JobFacts } from '@/lib/recruiter-dashboard'
+import type { Job, FunnelStage } from '@mbc/core/types'
+import type { JobFacts } from '@mbc/core/recruiter-dashboard'
 import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
 import {
   EMPTY_JOB_FILTERS, RECRUITERS_PARAM, filterJobs, isFiltering, jobFiltersFromSearchParams, matchesFocus, withJobFilters,
   type JobContract, type JobFilters, type JobFocus, type JobSort, type JobStatusFilter,
-} from '@/lib/recruiter-job-filters'
+} from '@mbc/core/recruiter-job-filters'
 import { initialUrlListSync, noteListWrite, syncFromUrl } from '@/lib/url-list-state'
-import { field, fieldStyle, muted } from '@/components/shared/list-styles'
-import { startNavigationProgress } from '@/components/shared/navigation-progress'
+import { field, fieldStyle, muted } from '@mbc/ui/shared/list-styles'
+import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
 
 /** Une ligne de « Mes offres », préparée par la page (faits et dates calculés sur le serveur). */
 export interface DashboardJobRow {

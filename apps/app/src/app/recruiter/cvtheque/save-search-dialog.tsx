@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { filtersSummary, type CvthequeFilters } from '@/lib/cvtheque-search'
+import { filtersSummary, type CvthequeFilters } from '@mbc/core/cvtheque-search'
 import { DESCRIPTION_MAX, NAME_MAX, type SavedSearch } from '@/lib/saved-searches'
 import { createSavedSearchAction, updateSavedSearchAction } from './saved-search-actions'
 

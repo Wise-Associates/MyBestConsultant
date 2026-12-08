@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import type { TeamMember } from '@/lib/team'
 import { TEAM_ROLE_LABEL, canManageTeam, filterTeam, teamActionDenial, type TeamAction, type TeamListFilter, type TeamRole, type TeamStatus } from '@/lib/team-roles'
-import { timeAgoFr } from '@/lib/format-date'
+import { timeAgoFr } from '@mbc/core/format-date'
 import { inviteUserAction, removeUserAction, resendInviteAction, setUserActiveAction, setUserRoleAction, transferOwnershipAction } from './actions'
 
 // Utilisateurs de l'organisation (demande du 2026-11-13, inspirée de la page Utilisateurs de l'admin) : chiffres,
