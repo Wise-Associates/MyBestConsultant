@@ -143,6 +143,9 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
       setNotice(`${items.length - next} CV non envoyé${items.length - next > 1 ? 's' : ''} : import arrêté (voir le message sur le fichier refusé).`)
     }
     if (registered.length === 0) return
+    // Tout est envoyé : la fenêtre d'import se ferme d'elle-même (demande du 2026-12-08), le suivi est sur la page et les
+    // profils sont créés en arrière-plan. Un fichier en erreur la garde ouverte, pour que son message reste lisible.
+    if (general && registered.length === items.length) setImportOpen(false)
     try {
       const res = await startVivierProfiles()
       // Lancement refusé : les CV restent en file, repris par le passage suivant (page rouverte ou serveur).
@@ -239,7 +242,24 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
     failed: batchStages.filter(st => st === 'failed').length,
   }
 
-  // Zone d'import et progression : en haut du vivier d'une offre, dans la fenêtre d'import au vivier général.
+  // Compte rendu du dernier import : dans la zone d'import du vivier d'une offre, sur la page au vivier général (sa fenêtre
+  // d'import se ferme une fois les CV envoyés).
+  const batchSummary = busyUploads === 0 && batch.total > 0 ? (batch.waiting > 0 ? (
+    <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+      <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
+      <span>{batch.total} CV importé{batch.total > 1 ? 's' : ''} · profils créés : {batch.total - batch.waiting} / {batch.total}. La création continue si vous quittez la page.</span>
+    </div>
+  ) : (
+    <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#047857' }}>
+      <CheckCircle2 className="h-4 w-4 shrink-0" />
+      <span>
+        {batch.ready} profil{batch.ready > 1 ? 's' : ''} créé{batch.ready > 1 ? 's' : ''} et ajouté{batch.ready > 1 ? 's' : ''} au vivier.
+        {batch.failed > 0 && ` ${batch.failed} n’${batch.failed > 1 ? 'ont' : 'a'} pas pu être créé${batch.failed > 1 ? 's' : ''} : « Analyser à nouveau » sur la fiche.`}
+      </span>
+    </div>
+  )) : null
+
+  // Zone d'import : en haut du vivier d'une offre, dans la fenêtre d'import au vivier général.
   const importPanel = (
     <>
       <div
@@ -260,22 +280,9 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
         </p>
       </div>
 
-      {(uploads.length > 0 || batch.total > 0) && (
+      {(uploads.length > 0 || (!general && batchSummary)) && (
         <div className="space-y-2">
-          {busyUploads === 0 && batch.total > 0 && (batch.waiting > 0 ? (
-            <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-              <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
-              <span>{batch.total} CV importé{batch.total > 1 ? 's' : ''} · profils créés : {batch.total - batch.waiting} / {batch.total}. La création continue si vous quittez la page.</span>
-            </div>
-          ) : (
-            <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#047857' }}>
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>
-                {batch.ready} profil{batch.ready > 1 ? 's' : ''} créé{batch.ready > 1 ? 's' : ''} et ajouté{batch.ready > 1 ? 's' : ''} au vivier.
-                {batch.failed > 0 && ` ${batch.failed} n’${batch.failed > 1 ? 'ont' : 'a'} pas pu être créé${batch.failed > 1 ? 's' : ''} : « Analyser à nouveau » sur la fiche.`}
-              </span>
-            </div>
-          ))}
+          {!general && batchSummary}
           {uploads.map(u => (
             <div key={u.key} className="p-3.5 rounded-2xl flex items-center gap-3" style={{ background: 'var(--color-surface)', border: `1px solid ${u.status === 'error' ? 'rgba(239,68,68,0.3)' : 'var(--color-border)'}` }}>
               {u.status === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" style={{ color: '#ef4444' }} /> : <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} />}
@@ -309,7 +316,10 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
 
       {matchNoticeBox}
 
-      {awaitingIds.length > 0 && (
+      {general && batchSummary}
+
+      {/* CV en attente qui ne viennent pas d'un import en cours sur cette page (collègue, page rouverte). */}
+      {awaitingIds.length > 0 && batch.waiting === 0 && (
         <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
           <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
           <span>Création des profils en cours : {awaitingIds.length} CV en attente. Elle continue sur le serveur si vous quittez la page.</span>
@@ -508,8 +518,8 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
               <DialogTitle className="text-admin-fg" style={{ fontSize: '1.05rem' }}>Importer des CV</DialogTitle>
               <DialogDescription style={{ color: 'var(--admin-fg-muted)' }}>
                 Sans choisir d&apos;offre : les CV sont importés d&apos;abord, puis leurs profils sont créés en arrière-plan et comparés
-                à vos offres ouvertes. Vous pouvez fermer cette fenêtre pendant l&apos;envoi ; la création des profils continue même
-                si vous quittez la page.
+                à vos offres ouvertes. La fenêtre se ferme d&apos;elle-même une fois les CV envoyés ; la création des profils continue
+                même si vous quittez la page.
               </DialogDescription>
             </DialogHeader>
             {importPanel}

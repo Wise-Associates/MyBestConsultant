@@ -46,7 +46,9 @@ CV à la fois et la fenêtre d'import attendait l'IA pour chacun. Quitter la pag
    déploiement) finit en « failed » (`claimDecision` → « give-up ») au lieu d'être repris toutes les 10 minutes sans fin.
    Une erreur d'Appwrite sur un CV (verrou, lecture, écriture) le laisse au passage suivant sans arrêter les autres ; la
    lecture des CV en file va au-delà de ceux déjà vus par le passage (premier échec, pris par un autre passage).
-7. **Suivi dans la page** : « profils créés : 12 / 40 » et la carte « Profil en attente de création », état relu toutes
+7. **Suivi dans la page** : au vivier général, la fenêtre « Importer des CV » se ferme d'elle-même une fois tous les CV
+   envoyés (demande du 2026-12-08 ; un fichier en erreur la garde ouverte) ; « profils créés : 12 / 40 » s'affiche alors
+   sur la page, et la carte « Profil en attente de création », état relu toutes
    les 5 s (`getVivierCvsState`, CV de l'organisation de la session seulement) pour les 100 CV en attente **les plus
    anciens** (ordre de la file, `pollTargets`) ; un CV supprimé ailleurs sort de la liste (`mergePolledCvs`). Si rien ne
    bouge pendant 30 s alors que des CV attendent, la page redemande un passage (preview sans cron, passage fini avant
