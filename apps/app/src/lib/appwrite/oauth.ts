@@ -3,17 +3,19 @@ import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { ID } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
 
-export type OAuthProvider = 'google' | 'linkedin'
+import { OAUTH_STATE_PARAM, type OAuthProvider } from '@/lib/oauth-state'
 
-// Deterministic URL, built locally — no network call needed. The browser navigates
-// here directly; Appwrite issues a 302 to the provider, then back to our callback
-// route with ?userId=&secret= (success) once the provider flow completes.
-export function getOAuthUrl(provider: OAuthProvider, origin: string): string {
+export type { OAuthProvider }
+
+// Deterministic URL, built locally — no network call needed. /api/auth/oauth/start sends the browser
+// here; Appwrite issues a 302 to the provider, then back to our callback route with ?userId=&secret=
+// (success) added to the state parameter we put in the success URL (src/lib/oauth-state.ts).
+export function getOAuthUrl(provider: OAuthProvider, origin: string, state: string): string {
   const endpoint = process.env.APPWRITE_ENDPOINT!
   const projectId = process.env.APPWRITE_PROJECT_ID!
   const params = new URLSearchParams({
     project: projectId,
-    success: `${origin}/api/auth/oauth/callback`,
+    success: `${origin}/api/auth/oauth/callback?${new URLSearchParams({ [OAUTH_STATE_PARAM]: state })}`,
     failure: `${origin}/login?error=oauth`,
   })
   return `${endpoint}/account/tokens/oauth2/${provider}?${params.toString()}`

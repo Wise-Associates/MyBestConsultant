@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { getOrCreateUserProfile, sessionCookieWritesFor } from '@mbc/core/appwrite/auth'
 import { enrichCandidateFromProvider, type OAuthProvider } from '@/lib/appwrite/oauth'
+import { OAUTH_STATE_COOKIE, OAUTH_STATE_PARAM, oauthStateMatches } from '@/lib/oauth-state'
 import { DASHBOARD_BY_ROLE } from '@/lib/dashboard-routes'
 import type { UserRole } from '@mbc/core/types'
 
@@ -19,6 +20,14 @@ export async function GET(req: NextRequest) {
   const secret = req.nextUrl.searchParams.get('secret')
   if (!userId || !secret) {
     return NextResponse.redirect(new URL('/login?error=oauth', APP_ORIGIN))
+  }
+  // Retour d'une connexion lancée depuis ce navigateur (src/lib/oauth-state.ts) ; sinon, lien préparé par un tiers.
+  if (!oauthStateMatches(req.nextUrl.searchParams.get(OAUTH_STATE_PARAM), req.cookies.get(OAUTH_STATE_COOKIE)?.value)) {
+    console.warn('[auth] retour OAuth refusé : état absent ou différent de celui du départ')
+    const refused = new URL('/login', APP_ORIGIN)
+    refused.searchParams.set('error', 'oauth')
+    refused.searchParams.set('reason', 'Connexion expirée ou commencée dans un autre navigateur : recommencez.')
+    return NextResponse.redirect(refused)
   }
 
   try {
@@ -48,6 +57,7 @@ export async function GET(req: NextRequest) {
     const response = NextResponse.redirect(dashboardUrl)
     // Mêmes cookies que la connexion par mot de passe (portée partagée par www et app : ADR 0068).
     for (const { name, value, options } of sessionCookieWritesFor(session, role)) response.cookies.set(name, value, options)
+    response.cookies.set(OAUTH_STATE_COOKIE, '', { path: '/api/auth/oauth', maxAge: 0 })
     return response
   } catch (err) {
     // Temporary: surface the real reason in the redirect so we can tell apart a
