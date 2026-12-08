@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { FilePlus2 } from 'lucide-react'
 import { getCurrentUser } from '@/lib/appwrite/auth'
+import { readOrganisationName } from '@/lib/appwrite/organisation-name'
 import { CreateJobForm } from './create-job-form'
 
 // « Publier un job » (menu de l'espace recruteur, demande du 2026-11-17) : création d'une offre (saisie, assistant IA,
@@ -13,6 +14,8 @@ export const maxDuration = 300
 export default async function PublishJobPage() {
   const user = await getCurrentUser()
   if (!user || user.role !== 'recruiter' || !user.tenantId) redirect('/login')
+  // Entreprise proposée pour une offre ajoutée à la main dans l'import (job-company.ts).
+  const organisationName = await readOrganisationName(user.tenantId)
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
@@ -30,7 +33,7 @@ export default async function PublishJobPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
         {/* Onglet d'arrivée lu dans l'adresse (?tab=import) : useSearchParams demande une limite Suspense. */}
         <Suspense fallback={null}>
-          <CreateJobForm companyName={`${user.firstName} ${user.lastName}`} />
+          <CreateJobForm organisationName={organisationName} />
         </Suspense>
       </div>
     </div>

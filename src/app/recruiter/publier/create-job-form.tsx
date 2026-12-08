@@ -16,7 +16,7 @@ import { PAY_FIELD_LABEL, payHint, payUnitFor } from '@/lib/job-pay'
  * offre » du tableau de bord). Deux façons de publier : saisie manuelle (avec l'assistant de rédaction et la
  * bibliothèque des anciennes offres) ou import IA / Excel (`?tab=import`). Offre publiée : ouverture de son détail.
  */
-export function CreateJobForm({ companyName }: { companyName: string }) {
+export function CreateJobForm({ organisationName }: { organisationName: string }) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [tab, setTab] = useState<'manual' | 'import'>(() => (searchParams.get('tab') === 'import' ? 'import' : 'manual'))
@@ -141,7 +141,7 @@ export function CreateJobForm({ companyName }: { companyName: string }) {
             </div>
 
             {tab === 'import' && (
-              <ImportPanel tenantName={companyName} onClose={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }} onImported={() => router.refresh()} />
+              <ImportPanel tenantName={organisationName}onClose={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }} onImported={() => router.refresh()} />
             )}
 
             <form ref={formRef} action={submit} className={`p-6 space-y-4 ${tab === 'import' ? 'hidden' : ''}`}>
@@ -271,8 +271,6 @@ export function CreateJobForm({ companyName }: { companyName: string }) {
                   value={description} onChange={e => setDescription(e.target.value)}
                   placeholder="Contexte de la mission, responsabilités, profil recherché…" />
               </div>
-
-              <input type="hidden" name="companyName" value={companyName} />
 
               {error && (
                 <p className="text-sm px-3 py-2 rounded-lg"
