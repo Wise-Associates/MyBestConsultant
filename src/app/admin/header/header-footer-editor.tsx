@@ -10,6 +10,7 @@ import { saveHeaderConfig, saveFooterConfig, uploadLogo } from './actions'
 import type { HeaderConfig, FooterConfig, CtaButton, FooterColumn, PageVisibility } from '@/types/layout'
 import { DEFAULT_HEADER, DEFAULT_FOOTER } from '@/types/layout'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { LOGO_HEIGHT_RANGE, navbarSize } from '@/lib/navbar-size'
 
 function uid() { return Math.random().toString(36).slice(2, 9) }
 
@@ -556,16 +557,17 @@ function NavbarPreview({ h, siteName, logoUrl }: { h: HeaderConfig; siteName: st
       )}
 
       {/* Navbar */}
+      {/* Même règle que la barre du site (navbar-size.ts) : elle grandit avec le logo, jusqu'à 224 px. */}
       <div className="flex items-center px-8 gap-6"
         style={{
-          height: `${h.height}px`,
+          height: `${Math.max(h.height, navbarSize(h.logoHeight).bar)}px`,
           background: bg,
           borderBottom: h.showBorder ? '1px solid rgba(128,128,128,0.15)' : 'none',
           boxShadow: h.showShadow ? '0 4px 24px rgba(0,0,0,0.25)' : 'none',
           backdropFilter: h.backdropBlur ? 'blur(12px)' : 'none',
         }}>
         {logoUrl
-          ? <img src={logoUrl} alt={siteName} style={{ height: `${Math.min(h.logoHeight, h.height - 20)}px` }} className="w-auto object-contain shrink-0" />
+          ? <img src={logoUrl} alt={siteName} style={{ height: `${navbarSize(h.logoHeight).logo}px` }} className="w-auto object-contain shrink-0" />
           : <span className="font-bold tracking-wide shrink-0" style={{ color: text, fontSize: `${Math.round(h.height * 0.24)}px` }}>{siteName}</span>
         }
         <div className="flex items-center flex-1" style={{ gap: navGap, justifyContent: h.navAlign === 'center' ? 'center' : h.navAlign === 'right' ? 'flex-end' : 'flex-start' }}>
@@ -840,7 +842,7 @@ export function HeaderFooterEditor({ initialHeader, initialFooter, siteName, log
                 </div>
               </Section>
               <Section title="Taille d'affichage">
-                <NumberRow label="Hauteur du logo" value={header.logoHeight} min={20} max={80} unit="px" onChange={v => setH('logoHeight', v)} />
+                <NumberRow label="Hauteur du logo" value={header.logoHeight} min={LOGO_HEIGHT_RANGE.min} max={LOGO_HEIGHT_RANGE.max} unit="px" onChange={v => setH('logoHeight', v)} />
               </Section>
             </div>
           )}

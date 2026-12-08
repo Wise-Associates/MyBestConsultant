@@ -50,7 +50,8 @@ export const DEFAULT_HEADER: HeaderConfig = {
   accentLineColor: 'var(--color-primary)',
   showBorder: true,
   showShadow: false,
-  logoHeight: 36,
+  // Logo du site avant ce réglage (44 px) ; le site borne la valeur entre 20 et 200 px (navbar-size.ts).
+  logoHeight: 44,
   navFontSize: '14px',
   navFontWeight: '500',
   navActiveStyle: 'underline',

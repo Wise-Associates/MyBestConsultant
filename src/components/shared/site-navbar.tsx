@@ -54,7 +54,7 @@ export async function SiteNavbar() {
       navLinks={navLinks}
       user={user ? { firstName: user.firstName, lastName: user.lastName, role: user.role } : null}
       supportUnread={supportUnread}
-      headerConfig={layout.header}
+      logoHeight={layout.header.logoHeight}
     />
   )
 }
