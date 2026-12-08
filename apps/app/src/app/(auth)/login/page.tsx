@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
-import { getOAuthUrl } from '@/lib/appwrite/oauth'
 import { afterAuthPath, offerReturnPath } from '@/lib/dashboard-routes'
 import { LoginForm } from './login-form'
 
@@ -13,11 +12,10 @@ export default async function LoginPage({
   const user = await getCurrentUser()
   if (user) redirect(afterAuthPath(user.role, returnTo))
 
-  const origin = process.env.NEXT_PUBLIC_APP_URL ?? 'https://mybestconsultant.fr'
   return (
     <LoginForm
-      googleUrl={getOAuthUrl('google', origin)}
-      linkedinUrl={getOAuthUrl('linkedin', origin)}
+      googleUrl="/api/auth/oauth/start?provider=google"
+      linkedinUrl="/api/auth/oauth/start?provider=linkedin"
       oauthError={error === 'oauth'}
       oauthReason={reason}
       returnTo={offerReturnPath(returnTo)}
