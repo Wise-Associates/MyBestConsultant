@@ -8,6 +8,7 @@ import { logoutAction } from '@/app/(auth)/actions'
 import { clearRecruiterTrail } from '@/components/recruiter/back-link'
 import { CALENDLY_URL } from '@/lib/site-links'
 import type { UserRole } from '@/types'
+import { NAVBAR_BASE_HEIGHT, navbarSize } from '@/lib/navbar-size'
 
 interface NavLink { label: string; href: string }
 interface Props {
@@ -16,7 +17,8 @@ interface Props {
   navLinks: NavLink[]
   user: { firstName: string; lastName: string; role: UserRole } | null
   supportUnread?: number
-  headerConfig?: unknown  // kept for compat, not used
+  /** « Hauteur du logo » de /admin/header (valeur enregistrée, relue par navbarSize). */
+  logoHeight?: unknown
 }
 
 // ── Bouton « Support Helpdesk » (recruteurs et candidats connectés) ───────────────
@@ -154,7 +156,8 @@ function UserDropdown({ user }: { user: NonNullable<Props['user']> }) {
 }
 
 // ── Main navbar ───────────────────────────────────────────────────
-export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnread = 0 }: Props) {
+export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnread = 0, logoHeight }: Props) {
+  const size = navbarSize(logoHeight)
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   // « Demander une présentation » : visiteurs et candidats seulement (admins, recruteurs et chasseurs utilisent déjà la plateforme).
@@ -165,7 +168,6 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
   // couleur" en haut de la page d'accueil).
   const navbarStyle: React.CSSProperties = {
     position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9000,
-    height: 68,
     background: 'rgba(28,28,30,0.97)',
     backdropFilter: 'blur(20px)',
     borderBottom: '1px solid rgba(232,163,61,0.12)',
@@ -176,9 +178,9 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
       {/* Spacer so content doesn't hide under the fixed navbar — same background as the
           navbar itself, otherwise the transparent gap shows the page body's own color
           through it (a stray light band on dark recruiter/admin pages). */}
-      <div style={{ height: 68, background: navbarStyle.background }} />
+      <div className="mbc-site-navbar-h" style={{ background: navbarStyle.background }} />
 
-      <header style={navbarStyle}>
+      <header className="mbc-site-navbar-h" style={navbarStyle}>
         {/* Toute la largeur de l'écran sur tout le site (demande du 2026-11-13, avant : colonne centrée de 1280 px) ; à 20 px
             des bords, le logo s'aligne sur le menu latéral de l'espace recruteur. */}
         <div style={{ padding: '0 20px', height: '100%', display: 'flex', alignItems: 'center', gap: 32 }}>
@@ -190,7 +192,8 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
             <img
               src={logoUrl || '/logo.png'}
               alt={siteName || 'MyBestConsultant'}
-              style={{ height: 44, width: 'auto', objectFit: 'contain' }}
+              className="mbc-site-logo"
+              style={{ width: 'auto', objectFit: 'contain' }}
             />
           </Link>
 
@@ -328,6 +331,14 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
       </header>
 
       <style>{`
+        /* Logo, barre et espace réservé dessous d'après « Hauteur du logo » de /admin/header (navbar-size.ts, nombres
+           bornés). Sur téléphone, barre de 68 px ; à partir de 768 px, elle grandit avec le logo. */
+        .mbc-site-navbar-h { height: ${NAVBAR_BASE_HEIGHT}px; }
+        .mbc-site-logo { height: ${size.mobileLogo}px; }
+        @media (min-width: 768px) {
+          .mbc-site-navbar-h { height: ${size.bar}px; }
+          .mbc-site-logo { height: ${size.logo}px; }
+        }
         .mbc-support-btn {
           color: #1a1305; background: linear-gradient(135deg, #F8CB7A 0%, #E8A33D 52%, #D48A1C 100%);
           border: 1px solid rgba(255,255,255,0.28);
