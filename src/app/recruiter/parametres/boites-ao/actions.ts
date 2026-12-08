@@ -71,7 +71,7 @@ export async function recruiterAoOfferSourcing(id: string, recompute = false) {
   const me = await recruiter()
   if (!me) return { error: SESSION_EXPIRED }
   if (!(await viewerCanUseAoOffer(me.user, id))) return { error: 'Offre introuvable : rechargez la page.' }
-  return aoOfferSourcingOf(me.tenantId, id, { recompute, beforeAi: () => sourcingSlot(me.user, me.tenantId), vivierOwner: me.user.$id })
+  return aoOfferSourcingOf(me.tenantId, id, { recompute, beforeAi: () => sourcingSlot(me.user, me.tenantId) })
 }
 
 /**

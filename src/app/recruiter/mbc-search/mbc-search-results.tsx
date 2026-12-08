@@ -196,7 +196,7 @@ export function ResultRow({ p, criteria, reveal, aiScore, follow, selectMode = '
               <Sparkles className="h-3 w-3" aria-hidden /> IA {aiScore}
             </span>
           )}
-          {inVivier && <span className="text-xs font-bold px-1.5 py-0.5 rounded inline-flex items-center gap-0.5" style={{ border: '1px solid var(--color-brand-orange)', color: 'var(--color-text)' }}><Check className="h-3 w-3" /> Dans votre vivier</span>}
+          {inVivier && <span className="text-xs font-bold px-1.5 py-0.5 rounded inline-flex items-center gap-0.5" style={{ border: '1px solid var(--color-brand-orange)', color: 'var(--color-text)' }}><Check className="h-3 w-3" /> Dans un vivier</span>}
           {reveal?.state === 'missing' && <span className="text-xs px-1.5 py-0.5 rounded" style={{ ...surface, color: 'var(--color-text-muted)' }}>Introuvable chez Apollo</span>}
         </span>
         <span className="block text-sm truncate" style={{ color: 'var(--color-text-muted)' }}>{[full?.title || p.title, full?.company || p.company].filter(Boolean).join(' · ')}</span>

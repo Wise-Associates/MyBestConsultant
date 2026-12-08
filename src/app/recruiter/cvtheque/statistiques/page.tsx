@@ -4,12 +4,13 @@ import { ArrowLeft, FolderSearch } from 'lucide-react'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { loadCvStats } from '@/lib/search/cv-stats-store'
 import type { StatsScope } from '@/lib/search/cv-stats'
-import { statProfilesHref } from '@/lib/search/cv-stats-selection'
+import { STATS_PERIMETER_LABEL, statProfilesHref, statsHref, statsPerimeterOf, type StatsPerimeter } from '@/lib/search/cv-stats-selection'
 import { CvStatsBody, ScopeTabs } from '@/components/stats/cv-stats-sections'
 
 // « CV Thèque · Statistiques » (ADR 0044, phase 3) : ce que contiennent les CV classés — familles de métiers, métiers,
 // compétences, séniorité, secteurs, langues, villes, niveau d'études, fraîcheur et tendances (dates de dépôt des CV) —
-// pour la base candidats (la même pour tous) ou le vivier personnel du recruteur (?perimetre=vivier). Comptes de l'index
+// pour la base candidats (la même pour tous), les CV importés par le recruteur (?perimetre=vivier) ou les viviers de tous
+// les recruteurs de son organisation (?perimetre=organisation, viviers partagés, ADR 0066). Comptes de l'index
 // de recherche, sans appel d'IA ; aucun nom. Affichage partagé avec l'admin : src/components/stats/cv-stats-sections.tsx.
 // Chaque nombre ouvre la liste des profils qu'il compte, dans le même périmètre (./profils, demande du 2026-11-19).
 
@@ -18,11 +19,14 @@ export default async function CvStatisticsPage({ searchParams }: { searchParams:
   if (!user) redirect('/login')
   if (user.role !== 'recruiter' && user.role !== 'admin') redirect('/login')
   const { perimetre } = await searchParams
-  // Vivier : celui du recruteur connecté (organisation et profil de la session), jamais un autre.
-  const vivier = perimetre === 'vivier' && !!user.tenantId
-  const scope: StatsScope = vivier ? { kind: 'vivier', tenantId: user.tenantId!, ownerId: user.$id } : { kind: 'pool' }
+  // Viviers : organisation et profil de la session, jamais ceux d'une autre organisation.
+  const current = statsPerimeterOf(perimetre, !!user.tenantId)
+  const tenantId = user.tenantId ?? ''
+  const scope: StatsScope = current === 'vivier' ? { kind: 'vivier', tenantId, ownerId: user.$id }
+    : current === 'organisation' ? { kind: 'tenant', tenantId } : { kind: 'pool' }
   const result = await loadCvStats(scope)
-  const scopeName = vivier ? 'votre vivier' : 'la base candidats'
+  const scopeName = current === 'vivier' ? 'votre vivier' : current === 'organisation' ? 'les viviers de votre organisation' : 'la base candidats'
+  const tabs: StatsPerimeter[] = user.tenantId ? ['pool', 'vivier', 'organisation'] : ['pool']
 
   return (
     <div className="min-h-[calc(100vh-68px)]" style={{ background: 'var(--color-background)' }}>
@@ -35,15 +39,13 @@ export default async function CvStatisticsPage({ searchParams }: { searchParams:
         {/* Taille écrite ici : la règle globale des titres (globals.css, modèle du site) l'emporte sur les classes. */}
         <h1 style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>CV Thèque · Statistiques</h1>
         <span className="flex-1" />
-        <ScopeTabs items={[
-          { key: 'pool', label: 'Base candidats', href: '/recruiter/cvtheque/statistiques', current: !vivier },
-          ...(user.tenantId ? [{ key: 'vivier', label: 'Mon vivier', href: '/recruiter/cvtheque/statistiques?perimetre=vivier', current: vivier }] : []),
-        ]} />
+        <ScopeTabs items={tabs.map(key => ({ key, label: STATS_PERIMETER_LABEL[key], href: statsHref(key), current: key === current }))} />
       </header>
 
       <main className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5">
-        <CvStatsBody result={result} scopeName={scopeName} emptyHint={vivier ? 'Importez des CV dans votre vivier pour les voir ici.' : undefined}
-          listHref={selection => statProfilesHref(vivier ? 'vivier' : 'pool', selection)} />
+        <CvStatsBody result={result} scopeName={scopeName}
+          emptyHint={current === 'vivier' ? 'Importez des CV dans votre vivier pour les voir ici.' : current === 'organisation' ? 'Les CV importés par les recruteurs de votre organisation apparaîtront ici.' : undefined}
+          listHref={selection => statProfilesHref(current, selection)} />
       </main>
     </div>
   )

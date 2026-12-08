@@ -5,7 +5,7 @@ import { RECRUITER_SECTIONS, recruiterAccountSections, recruiterNavGroups, recru
 describe('menu latéral de l\'espace recruteur', () => {
   it('range les rubriques en trois groupes, MBC Search en premier', () => {
     assert.deepEqual(recruiterNavGroups().map(g => [g.label, g.sections.map(s => s.label)]), [
-      ['Recherche', ['Search', 'CV Thèque', 'Mon vivier', 'Alertes']],
+      ['Recherche', ['Search', 'CV Thèque', 'Viviers', 'Alertes']],
       ['Recrutement', ['Publier un job', 'Appels d’offres', 'Tableau de bord']],
       ['Pilotage', ['Entretiens IA', 'Reporting', 'Mon équipe', 'Pipelines']],
     ])

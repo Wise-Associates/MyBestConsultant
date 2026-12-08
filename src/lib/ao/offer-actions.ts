@@ -484,8 +484,7 @@ export async function stopAoPublicationTasksOf(tenantId: string, id: string, hol
  * - offre publiée : matching calculé à la publication (tryAutoSourceCandidates → runPoolMatching), lu avec
  *   getJobMatches (base candidats, vivier, candidatures) ;
  * - offre non publiée : dernier calcul à la demande, enregistré dans ao_offer_details (identifiants, scores, raisons).
- * `vivierOwner` : profil du recruteur dont les CV de vivier sont montrés (un vivier est personnel), null pour tous ceux
- * de l'organisation (admin de la plateforme).
+ * Viviers : ceux de tous les recruteurs de l'organisation (viviers partagés, ADR 0066).
  * `recompute` : recalcule d'abord (un appel d'IA, environ une minute). `beforeAi` est appelé juste avant cet appel, une
  * fois l'offre vérifiée : un message de refus l'empêche (quota du jour des recruteurs) ; sans recalcul, aucun appel.
  * Seuls les 5 meilleurs notés 65 ou plus sont renvoyés (même règle que l'e-mail automatique de la publication).
@@ -493,7 +492,7 @@ export async function stopAoPublicationTasksOf(tenantId: string, id: string, hol
 export async function aoOfferSourcingOf(
   tenantId: string,
   id: string,
-  { recompute, beforeAi, vivierOwner }: { recompute: boolean; beforeAi?: () => Promise<string | null>; vivierOwner: string | null },
+  { recompute, beforeAi }: { recompute: boolean; beforeAi?: () => Promise<string | null> },
 ): Promise<SourcingResult> {
   try {
     const offer = await aoAccessFor(tenantId).offer(id)
@@ -505,12 +504,12 @@ export async function aoOfferSourcingOf(
         if (refused) return { error: refused }
       }
       // Une partie des CV non notés (IA indisponible) : les notes enregistrées s'affichent, avec l'avertissement.
-      // Viviers en même temps que la base candidats (ADR 0065) : celui du recruteur, ceux de l'organisation pour l'admin ;
-      // quota des comparaisons du vivier sans nouvelle vérification d'adresse (faite par `beforeAi` côté recruteur).
+      // Viviers de l'organisation en même temps que la base candidats (ADR 0065, 0066) ; quota des comparaisons du vivier
+      // sans nouvelle vérification d'adresse (faite par `beforeAi` côté recruteur).
       const [run, viviers] = recompute
         ? await Promise.all([
           runPoolMatching(offer.jobId, undefined, 'all'),
-          scoreViviersForJob(offer.jobId, { tenantId, ownerId: vivierOwner ?? undefined, takeSlot: () => takeVivierMatchingSlot(tenantId, null) })
+          scoreViviersForJob(offer.jobId, { tenantId, takeSlot: () => takeVivierMatchingSlot(tenantId, null) })
             .then(r => vivierPassReport(r).problem, err => {
               console.error('AO: viviers non notés pour le sourcing', offer.jobId, errorOf(err))
               return 'Les CV des viviers n’ont pas pu être notés pour le moment.'
@@ -518,7 +517,7 @@ export async function aoOfferSourcingOf(
         ])
         : [null, '']
       if (run?.error && run.matched === 0) return { error: [run.error, viviers].filter(Boolean).join(' ') }
-      const { matches, poolComputedAt } = await getJobMatches(offer.jobId, tenantId, vivierOwner)
+      const { matches, poolComputedAt } = await getJobMatches(offer.jobId, tenantId)
       const kept = bestMatches(matches).map(m => ({ id: `${m.source}:${m.id}`, name: m.name, score: m.score, reason: m.reason, origin: m.source }))
       return { candidates: kept, computedAt: poolComputedAt, error: [run?.error, viviers].filter(Boolean).join(' ') || undefined }
     }

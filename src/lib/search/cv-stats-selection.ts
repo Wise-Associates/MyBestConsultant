@@ -77,10 +77,32 @@ export function selectionParams(selection: StatSelection): Record<string, string
   return 'value' in selection ? { champ: selection.field, valeur: selection.value } : { champ: selection.field }
 }
 
-/** Liste des profils d'une sélection, page des recruteurs : base candidats, ou vivier du recruteur connecté. */
-export function statProfilesHref(perimetre: 'pool' | 'vivier', selection: StatSelection, page = 1): string {
+/**
+ * Périmètre des statistiques des recruteurs (`?perimetre=`) : base candidats, CV importés par le recruteur connecté
+ * (« Mon vivier »), ou viviers de tous les recruteurs de son organisation (viviers partagés, ADR 0066). Le compte et
+ * l'organisation viennent de la session, jamais de l'adresse.
+ */
+export type StatsPerimeter = 'pool' | 'vivier' | 'organisation'
+
+export const STATS_PERIMETER_LABEL: Record<StatsPerimeter, string> = {
+  pool: 'Base candidats', vivier: 'Mon vivier', organisation: 'Viviers de l’organisation',
+}
+
+/** Périmètre demandé ; les viviers seulement pour un recruteur rattaché à une organisation, sinon la base candidats. */
+export function statsPerimeterOf(param: unknown, hasOrganisation: boolean): StatsPerimeter {
+  if (!hasOrganisation) return 'pool'
+  return param === 'vivier' || param === 'organisation' ? param : 'pool'
+}
+
+/** Page des statistiques dans ce périmètre. */
+export function statsHref(perimetre: StatsPerimeter): string {
+  return perimetre === 'pool' ? '/recruiter/cvtheque/statistiques' : `/recruiter/cvtheque/statistiques?perimetre=${perimetre}`
+}
+
+/** Liste des profils d'une sélection, page des recruteurs, dans le même périmètre que les statistiques. */
+export function statProfilesHref(perimetre: StatsPerimeter, selection: StatSelection, page = 1): string {
   const params = new URLSearchParams({
-    ...(perimetre === 'vivier' ? { perimetre: 'vivier' } : {}),
+    ...(perimetre !== 'pool' ? { perimetre } : {}),
     ...selectionParams(selection),
     ...(page > 1 ? { page: String(page) } : {}),
   })

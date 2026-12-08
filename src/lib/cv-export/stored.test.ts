@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CANDIDATE_ID, NOTES_MAX_LENGTH, initialChoice, parseStoredExport, serializeNotes, storedFor, ownsVivierCv, versionView, vivierExportKey, type CvExportVersion,
+  CANDIDATE_ID, NOTES_MAX_LENGTH, initialChoice, parseStoredExport, serializeNotes, storedFor, inOrganisationVivier, versionView, vivierExportKey, type CvExportVersion,
 } from './stored'
 
 const DOC = {
@@ -128,20 +128,18 @@ describe('vivierExportKey', () => {
   })
 })
 
-describe('ownsVivierCv', () => {
-  const owner = { tenantId: 'org1', userId: 'rec1' }
-
-  it('le recruteur qui a importé le CV, dans son organisation : oui', () => {
-    assert.equal(ownsVivierCv({ tenantId: 'org1', recruiterId: 'rec1' }, owner), true)
+describe('inOrganisationVivier (viviers partagés, ADR 0066)', () => {
+  it('CV importé par n’importe quel recruteur de l’organisation : oui', () => {
+    assert.equal(inOrganisationVivier({ tenantId: 'org1', recruiterId: 'rec1' } as { tenantId: string }, 'org1'), true)
+    assert.equal(inOrganisationVivier({ tenantId: 'org1', recruiterId: 'rec2' } as { tenantId: string }, 'org1'), true)
   })
 
-  it('un autre recruteur de la même organisation, ou une autre organisation : non', () => {
-    assert.equal(ownsVivierCv({ tenantId: 'org1', recruiterId: 'rec2' }, owner), false)
-    assert.equal(ownsVivierCv({ tenantId: 'org2', recruiterId: 'rec1' }, owner), false)
+  it('CV d’une autre organisation : non', () => {
+    assert.equal(inOrganisationVivier({ tenantId: 'org2' }, 'org1'), false)
   })
 
-  it('document sans organisation ni recruteur, ou session incomplète : non', () => {
-    assert.equal(ownsVivierCv({}, owner), false)
-    assert.equal(ownsVivierCv({ tenantId: '', recruiterId: '' }, { tenantId: '', userId: '' }), false)
+  it('document sans organisation, ou session sans organisation : non', () => {
+    assert.equal(inOrganisationVivier({}, 'org1'), false)
+    assert.equal(inOrganisationVivier({ tenantId: '' }, ''), false)
   })
 })

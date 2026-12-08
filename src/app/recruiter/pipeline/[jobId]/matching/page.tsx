@@ -32,7 +32,7 @@ export default async function MatchingPage({ params }: { params: Promise<{ jobId
   // Critères de l'offre et les miens (ADR 0061) : détail de ses scores ; critères de l'offre illisibles, la page s'arrête
   // (error.tsx) plutôt que de montrer les scores comme notés sur le barème.
   const criteria = await loadCriteriaContext(jobId, saved)
-  const { matches } = await getJobMatches(jobId, user.tenantId, user.$id, weights, candidates, criteria ?? undefined)
+  const { matches } = await getJobMatches(jobId, user.tenantId, weights, candidates, criteria ?? undefined)
 
   // Toute candidature doit avoir son matching : celles que l'analyse automatique a manquées sont relancées en tâche de fond.
   const retry = unmatchedApplicationIds(matches)

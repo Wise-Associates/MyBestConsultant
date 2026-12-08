@@ -9,7 +9,7 @@ import { parseRevealDoc, revealCutoff, revealDocId, revealJson } from './reveals
 
 // Profils complets révélés par une organisation (collection mbc_reveals, sans permission client) : relus pour ne pas
 // payer deux fois la même personne, supprimés après MBC_REVEAL_RETENTION_DAYS jours. Toute lecture filtre sur
-// l'organisation de la session. Personnes déjà dans le vivier du recruteur : lues dans vivier_cvs (`apolloId`).
+// l'organisation de la session. Personnes déjà dans un vivier de l'organisation : lues dans vivier_cvs (`apolloId`).
 
 export const isMbcRevealStoreConfigured = () => !!COLLECTIONS.MBC_REVEALS
 
@@ -60,15 +60,16 @@ export async function saveRevealPhone(tenantId: string, apolloId: string, phone:
 }
 
 /**
- * Personnes déjà dans un vivier du recruteur (général : « general », sinon l'offre), d'après l'identifiant Apollo
- * enregistré à l'ajout. Un vivier est personnel : seuls les CV de ce recruteur comptent.
+ * Personnes déjà dans un vivier de l'organisation (général : « general », sinon l'offre), d'après l'identifiant Apollo
+ * enregistré à l'ajout. Viviers partagés (ADR 0066) : les CV de tous ses recruteurs comptent, comme pour le refus d'un
+ * second ajout (addMbcProfileToVivier).
  */
-export async function vivierTargetsOf(tenantId: string, recruiterId: string, apolloIds: string[]): Promise<Record<string, string[]>> {
+export async function vivierTargetsOf(tenantId: string, apolloIds: string[]): Promise<Record<string, string[]>> {
   if (apolloIds.length === 0) return {}
   const { databases } = createAdminClient()
   // Lu en entier : une page de 100 personnes (recherche en plusieurs requêtes) peut être dans plusieurs viviers chacune.
   const documents = await listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [
-    Query.equal('tenantId', tenantId), Query.equal('recruiterId', recruiterId), Query.equal('apolloId', apolloIds),
+    Query.equal('tenantId', tenantId), Query.equal('apolloId', apolloIds),
     Query.select(['$id', 'apolloId', 'jobId']),
   ])
   const out: Record<string, string[]> = {}

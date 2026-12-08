@@ -18,8 +18,8 @@ export const metadata = { title: 'Organisation' }
 // Organisation du recruteur (ADR 0033) : identité, propriétaire, utilisateurs, formule ; nom et logo modifiables par
 // le propriétaire et les administrateurs. Le slug ne change pas (page publique /entreprises/<slug>).
 // Statistiques des CV des viviers de l'organisation, tous ses recruteurs réunis (ADR 0044, demande du 2026-11-18) :
-// pour le propriétaire et les administrateurs seulement (un vivier est personnel ; comptes sans nom), organisation de la
-// session ; un membre retrouve les siens dans CV Thèque › Statistiques › Mon vivier.
+// pour le propriétaire et les administrateurs seulement (comptes sans nom), organisation de la session ; tout recruteur
+// retrouve les mêmes comptes dans CV Thèque › Statistiques › Viviers de l'organisation (viviers partagés, ADR 0066).
 
 const surface = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' } as const
 
@@ -131,8 +131,8 @@ export default async function OrganisationPage() {
           {stats
             ? <CvStatsBody result={stats} scopeName="les viviers de l’organisation" emptyHint="Ils apparaîtront ici dès que vos recruteurs importeront des CV dans leurs viviers." />
             : <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-                Réservées au propriétaire et aux administrateurs de l’organisation. Les statistiques de vos propres CV sont dans{' '}
-                <Link href="/recruiter/cvtheque/statistiques?perimetre=vivier" className="underline" style={{ color: 'var(--color-text)' }}>CV Thèque › Statistiques › Mon vivier</Link>.
+                Affichées ici pour le propriétaire et les administrateurs de l’organisation. Vous les retrouvez dans{' '}
+                <Link href="/recruiter/cvtheque/statistiques?perimetre=organisation" className="underline" style={{ color: 'var(--color-text)' }}>CV Thèque › Statistiques › Viviers de l’organisation</Link>.
               </p>}
         </section>
       </div>

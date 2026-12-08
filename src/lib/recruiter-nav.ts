@@ -31,7 +31,8 @@ export const RECRUITER_SECTIONS: RecruiterSection[] = [
   // Recherche de profils hors de la plateforme, via Apollo.io (ADR 0018) ; page d'arrivée du recruteur (dashboard-routes.ts).
   { key: 'mbcsearch', label: 'Search', href: '/recruiter/mbc-search', group: 'recherche', also: [] },
   { key: 'cvtheque', label: 'CV Thèque', href: '/recruiter/cvtheque', group: 'recherche', also: [] },
-  { key: 'vivier', label: 'Mon vivier', href: '/recruiter/vivier', group: 'recherche', also: [] },
+  // « Viviers » (« Mon vivier » jusqu'au 2026-12-08) : partagés par les recruteurs de l'organisation, ADR 0066.
+  { key: 'vivier', label: 'Viviers', href: '/recruiter/vivier', group: 'recherche', also: [] },
   // Profils notés 85 ou plus pour une offre, et réglage des e-mails (ADR 0044, demande du 2026-11-18 : sous Mon vivier).
   { key: 'alertes', label: 'Alertes', href: '/recruiter/alertes', group: 'recherche', also: [] },
   // Création d'une offre (saisie, assistant IA, import IA / Excel) : une page à part depuis le 2026-11-17 (avant : une

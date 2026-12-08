@@ -8,8 +8,8 @@ import { getCurrentUser } from '@/lib/appwrite/auth'
 import type { UserProfile } from '@/types'
 import { exportBaseName } from './cv-data'
 import {
-  CvExportError, bundleCvExport, exportCandidateCv, exportVivierCv, loadOwnVivierCv, vivierCvExists, type CvExportFile, type CvExportOptions,
-  type CvExportResult, type VivierOwner,
+  CvExportError, bundleCvExport, exportCandidateCv, exportVivierCv, loadOrganisationVivierCv, vivierCvExists, type CvExportFile, type CvExportOptions,
+  type CvExportResult,
 } from './export'
 import { recruiterExportState, takeRecruiterGenerationSlot, type GenerationSlot } from './recruiter'
 import { cvExportErrorName, isCvExportStorageConfigured, listCvExports, readCvExportFiles, saveCvExports } from './store'
@@ -207,12 +207,12 @@ export async function generateExport(req: NextRequest, candidateId: string, scop
   return generate(req, { key: candidateId, run: (options, template, beforeAi) => exportCandidateCv(candidateId, options, template, beforeAi) }, scope, startedAt)
 }
 
-/** POST pour un CV du vivier de `owner` : seul celui qui l'a importé l'exporte (vérifié avant tout appel d'IA ou quota). */
-export async function generateVivierExport(req: NextRequest, cvId: string, owner: VivierOwner, scope: GenerationScope, startedAt: number): Promise<NextResponse> {
+/** POST pour un CV des viviers de l'organisation `tenantId` (vérifié avant tout appel d'IA ou quota, ADR 0066). */
+export async function generateVivierExport(req: NextRequest, cvId: string, tenantId: string, scope: GenerationScope, startedAt: number): Promise<NextResponse> {
   const key = vivierExportKey(cvId)
   if (!key) return deny(404, 'CV introuvable.')
   return generate(req, {
-    key, run: (options, template, beforeAi) => exportVivierCv(cvId, owner, options, template, beforeAi), exists: () => vivierCvExists(cvId),
+    key, run: (options, template, beforeAi) => exportVivierCv(cvId, tenantId, options, template, beforeAi), exists: () => vivierCvExists(cvId),
   }, scope, startedAt)
 }
 
@@ -258,16 +258,16 @@ export async function downloadSavedExport(req: NextRequest, candidateId: string,
   return deliverSaved(req, candidateId, tenantId)
 }
 
-/** GET pour un CV du vivier de `owner` : versions lues seulement par celui qui l'a importé, comme le CV lui-même. */
-export async function downloadSavedVivierExport(req: NextRequest, cvId: string, owner: VivierOwner): Promise<NextResponse> {
+/** GET pour un CV des viviers de l'organisation `tenantId` : versions lues par ses recruteurs, comme le CV lui-même. */
+export async function downloadSavedVivierExport(req: NextRequest, cvId: string, tenantId: string): Promise<NextResponse> {
   const key = vivierExportKey(cvId)
   if (!key) return deny(404, 'CV introuvable.')
   try {
-    await loadOwnVivierCv(cvId, owner)
+    await loadOrganisationVivierCv(cvId, tenantId)
   } catch (err) {
     return errorResponse(err, key)
   }
-  return deliverSaved(req, key, owner.tenantId)
+  return deliverSaved(req, key, tenantId)
 }
 
 /** `key` : identifiant du candidat ou clé d'un CV du vivier, déjà vérifiés par l'appelant. */

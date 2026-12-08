@@ -13,8 +13,14 @@ import { MeiliError, isSearchConfigured, searchCvPage } from './meili'
 // attribue encore à tort, ou supprimé depuis, n'est pas affiché. Le périmètre vient de la session (page), jamais de
 // l'adresse.
 
-/** Base candidats, ou vivier personnel du recruteur connecté : jamais celui d'un collègue (un vivier est personnel). */
-export type ProfilesScope = { kind: 'pool' } | { kind: 'vivier'; tenantId: string; ownerId: string }
+/**
+ * Base candidats, CV importés par le recruteur connecté (« Mon vivier »), ou viviers de tous les recruteurs de son
+ * organisation (viviers partagés, ADR 0066) ; jamais ceux d'une autre organisation.
+ */
+export type ProfilesScope =
+  | { kind: 'pool' }
+  | { kind: 'vivier'; tenantId: string; ownerId: string }
+  | { kind: 'tenant'; tenantId: string }
 
 export interface StatProfile {
   source: 'pool' | 'vivier'
@@ -59,7 +65,8 @@ async function contactsOf(scope: ProfilesScope, ids: string[]): Promise<Map<stri
     }
   } else {
     const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
-      Query.equal('$id', ids), Query.equal('tenantId', scope.tenantId), Query.equal('recruiterId', scope.ownerId),
+      Query.equal('$id', ids), Query.equal('tenantId', scope.tenantId),
+      ...(scope.kind === 'vivier' ? [Query.equal('recruiterId', scope.ownerId)] : []),
       Query.select(['$id', 'candidateName', 'fileName', 'candidateEmail', 'candidatePhone']), Query.limit(ids.length),
     ])
     for (const d of res.documents) {
@@ -82,7 +89,7 @@ export async function loadStatProfiles(scope: ProfilesScope, selection: StatSele
       const c = contacts.get(h.sourceId)
       if (!c) return []
       return [{
-        source: scope.kind, id: h.sourceId, ...c,
+        source: scope.kind === 'pool' ? 'pool' : 'vivier', id: h.sourceId, ...c,
         roles: h.roles ?? [], seniority: h.seniority ?? '', yearsOfExperience: h.yearsOfExperience ?? null, city: h.city ?? '',
         skills: h.skills ?? [], dailyRate: h.dailyRate ?? null, cvDate: h.cvDate ?? null,
       }]

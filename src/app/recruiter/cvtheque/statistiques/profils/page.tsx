@@ -6,13 +6,15 @@ import { getCurrentUser } from '@/lib/appwrite/auth'
 import { takeDailySlot } from '@/lib/ao/state'
 import { SENIORITY_LABELS, monthLabel } from '@/lib/search/cv-stats'
 import {
-  MAX_LISTED, STATS_PROFILES_DAILY_LIMITS, STATS_PROFILES_REFUSAL, pageFromParam, parseSelection, selectionTitle, statProfilesHref,
+  MAX_LISTED, STATS_PERIMETER_LABEL, STATS_PROFILES_DAILY_LIMITS, STATS_PROFILES_REFUSAL, pageFromParam, parseSelection, selectionTitle,
+  statProfilesHref, statsHref, statsPerimeterOf,
 } from '@/lib/search/cv-stats-selection'
 import { loadStatProfiles, type ProfilesScope, type StatProfile } from '@/lib/search/cv-stats-profiles'
 
 // Profils derrière un nombre de « CV Thèque · Statistiques » (demande du 2026-11-19) : la sélection (?champ=&valeur=)
 // relue et bornée par parseSelection, le périmètre tiré de la session comme sur la page des statistiques — base
-// candidats, ou le vivier du recruteur connecté (?perimetre=vivier), jamais celui d'un collègue. Les plus récents
+// candidats, CV importés par le recruteur connecté (?perimetre=vivier), ou viviers de son organisation
+// (?perimetre=organisation, viviers partagés, ADR 0066) ; jamais ceux d'une autre organisation. Les plus récents
 // d'abord, 50 par page, chaque CV revérifié dans Appwrite (cv-stats-profiles.ts) ; nom, coordonnées et fiche du profil.
 // Adresse e-mail vérifiée et quota du jour par page (STATS_PROFILES_DAILY_LIMITS) : l'inscription d'un recruteur est libre.
 
@@ -45,22 +47,23 @@ export default async function StatProfilesPage({ searchParams }: { searchParams:
   // Valeurs telles que reçues : un paramètre répété (tableau) rend la sélection invalide au lieu d'être ignoré.
   const selection = parseSelection({ champ: sp.champ, valeur: sp.valeur, famille: sp.famille, metier: sp.metier, competence: sp.competence })
   if (!selection) notFound()
-  // Vivier : celui du recruteur connecté (organisation et profil de la session), comme la page des statistiques.
-  const vivier = one(sp.perimetre) === 'vivier' && !!user.tenantId
-  const scope: ProfilesScope = vivier ? { kind: 'vivier', tenantId: user.tenantId!, ownerId: user.$id } : { kind: 'pool' }
+  // Viviers : organisation et profil de la session, comme la page des statistiques (ADR 0066).
+  const perimetre = statsPerimeterOf(one(sp.perimetre), !!user.tenantId)
+  const tenantId = user.tenantId ?? ''
+  const scope: ProfilesScope = perimetre === 'vivier' ? { kind: 'vivier', tenantId, ownerId: user.$id }
+    : perimetre === 'organisation' ? { kind: 'tenant', tenantId } : { kind: 'pool' }
   const page = pageFromParam(one(sp.page))
   const denial = await listDenial(user, new Date())
   const result = denial ? null : await loadStatProfiles(scope, selection, page)
-  const perimetre = vivier ? 'vivier' : 'pool'
   // Page au-delà de la dernière (liste raccourcie depuis, adresse modifiée) : la première.
   if (result?.state === 'ok' && page > 1 && page > result.totalPages) redirect(statProfilesHref(perimetre, selection))
-  const statsHref = vivier ? '/recruiter/cvtheque/statistiques?perimetre=vivier' : '/recruiter/cvtheque/statistiques'
+  const backHref = statsHref(perimetre)
   const title = selectionTitle(selection)
 
   return (
     <div className="min-h-[calc(100vh-68px)]" style={{ background: 'var(--color-background)' }}>
       <header className="flex items-center gap-3 flex-wrap min-h-16 px-4 sm:px-6 py-3" style={{ background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)' }}>
-        <Link href={statsHref} className="inline-flex items-center justify-center h-9 w-9 -ml-1.5 rounded-lg no-underline hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
+        <Link href={backHref} className="inline-flex items-center justify-center h-9 w-9 -ml-1.5 rounded-lg no-underline hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
           style={muted} aria-label="Retour aux statistiques" title="Retour aux statistiques">
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Link>
@@ -68,7 +71,7 @@ export default async function StatProfilesPage({ searchParams }: { searchParams:
         <div className="min-w-0 flex-1">
           {/* Taille écrite ici : la règle globale des titres (globals.css, modèle du site) l'emporte sur les classes. */}
           <h1 className="truncate" style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>{title}</h1>
-          <p className="text-[12px]" style={muted}>{vivier ? 'Mon vivier' : 'Base candidats'} · CV Thèque · Statistiques</p>
+          <p className="text-[12px]" style={muted}>{STATS_PERIMETER_LABEL[perimetre]} · CV Thèque · Statistiques</p>
         </div>
       </header>
 
@@ -78,7 +81,7 @@ export default async function StatProfilesPage({ searchParams }: { searchParams:
         {result?.state === 'error' && <Notice title="Liste momentanément indisponible" alert>Rechargez la page dans quelques instants.</Notice>}
         {result?.state === 'ok' && result.total === 0 && (
           <Notice title="Aucun CV pour cette ligne">
-            Les CV ont pu changer depuis l’affichage des statistiques. <Link href={statsHref} className="underline" style={text}>Revenir aux statistiques</Link>
+            Les CV ont pu changer depuis l’affichage des statistiques. <Link href={backHref} className="underline" style={text}>Revenir aux statistiques</Link>
           </Notice>
         )}
         {result?.state === 'ok' && result.total > 0 && (

@@ -45,7 +45,7 @@ function scoreColor(s: number) {
   return s >= 85 ? '#10b981' : s >= 70 ? '#3b82f6' : s >= 55 ? '#f59e0b' : '#ef4444'
 }
 
-// Trois types : candidature reçue, base candidats de la plateforme, vivier du recruteur (son nom ; un vivier est personnel).
+// Trois types : candidature reçue, base candidats de la plateforme, viviers de l'organisation (« Vivier de <nom> » de celui qui a importé le CV, ADR 0066).
 const SOURCE_LABEL: Record<JobMatchResult['source'], { label: string; icon: typeof Users; color: string }> = {
   pool: { label: 'Base candidats', icon: Users, color: '#3b82f6' },
   vivier: { label: 'Vivier', icon: FolderOpen, color: '#E8A33D' },
@@ -697,7 +697,7 @@ export function MatchingClient({
         <div className="min-w-0">
         <div className="min-[90rem]:hidden">
           <p className="text-sm mb-3" style={{ color: 'var(--color-text-muted)' }}>
-            L&apos;IA a comparé cette offre aux candidatures reçues, à la base de candidats et à votre vivier (celui de l&apos;offre et votre vivier général). Sélectionnez qui vous intéresse puis lancez (ou relancez) le screening.
+            L&apos;IA a comparé cette offre aux candidatures reçues, à la base de candidats et aux viviers de votre organisation (celui de l&apos;offre et les viviers généraux). Sélectionnez qui vous intéresse puis lancez (ou relancez) le screening.
           </p>
           <CriteriaPanel className="mb-4" jobId={jobId} criteria={criteria} start={criteriaStart} canEdit={canEditCriteria} pending={pendingCount} />
           {!criteria && (
@@ -725,7 +725,7 @@ export function MatchingClient({
           <div className="text-center py-16 rounded-2xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
             <Brain className="h-10 w-10 mx-auto mb-3 opacity-30" style={{ color: 'var(--color-text-muted)' }} />
             <p style={{ color: 'var(--color-text-muted)' }}>Aucune correspondance pour l&apos;instant.</p>
-            <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>Ajoutez des CV à votre vivier ou cliquez sur « Rafraîchir ».</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>Ajoutez des CV aux viviers ou cliquez sur « Rafraîchir ».</p>
           </div>
         ) : (
           <>

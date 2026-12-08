@@ -23,8 +23,8 @@ import { rescoreStoredVivierScores, scoreViviersInBackground } from '@/lib/vivie
 //   (base candidats déjà notés, CV des viviers de l'offre, puis un passage des viviers généraux : ADR 0065) ; poids ou ★
 //   seuls, leurs scores enregistrés sont recalculés sans IA, vivier général compris (les seuils automatiques les lisent) ;
 // - critères propres d'un recruteur (offre ou candidat) aux libellés nouveaux : jugés pour ses candidats — base
-//   candidats notés pour l'offre, CV de son vivier de l'offre et de son vivier général notés sur les critères de l'offre
-//   (ADR 0065) —, JUDGE_MAX par passage, enregistrés dans
+//   candidats notés pour l'offre, CV des viviers de l'organisation (de l'offre, et généraux notés sur les critères de
+//   l'offre ; ADR 0065, 0066) —, JUDGE_MAX par passage, enregistrés dans
 //   criteria_judgements (criteria-judgements-store.ts) et partagés par les recruteurs aux mêmes libellés.
 
 /** CV jugés au plus par passage pour des critères propres (environ 2 min à 5 en parallèle) ; la suite : « Noter la suite ». */
@@ -111,15 +111,16 @@ async function stillExists(jobId: string, key: string): Promise<boolean> {
 /**
  * Candidats d'une offre à juger pour un recruteur : base candidats notés pour l'offre — seulement des candidats avec CV et
  * non désinscrits (isAutoMatchable : un candidat qui s'est désinscrit n'est plus envoyé à l'IA, revue de sécurité du
- * 2026-11-24) —, CV de son vivier de l'offre, et CV de son vivier général notés sur les critères de l'offre (matching de
- * l'offre, ADR 0065 ; ceux notés sur le barème à l'import ne le sont jamais sur des critères).
+ * 2026-11-24) —, CV du vivier de l'offre, et CV des viviers généraux notés sur les critères de l'offre (matching de
+ * l'offre, ADR 0065 ; ceux notés sur le barème à l'import ne le sont jamais sur des critères). Viviers de tous les
+ * recruteurs de l'organisation `tenantId` (viviers partagés, ADR 0066).
  */
-async function candidatesOf(jobId: string, vivierOwner: string): Promise<{ key: string; cvText: () => Promise<string> }[]> {
+async function candidatesOf(jobId: string, tenantId: string): Promise<{ key: string; cvText: () => Promise<string> }[]> {
   const { databases } = createAdminClient()
   const [pool, vivier, generalRows] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'candidateId'])]),
     listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [
-      Query.equal('jobId', jobId), Query.equal('recruiterId', vivierOwner), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
+      Query.equal('jobId', jobId), Query.equal('tenantId', tenantId), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
     ]),
     COLLECTIONS.VIVIER_OFFER_MATCHES
       ? listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_OFFER_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'vivierCvId', 'reason'])])
@@ -130,9 +131,9 @@ async function candidatesOf(jobId: string, vivierOwner: string): Promise<{ key: 
     listAllByValues(databases, DB_ID, COLLECTIONS.USERS, '$id', [...new Set(pool.map(m => String(m.candidateId)))], [
       Query.select(['$id', 'role', 'cvFileId', 'optedOutOfOutreach']),
     ]),
-    // Ses CV seulement (un vivier est personnel), du vivier général.
+    // CV de l'organisation seulement, du vivier général.
     listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', generalIds, [
-      Query.equal('recruiterId', vivierOwner), Query.isNull('jobId'), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
+      Query.equal('tenantId', tenantId), Query.isNull('jobId'), Query.select(['$id', 'cvFileId', 'cvProfileJson']),
     ]),
   ])
   return [
@@ -157,13 +158,13 @@ export interface JudgeOutcome {
  * les autres.
  */
 export async function judgeOnCriteria(
-  jobId: string, set: OfferCriteriaSet, scope: { vivierOwner: string; only?: string[] }, beforeAi?: () => Promise<string | null>,
+  jobId: string, set: OfferCriteriaSet, scope: { tenantId: string; only?: string[] }, beforeAi?: () => Promise<string | null>,
 ): Promise<JudgeOutcome> {
   if (!isCriteriaJudgementsConfigured()) return { judged: 0, failed: 0, remaining: 0 }
   const offer = await offerOf(jobId)
   if (!offer) return { judged: 0, failed: 0, remaining: 0 }
   const fingerprint = criteriaFingerprint(set)
-  const [done, all] = await Promise.all([loadJudgements(jobId, [fingerprint]), candidatesOf(jobId, scope.vivierOwner)])
+  const [done, all] = await Promise.all([loadJudgements(jobId, [fingerprint]), candidatesOf(jobId, scope.tenantId)])
   const todo = all.filter(c => !done.has(judgementKey(fingerprint, c.key)) && (!scope.only || scope.only.includes(c.key)))
   const batch = todo.slice(0, JUDGE_MAX)
   if (batch.length === 0) return { judged: 0, failed: 0, remaining: 0 }

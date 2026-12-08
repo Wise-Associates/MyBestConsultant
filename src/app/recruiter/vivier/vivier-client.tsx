@@ -1,10 +1,10 @@
 'use client'
 
 import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ID } from 'appwrite'
 import {
-  AlertCircle, Brain, CheckCircle2, ExternalLink, FileDown, FileText, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
+  AlertCircle, Brain, CheckCircle2, ExternalLink, FileDown, FileText, FolderOpen, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
 } from 'lucide-react'
 import { getBrowserStorage } from '@/lib/appwrite/browser-client'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,13 +15,23 @@ import type { CvThequeCandidate } from '@/app/recruiter/cvtheque/actions'
 import { VIVIER_MATCH_MIN_SCORE, matchingOffers, newOffersFor } from '@/lib/vivier-matching'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
-import { attachVivierCv, deleteVivierCv, getVivierCvExportVersions, reanalyseVivierCv, type VivierCv } from './actions'
+import {
+  deleteVivierCv, getVivierCvExportVersions, getVivierCvsState, reanalyseVivierCv, registerVivierCv, startVivierProfiles, type VivierCv,
+} from './actions'
 import { UnmatchedCvs } from './unmatched-cvs'
+import { canChangeVivierCv, effectiveImporter, importerOptions, vivierOwnerLabel, type OwnerNames, type VivierViewer } from '@/lib/vivier-access'
+import { isAwaitingProfile, mergePolledCvs, pollTargets, profileStage } from '@/lib/vivier-profile-queue'
 
-type UploadStatus = 'uploading' | 'analysing' | 'error'
+type UploadStatus = 'uploading' | 'error'
 interface UploadItem { key: string; name: string; pct: number; status: UploadStatus; error?: string }
 
-const CONCURRENCY = 3
+// Import en deux temps (ADR 0067) : les fichiers sont envoyés et enregistrés, 4 à la fois, sans attendre l'IA ; les
+// profils sont créés ensuite par la file du serveur, dont la page relit l'état toutes les POLL_MS.
+const UPLOAD_CONCURRENCY = 4
+const POLL_MS = 5_000
+// Rien n'a bougé pendant ce nombre de tours (30 s) alors que des CV attendent : la page redemande un passage de la file
+// (passage fini avant les derniers CV, preview sans cron ; un passage déjà en cours rend la demande sans effet).
+const STALL_TICKS = 6
 const MAX_SIZE = 10 * 1024 * 1024
 
 // Un CV du vivier n'a pas de compte candidat : on le présente comme une fiche de la CVthèque.
@@ -48,13 +58,15 @@ function displayedMatch(cv: VivierCv, offerFilter: string, openIds: Set<string>)
 }
 
 /** Vivier d'une offre (`jobId`), ou vivier général (`jobId` null) : CV comparés aux `openOffers` de l'organisation. */
-export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, currentUserId, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
+export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, ownerNames, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
   jobId: string | null
   bucketId: string
   initialCvs: VivierCv[]
   loadError?: string
-  isAdmin: boolean
-  currentUserId: string
+  /** Recruteur connecté et ses droits sur les CV partagés de l'organisation (ADR 0066) ; revérifiés par le serveur. */
+  viewer: VivierViewer
+  /** Noms des recruteurs qui ont importé les CV (« Vivier de Prénom Nom »). */
+  ownerNames: OwnerNames
   /** Vivier général : offres ouvertes de l'organisation, la plus récente d'abord. */
   openOffers?: OpenOffer[]
   /** « Format ESN » dans le modèle de l'organisation, comme dans la CV Thèque (ADR 0016) ; null : pas de bouton. */
@@ -64,7 +76,8 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
   const general = jobId === null
   const [cvs, setCvs] = useState(initialCvs)
   const [uploads, setUploads] = useState<UploadItem[]>([])
-  const [doneCount, setDoneCount] = useState(0)
+  // CV enregistrés par le dernier import de cette page : son compte rendu (profils créés, échecs).
+  const [batchIds, setBatchIds] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<'recent' | 'score'>('recent')
   const [openCv, setOpenCv] = useState<VivierCv | null>(null)
@@ -75,39 +88,68 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
   // Vivier général : CV importé mais pas comparé aux offres (adresse non vérifiée, quota du jour, IA indisponible).
   const [matchNotice, setMatchNotice] = useState('')
   const [offerFilter, setOfferFilter] = useState('')
+  // Viviers partagés (ADR 0066) : '' = tous, sinon le profil du recruteur qui a importé les CV.
+  const [importer, setImporter] = useState('')
   // Vivier général : l'import est dans une fenêtre, pour laisser la liste des offres visible sous le vivier.
   const [importOpen, setImportOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const patchUpload = (key: string, p: Partial<UploadItem>) => setUploads(u => u.map(x => (x.key === key ? { ...x, ...p } : x)))
 
-  async function importOne(file: File, key: string) {
-    if (file.size > MAX_SIZE) { patchUpload(key, { status: 'error', error: 'Fichier trop volumineux (10 Mo maximum)' }); return }
+  /**
+   * Envoie le fichier puis enregistre le CV (profil en file) ; renvoie son identifiant, null en cas d'échec, 'stop' si le
+   * serveur refuse tout import (adresse non vérifiée, quota du jour atteint) : inutile d'envoyer les fichiers suivants.
+   */
+  async function importOne(file: File, key: string): Promise<string | null | 'stop'> {
+    if (file.size > MAX_SIZE) { patchUpload(key, { status: 'error', error: 'Fichier trop volumineux (10 Mo maximum)' }); return null }
     try {
       const uploaded = await getBrowserStorage().createFile(bucketId, ID.unique(), file, undefined, p => patchUpload(key, { pct: Math.round(p.progress) }))
-      patchUpload(key, { status: 'analysing', pct: 100 })
-      const res = await attachVivierCv(jobId, uploaded.$id, file.name)
-      if (res.error || !res.cv) { patchUpload(key, { status: 'error', error: res.error ?? 'Import impossible' }); return }
-      if (res.notice) setMatchNotice(res.notice)
+      const res = await registerVivierCv(jobId, uploaded.$id, file.name)
+      const cv = res.cv
+      if (!cv) { patchUpload(key, { status: 'error', error: res.error ?? 'Import impossible' }); return res.stop ? 'stop' : null }
       setUploads(u => u.filter(x => x.key !== key))
-      setCvs(prev => [res.cv!, ...prev.filter(c => c.$id !== res.cv!.$id)])
-      setDoneCount(n => n + 1)
+      setCvs(prev => [cv, ...prev.filter(c => c.$id !== cv.$id)])
+      return cv.$id
     } catch (e) {
       patchUpload(key, { status: 'error', error: e instanceof Error ? e.message : String(e) })
+      return null
     }
   }
 
-  // Envoi de plusieurs CV : 3 à la fois (chaque CV est envoyé, puis son profil est créé automatiquement).
+  // Envoi de plusieurs CV, UPLOAD_CONCURRENCY à la fois, puis création des profils par la file du serveur : elle continue
+  // si la page est quittée.
   async function handleFiles(files: FileList | File[] | null) {
     const list = files ? Array.from(files) : []
     if (list.length === 0) return
-    setNotice(''); setMatchNotice(''); setDoneCount(0)
+    // Compte rendu remis à zéro seulement si l'import précédent est fini : sinon le nouveau s'y ajoute.
+    setNotice(''); setMatchNotice(''); if (batch.waiting === 0) setBatchIds([])
     const items = list.map((f, i) => ({ file: f, key: `${Date.now()}-${i}-${f.name}` }))
     setUploads(u => [...u, ...items.map(({ file, key }) => ({ key, name: file.name, pct: 0, status: 'uploading' as const }))])
+    const registered: string[] = []
     let next = 0
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
-      while (next < items.length) { const it = items[next++]; await importOne(it.file, it.key) }
+    let refused = false
+    await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, async () => {
+      while (next < items.length && !refused) {
+        const it = items[next++]
+        const id = await importOne(it.file, it.key)
+        if (id === 'stop') refused = true
+        else if (id) { registered.push(id); setBatchIds(b => [...b, id]) }
+      }
     }))
+    // Import refusé par le serveur : les fichiers pas encore envoyés ne le sont pas (le message est sur le fichier refusé).
+    if (refused && next < items.length) {
+      const left = new Set(items.slice(next).map(it => it.key))
+      setUploads(u => u.filter(x => !left.has(x.key)))
+      setNotice(`${items.length - next} CV non envoyé${items.length - next > 1 ? 's' : ''} : import arrêté (voir le message sur le fichier refusé).`)
+    }
+    if (registered.length === 0) return
+    try {
+      const res = await startVivierProfiles()
+      // Lancement refusé : les CV restent en file, repris par le passage suivant (page rouverte ou serveur).
+      if (res.error) setNotice(`${res.error} Les profils seront créés au prochain passage.`)
+    } catch {
+      setNotice('Le serveur ne répond pas : les profils seront créés au prochain passage.')
+    }
   }
 
   async function remove(cv: VivierCv) {
@@ -143,15 +185,59 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
     [general, cvs, openIds],
   )
 
+  const importers = useMemo(() => importerOptions(cvs, viewer.profileId, ownerNames), [cvs, viewer.profileId, ownerNames])
+  // Choix disparu des options (ses CV supprimés depuis) : tous les CV, jamais une liste vide sans menu pour en sortir.
+  const importerShown = effectiveImporter(importer, importers)
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     let list = q ? cvs.filter(c => `${c.candidateName} ${c.title} ${c.candidateEmail} ${c.skills.join(' ')} ${c.experienceSummary}`.toLowerCase().includes(q)) : cvs
     if (offerFilter) list = list.filter(c => c.offerScores.some(s => s.jobId === offerFilter && s.score >= VIVIER_MATCH_MIN_SCORE))
+    if (importerShown) list = list.filter(c => c.recruiterId === importerShown)
     const score = (c: VivierCv) => displayedMatch(c, offerFilter, openIds).score ?? -1
     return sort === 'score' || offerFilter ? [...list].sort((a, b) => score(b) - score(a)) : list
-  }, [cvs, query, sort, offerFilter, openIds])
+  }, [cvs, query, sort, offerFilter, importerShown, openIds])
 
   const busyUploads = uploads.filter(u => u.status !== 'error').length
+
+  // CV dont le profil est en file ou en cours (ADR 0067) : leur état est relu tant qu'il en reste, la page ouverte ; les
+  // plus anciens d'abord (ordre de la file), CV supprimés ailleurs retirés (pollTargets, mergePolledCvs).
+  const awaitingIds = useMemo(() => cvs.filter(cv => isAwaitingProfile(profileStage(cv.profileStatus, cv.profileReady))).map(cv => cv.$id), [cvs])
+  const pollKey = useMemo(() => pollTargets(cvs).join(','), [cvs])
+  const stall = useRef({ key: '', ticks: 0 })
+  useEffect(() => {
+    if (!pollKey) return
+    const ids = pollKey.split(',')
+    let stopped = false
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await getVivierCvsState(ids)
+        if (stopped) return
+        if (!res.cvs) { console.warn('[vivier] état des profils non relu :', res.error); return } // relu au tour suivant
+        const polled = res.cvs
+        const state = polled.map(cv => `${cv.$id}:${cv.profileStatus ?? ''}`).join(',')
+        stall.current = state === stall.current.key ? { key: state, ticks: stall.current.ticks + 1 } : { key: state, ticks: 0 }
+        if (stall.current.ticks >= STALL_TICKS) {
+          stall.current.ticks = 0
+          startVivierProfiles().catch(e => console.warn('[vivier] relance de la file impossible :', e instanceof Error ? e.message : String(e)))
+        }
+        setCvs(prev => mergePolledCvs(prev, polled, ids))
+      } catch (e) {
+        console.warn('[vivier] état des profils non relu :', e instanceof Error ? e.message : String(e))
+      }
+    }, POLL_MS)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [pollKey])
+
+  // Compte rendu du dernier import de la page : profils créés, en cours, en échec (calcul léger, refait à chaque rendu :
+  // handleFiles le lit aussi).
+  const batchStages = batchIds.map(id => cvs.find(cv => cv.$id === id)).filter((cv): cv is VivierCv => !!cv).map(cv => profileStage(cv.profileStatus, cv.profileReady))
+  const batch = {
+    total: batchStages.length,
+    waiting: batchStages.filter(isAwaitingProfile).length,
+    ready: batchStages.filter(st => st === 'ready').length,
+    failed: batchStages.filter(st => st === 'failed').length,
+  }
 
   // Zone d'import et progression : en haut du vivier d'une offre, dans la fenêtre d'import au vivier général.
   const importPanel = (
@@ -170,17 +256,26 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
         <p className="text-xs mt-1.5" style={{ color: 'var(--color-text-muted)' }}>PDF, DOC, DOCX — plusieurs fichiers à la fois, 10 Mo max chacun</p>
         <p className="text-xs mt-1 flex items-center justify-center gap-1.5" style={{ color: '#b8862f' }}>
           <Sparkles className="h-3.5 w-3.5" />
-          {general ? 'Le profil est créé à partir de chaque CV, puis comparé par l’IA à vos offres ouvertes' : 'Le profil du candidat est créé automatiquement à partir de chaque CV'}
+          {general ? 'Les CV sont importés d’abord ; leurs profils sont créés ensuite en arrière-plan, puis comparés à vos offres ouvertes' : 'Les CV sont importés d’abord ; leurs profils sont créés ensuite en arrière-plan'}
         </p>
       </div>
 
-      {(uploads.length > 0 || doneCount > 0) && (
+      {(uploads.length > 0 || batch.total > 0) && (
         <div className="space-y-2">
-          {busyUploads === 0 && doneCount > 0 && uploads.length === 0 && (
-            <div className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#047857' }}>
-              <CheckCircle2 className="h-4 w-4 shrink-0" />{doneCount} profil{doneCount > 1 ? 's' : ''} créé{doneCount > 1 ? 's' : ''} et ajouté{doneCount > 1 ? 's' : ''} au vivier.
+          {busyUploads === 0 && batch.total > 0 && (batch.waiting > 0 ? (
+            <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
+              <span>{batch.total} CV importé{batch.total > 1 ? 's' : ''} · profils créés : {batch.total - batch.waiting} / {batch.total}. La création continue si vous quittez la page.</span>
             </div>
-          )}
+          ) : (
+            <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#047857' }}>
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>
+                {batch.ready} profil{batch.ready > 1 ? 's' : ''} créé{batch.ready > 1 ? 's' : ''} et ajouté{batch.ready > 1 ? 's' : ''} au vivier.
+                {batch.failed > 0 && ` ${batch.failed} n’${batch.failed > 1 ? 'ont' : 'a'} pas pu être créé${batch.failed > 1 ? 's' : ''} : « Analyser à nouveau » sur la fiche.`}
+              </span>
+            </div>
+          ))}
           {uploads.map(u => (
             <div key={u.key} className="p-3.5 rounded-2xl flex items-center gap-3" style={{ background: 'var(--color-surface)', border: `1px solid ${u.status === 'error' ? 'rgba(239,68,68,0.3)' : 'var(--color-border)'}` }}>
               {u.status === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" style={{ color: '#ef4444' }} /> : <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} />}
@@ -192,7 +287,6 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                     <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-muted)' }}>Envoi du CV… {u.pct} %</p>
                   </>
                 )}
-                {u.status === 'analysing' && <p className="text-[11px] mt-0.5 flex items-center gap-1" style={{ color: '#b8862f' }}><Sparkles className="h-3 w-3" />Création du profil par l’IA…</p>}
                 {u.status === 'error' && <p className="text-xs mt-0.5" style={{ color: '#dc2626' }}>{u.error}</p>}
               </div>
               {u.status === 'error' && <button type="button" onClick={() => setUploads(x => x.filter(i => i.key !== u.key))} className="text-xs font-semibold" style={{ color: 'var(--color-text-muted)' }}>Fermer</button>}
@@ -214,6 +308,13 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
       {!general && importPanel}
 
       {matchNoticeBox}
+
+      {awaitingIds.length > 0 && (
+        <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+          <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
+          <span>Création des profils en cours : {awaitingIds.length} CV en attente. Elle continue sur le serveur si vous quittez la page.</span>
+        </div>
+      )}
 
       {cvExportError && (
         <div role="status" className="flex items-center gap-3 p-4 rounded-2xl" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)' }}>
@@ -247,6 +348,12 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                 {openOffers.map(o => <option key={o.$id} value={o.$id}>{o.title} ({matchCounts.get(o.$id) ?? 0})</option>)}
               </select>
             )}
+            {/* Plusieurs recruteurs ont importé des CV : filtre par vivier d'origine. */}
+            {importers.length > 2 && (
+              <select value={importerShown} onChange={e => setImporter(e.target.value)} aria-label="Importé par" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[220px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                {importers.map(o => <option key={o.value || 'tous'} value={o.value}>{o.value ? `Importé par : ${o.label}` : 'Tous les viviers'} ({o.count})</option>)}
+              </select>
+            )}
             {cvs.length > 0 && (<>
             <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
               <Search className="h-4 w-4" style={{ color: 'var(--color-text-muted)' }} />
@@ -272,6 +379,8 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
         <div className="grid gap-4 md:grid-cols-2">
           {shown.map(cv => {
             const working = busyId === cv.$id
+            const changeable = canChangeVivierCv(viewer, cv)
+            const stage = profileStage(cv.profileStatus, cv.profileReady)
             const match = displayedMatch(cv, offerFilter, openIds)
             const matches = general ? matchingOffers(cv.offerScores, openIds) : []
             const notCompared = general ? newOffersFor(cv.offerScores, openOffers).length : 0
@@ -297,9 +406,11 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                   </div>
                 </div>
 
-                {isAdmin && cv.recruiterId !== currentUserId && (
-                  <span className="self-start px-2 py-0.5 rounded text-[10px] font-bold" style={{ background: 'rgba(124,58,237,0.1)', color: '#7c3aed' }}>Importé par un autre recruteur</span>
-                )}
+                {/* Vivier d'origine du CV, toujours affiché : les viviers sont partagés par l'organisation (ADR 0066). */}
+                <span className="self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                  style={{ background: 'color-mix(in srgb, var(--color-text) 6%, transparent)', color: 'var(--color-text-muted)' }}>
+                  <FolderOpen className="h-3 w-3" aria-hidden />{vivierOwnerLabel(cv.recruiterId, viewer.profileId, ownerNames)}
+                </span>
 
                 {cv.profileReady ? (
                   <>
@@ -337,12 +448,17 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                     {/* Score noté sur les critères de l'offre (ADR 0061) : la phrase de l'IA, sans les lettres du résumé. */}
                     {reasonWithoutCriteria(match.reason) && <p className="text-xs italic line-clamp-2" style={{ color: 'var(--color-text-muted)' }}>« {reasonWithoutCriteria(match.reason)} »</p>}
                   </>
+                ) : isAwaitingProfile(stage) ? (
+                  <div role="status" className="rounded-xl p-3 text-xs flex items-center gap-2" style={{ background: 'color-mix(in srgb, var(--color-text) 4%, transparent)', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: '#E8A33D' }} aria-hidden />
+                    <p>{stage === 'working' ? 'Création du profil par l’IA…' : 'Profil en attente de création : le CV est bien enregistré.'}</p>
+                  </div>
                 ) : (
                   <div className="rounded-xl p-3 text-xs flex items-start gap-2" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', color: '#92400e' }}>
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold">Le profil n’a pas pu être créé automatiquement.</p>
-                      <p className="mt-0.5">Le CV est bien enregistré. Relancez l’analyse pour créer la fiche.</p>
+                      <p className="mt-0.5">{changeable ? 'Le CV est bien enregistré. Relancez l’analyse pour créer la fiche.' : 'Le CV est bien enregistré. Le recruteur qui l’a importé peut relancer l’analyse.'}</p>
                     </div>
                   </div>
                 )}
@@ -351,7 +467,7 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                   {cv.profileReady && (
                     <button type="button" onClick={() => setOpenCv(cv)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-90" style={{ background: 'linear-gradient(135deg, #E8A33D, #7c3aed)', color: 'white', boxShadow: '0 8px 20px -6px rgba(124,58,237,0.4)' }}><Maximize2 className="h-3.5 w-3.5" />Profil complet</button>
                   )}
-                  {!cv.profileReady && (
+                  {stage === 'failed' && changeable && (
                     <button type="button" onClick={() => reanalyse(cv)} disabled={working} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-60" style={{ background: 'var(--color-primary)', color: 'white' }}>
                       {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}Analyser à nouveau
                     </button>
@@ -372,14 +488,14 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
                   )}
                   {cv.candidateEmail && <a href={`mailto:${cv.candidateEmail}`} aria-label="Écrire au candidat" className="p-2 rounded-xl" style={{ background: 'rgba(59,130,246,0.08)', color: '#2563eb' }}><Mail className="h-4 w-4" /></a>}
                   {cv.candidatePhone && <a href={`tel:${cv.candidatePhone}`} aria-label="Appeler le candidat" className="p-2 rounded-xl" style={{ background: 'rgba(16,185,129,0.08)', color: '#10b981' }}><Phone className="h-4 w-4" /></a>}
-                  <button type="button" onClick={() => remove(cv)} disabled={working} aria-label="Supprimer" className="ml-auto p-2 rounded-xl disabled:opacity-40" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}><Trash2 className="h-4 w-4" /></button>
+                  {changeable && <button type="button" onClick={() => remove(cv)} disabled={working} aria-label="Supprimer" className="ml-auto p-2 rounded-xl disabled:opacity-40" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}><Trash2 className="h-4 w-4" /></button>}
                 </div>
               </div>
             )
           })}
           {shown.length === 0 && (
             <p className="text-sm py-8 text-center md:col-span-2" style={{ color: 'var(--color-text-muted)' }}>
-              {query.trim() ? `Aucun profil ne correspond à « ${query} ».` : 'Aucun CV du vivier ne correspond à cette offre.'}
+              {query.trim() ? `Aucun profil ne correspond à « ${query} ».` : offerFilter ? 'Aucun CV du vivier ne correspond à cette offre.' : 'Aucun CV de ce vivier.'}
             </p>
           )}
         </div>
@@ -391,8 +507,9 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, isAdmin, 
             <DialogHeader>
               <DialogTitle className="text-admin-fg" style={{ fontSize: '1.05rem' }}>Importer des CV</DialogTitle>
               <DialogDescription style={{ color: 'var(--admin-fg-muted)' }}>
-                Sans choisir d&apos;offre : chaque CV devient un profil, puis l&apos;IA le compare à vos offres ouvertes. Vous pouvez fermer
-                cette fenêtre, l&apos;import continue.
+                Sans choisir d&apos;offre : les CV sont importés d&apos;abord, puis leurs profils sont créés en arrière-plan et comparés
+                à vos offres ouvertes. Vous pouvez fermer cette fenêtre pendant l&apos;envoi ; la création des profils continue même
+                si vous quittez la page.
               </DialogDescription>
             </DialogHeader>
             {importPanel}

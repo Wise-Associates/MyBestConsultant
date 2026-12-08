@@ -45,9 +45,9 @@ export function vivierPassReport(r: VivierPassResult): { done: string; problem: 
     ? `${r.scored} CV du vivier ${r.scored > 1 ? 'notés' : 'noté'} (${r.matching} à 65 ou plus)`
     : ''
   let problem = ''
-  if (r.skipped === 'not-own-open-offer') problem = 'Vos viviers ne sont notés que pour les offres ouvertes de votre organisation.'
+  if (r.skipped === 'not-own-open-offer') problem = 'Les viviers ne sont notés que pour les offres ouvertes de votre organisation.'
   else if (r.skipped === 'not-configured') problem = 'Notation des viviers indisponible pour le moment (configuration incomplète).'
-  else if (r.refused?.kind === 'unverified') problem = 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour faire noter les CV de votre vivier.'
+  else if (r.refused?.kind === 'unverified') problem = 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour faire noter les CV des viviers.'
   else if (r.refused?.kind === 'organisation') problem = `Limite de ${r.refused.limit} CV du vivier notés par jour atteinte pour votre organisation : réessayez demain.`
   else if (r.refused?.kind === 'platform') problem = 'Trop de CV de vivier notés aujourd’hui sur la plateforme : réessayez demain.'
   if (r.failed > 0) {
