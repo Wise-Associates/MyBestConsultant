@@ -1,6 +1,6 @@
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
-import { listAllByValues } from './list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { Query } from 'node-appwrite'
 
 export type EmailDelivery = 'sent' | 'failed' | 'processing'

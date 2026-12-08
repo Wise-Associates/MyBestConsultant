@@ -1,5 +1,5 @@
 import 'server-only'
-import { isDocumentId } from '@/lib/ao/access'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { aoAccessFor } from '@/lib/ao/platform-view'
 import { getAoOffer, listAoOfferDetails } from '@/lib/ao/repo'
 import { aoOfferIdOfJob, type JobOrigin } from './job-origin'

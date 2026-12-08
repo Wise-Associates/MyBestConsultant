@@ -1,6 +1,6 @@
 import { BetaAnalyticsDataClient } from '@google-analytics/data'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 
 // GA4 credentials live in their own ANALYTICS_CONFIG collection — not TEMPLATES_CONFIG,

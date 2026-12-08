@@ -1,8 +1,8 @@
 import 'server-only'
 import { AppwriteException } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS } from '@mbc/core/appwrite/config'
 import type { PosterScene } from './poster'
 import { sceneMime } from './scene'
 

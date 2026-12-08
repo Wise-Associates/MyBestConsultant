@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import type { LLMMessage, LLMResponse } from '@/types'
+import type { LLMMessage, LLMResponse } from '@mbc/core/types'
 import { fallbackOrder, pickPrimary, requestedModel, sanitizeOpenSourceModels, type AIModule, type OpenSourceModel } from './models'
 import { builtinPrice, openSourcePrice, type Price, type TokenCounts } from './prices'
 import { claudeTokens, openAiTokens, outcomeOf, promptTokens, usageRecord, type LlmUsageRecord, type UsageContext } from './usage'
@@ -55,9 +55,9 @@ async function getRuntimeConfig(): Promise<RuntimeConfig> {
 
 async function loadRuntimeConfig(): Promise<RuntimeConfig> {
   try {
-    const { createAdminClient } = await import('@/lib/appwrite/client')
+    const { createAdminClient } = await import('@mbc/core/appwrite/client')
     const { databases } = createAdminClient()
-    const { DB_ID, COLLECTIONS } = await import('@/lib/appwrite/config')
+    const { DB_ID, COLLECTIONS } = await import('@mbc/core/appwrite/config')
     const { Query } = await import('node-appwrite')
     // /admin/llm-config saves the full config (incl. API keys) into TEMPLATES_CONFIG's
     // customColors.__llm — not AI_CONFIG, which only mirrors activeProvider for

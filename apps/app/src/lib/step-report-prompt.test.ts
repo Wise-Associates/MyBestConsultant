@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { FunnelStep } from './candidate-funnel'
+import type { FunnelStep } from '@mbc/core/candidate-funnel'
 import { cleanStepReport, stepReportPrompt, type StepReportInput } from './step-report-prompt'
 
 const steps: FunnelStep[] = [

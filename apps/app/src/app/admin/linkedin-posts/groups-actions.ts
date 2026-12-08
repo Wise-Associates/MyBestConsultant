@@ -1,12 +1,12 @@
 'use server'
 
 import { parseModelJson } from '@/lib/ai/model-json'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { getLLMConfig } from '@/lib/ai/llm-config-store'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { ID, Query } from 'node-appwrite'
-import type { Job } from '@/types'
+import type { Job } from '@mbc/core/types'
 import { claudeTokens, directCallRecord, outcomeOf } from '@/lib/ai/usage'
 import { recordLlmUsage } from '@/lib/ai/usage-store'
 

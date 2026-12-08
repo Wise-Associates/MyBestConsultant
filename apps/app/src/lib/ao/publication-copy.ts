@@ -1,6 +1,6 @@
 import { parseModelJson } from '@/lib/ai/model-json'
 import { z } from 'zod'
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 import { words } from './name-match'
 import type { AoOfferFields } from './types'
 

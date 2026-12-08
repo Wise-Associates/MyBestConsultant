@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { acceptInvite } from '@/lib/team'
-import { createSession, getOrCreateUserProfile, setSessionCookies } from '@/lib/appwrite/auth'
+import { createSession, getOrCreateUserProfile, setSessionCookies } from '@mbc/core/appwrite/auth'
 
 const schema = z.object({
   token: z.string().min(10).max(120),

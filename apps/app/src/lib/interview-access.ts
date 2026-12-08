@@ -1,10 +1,10 @@
 import 'server-only'
 import { releaseDailySlot, takeDailySlotId } from '@/lib/ao/state'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { INTERVIEW_AI_DAILY_LIMITS, INTERVIEW_AI_REFUSAL, INTERVIEW_INVITE_DAILY_LIMIT } from '@/lib/interview-rules'
-import { featureDenial, type Entitlements } from '@/lib/plans'
+import { featureDenial, type Entitlements } from '@mbc/core/plans'
 import { loadTenantAccess } from '@/lib/tenant-access'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Entretiens IA et screening des CV : fonction que la formule de l'organisation ouvre ou non (plans.ts, ADR 0034), et
 // quota du jour de leurs appels à l'IA (interview-rules.ts). Hors des fichiers « use server » : tout export d'un tel

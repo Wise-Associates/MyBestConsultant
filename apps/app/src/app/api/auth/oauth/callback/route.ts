@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { getOrCreateUserProfile } from '@/lib/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { getOrCreateUserProfile } from '@mbc/core/appwrite/auth'
 import { enrichCandidateFromProvider, type OAuthProvider } from '@/lib/appwrite/oauth'
 import { DASHBOARD_BY_ROLE } from '@/lib/dashboard-routes'
-import type { UserRole } from '@/types'
+import type { UserRole } from '@mbc/core/types'
 
 // Landing point after a Google/LinkedIn OAuth2 token flow (see getOAuthUrl). Appwrite
 // appends userId+secret on success; we exchange them for a real session server-side —

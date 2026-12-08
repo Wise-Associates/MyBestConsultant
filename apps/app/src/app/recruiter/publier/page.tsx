@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { FilePlus2 } from 'lucide-react'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { readOrganisationName } from '@/lib/appwrite/organisation-name'
 import { CreateJobForm } from './create-job-form'
 

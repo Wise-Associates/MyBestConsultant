@@ -8,7 +8,7 @@ import {
 import {
   CATEGORY_META, PRIORITY_META, STATUS_META, STATUS_ORDER, SUPPORT_LIMITS, isOpenStatus,
   type Ticket, type TicketCategory, type TicketMessage, type TicketPriority, type TicketStatus,
-} from '@/lib/support-shared'
+} from '@mbc/core/support-shared'
 import { AttachmentList, AttachmentPicker, useAttachments } from './attachments'
 import {
   replyTicketAction, resolveTicketAction, supportNoteAction, supportReplyAction, supportUpdateAction,

@@ -1,8 +1,8 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
 import { DEFAULT_GENERIC_QUESTIONS } from '@/lib/interview-rules'
 

@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { MailCheck, CheckCircle2, ArrowLeft } from 'lucide-react'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { ResendButton } from './resend-button'
-import type { UserRole } from '@/types'
+import type { UserRole } from '@mbc/core/types'
 
 const DASHBOARD_PATH: Record<UserRole, string> = {
   admin: '/admin/dashboard',

@@ -4,8 +4,8 @@ import { AppwriteException } from 'node-appwrite'
 import { zipSync } from 'fflate'
 import { callLLM, LLMHttpError, LLMNotConfiguredError, LLMUnreachableError } from '@/lib/ai/llm-router'
 import { claudeProblem, openAiProblem, type AiProblem } from '@/lib/ao/ai-failures'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS, COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS, COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { extractTextFromFile } from '@/lib/import-file-extract'
 import {
   InvalidAnswerError, MIN_CONTENT_COVERAGE, TruncatedAnswerError, contentCoverage, contentOf, countToComplete, cvFileKind, dominantLang, exportBaseName,

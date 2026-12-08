@@ -1,6 +1,6 @@
 import { isCriteriaSummary, reasonWithoutCriteria } from './criteria-scoring'
 import { createHash } from 'node:crypto'
-import type { SearchableCandidate } from '@/lib/cvtheque-search'
+import type { SearchableCandidate } from '@mbc/core/cvtheque-search'
 import { covers, preScore } from '@/lib/search/cv-search'
 import { scoreBreakdown } from '@/lib/score-breakdown'
 import type { MatchHighlights } from '@/lib/recruiter-alerts'

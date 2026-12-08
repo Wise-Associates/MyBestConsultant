@@ -1,17 +1,17 @@
 import 'server-only'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
-import { listAllByValues } from '@/lib/appwrite/list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { mapLimit } from '@/lib/concurrency'
-import { viewerCanOpenJob } from '@/lib/job-ownership'
+import { viewerCanOpenJob } from '@mbc/core/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { wrapEmailHtml } from '@/lib/email-template'
+import { wrapEmailHtml } from '@mbc/core/email-template'
 import {
   ALERT_THRESHOLD_DEFAULT, alertDocId, alertEmailsEnabled, alertEmailWanted, alertProfilePath, alertSubjectKey, alertThresholdOf, idealCandidateEmail,
   meetsAlertRule, parseAlertEmailStatus, parseAlertSource, type AlertEmailStatus, type AlertSource, type IdealCandidate,
 } from '@/lib/recruiter-alerts'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Alertes des recruteurs sur leurs offres (ADR 0045, seuil et sources revus par l'ADR 0047) : enregistrement, e-mail au
 // recruteur, lecture pour la page « Alertes » et préférences (e-mails, seuil). Appelé à la réception d'une candidature

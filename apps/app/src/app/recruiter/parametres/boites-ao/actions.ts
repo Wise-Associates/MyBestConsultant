@@ -1,7 +1,7 @@
 'use server'
 
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import type { PublicationDraft, PublicationMode } from '@/lib/ao/dashboard-types'
 import {
   addAoOfferCommentOf, aoOfferSourcingOf, assignAoOfferOf, deleteAoOfferCommentOf, deleteAoOfferOf, deleteAoOffersOf, listAoOfferCommentsOf, previewAoPublicationOf,
@@ -14,11 +14,11 @@ import { SOCIAL_AI_QUOTA_MESSAGE } from '@/lib/ao/publication-social'
 import { AO_SOURCING_DAILY_LIMITS, SOURCING_QUOTA_MESSAGE, sourcingDenial } from '@/lib/ao/sourcing-access'
 import { releaseDailySlot, takeDailySlotId } from '@/lib/ao/state'
 import { aoRefusal } from '@/lib/ao/tenancy'
-import { readTenantDetails } from '@/lib/appwrite/tenant-details'
-import { rewriteQuota } from '@/lib/organisation-settings'
-import { featureDenial } from '@/lib/plans'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
+import { rewriteQuota } from '@mbc/core/organisation-settings'
+import { featureDenial } from '@mbc/core/plans'
 import { activeJobsLimitDenial, loadTenantAccess, type TenantAccess } from '@/lib/tenant-access'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 import { viewerCanUseAoOffer } from '@/lib/offer-viewer'
 
 // Actions du tableau des appels d'offres d'une organisation (/recruiter/parametres/boites-ao). Chacune vérifie

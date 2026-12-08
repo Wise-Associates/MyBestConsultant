@@ -1,5 +1,5 @@
 import { listAllUsers } from './actions'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { UsersDashboard } from './users-dashboard'
 
 export default async function AdminUsersPage() {

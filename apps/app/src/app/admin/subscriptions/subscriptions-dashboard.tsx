@@ -10,7 +10,7 @@ import {
   type AdminOffer, type Subscriber, type SubStatus, type BillingPeriod,
 } from './actions'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { PLAN_PRICE_CENTS, planLabel } from '@/lib/plans'
+import { PLAN_PRICE_CENTS, planLabel } from '@mbc/core/plans'
 import { CustomOfferModal } from './custom-offer-modal'
 import { fieldLabel, inputStyle } from './form-styles'
 

@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getOAuthUrl } from '@/lib/appwrite/oauth'
 import { afterAuthPath, offerReturnPath } from '@/lib/dashboard-routes'
 import { LoginForm } from './login-form'

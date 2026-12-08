@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { listUserTickets } from '@/lib/support'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { listUserTickets } from '@mbc/core/support'
 import { SupportCenter } from '@/components/support/support-center'
 
 export default async function CandidateSupportPage() {

@@ -1,6 +1,6 @@
 import { Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 
 // Qui se cache derrière une candidature ? `application.candidateId` désigne un document « users » :
 //  • un candidat classique (compte réel) ;

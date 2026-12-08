@@ -1,8 +1,8 @@
 'use server'
 
 import { AppwriteException } from 'node-appwrite'
-import { createGuestClient, createSessionClient } from '@/lib/appwrite/client'
-import { getSessionToken } from '@/lib/appwrite/auth'
+import { createGuestClient, createSessionClient } from '@mbc/core/appwrite/client'
+import { getSessionToken } from '@mbc/core/appwrite/auth'
 import { translateAuthError } from '@/lib/appwrite/auth-errors'
 
 export async function sendVerificationEmailAction(): Promise<{ error?: string; success?: true }> {

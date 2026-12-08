@@ -1,11 +1,11 @@
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
-import { getCurrentUser } from './auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { ID, Query } from 'node-appwrite'
 import { DEFAULT_STAGE_INPUTS, DEFAULT_STATUS_LIBRARY, sanitizeStatusList, type StageInput } from '@/lib/funnel-config'
-import { COLUMN_DEFS, COLUMN_RANK, funnelForCandidate, moveRefusalMessage, stepBlockingMove } from '@/lib/candidate-funnel'
+import { COLUMN_DEFS, COLUMN_RANK, funnelForCandidate, moveRefusalMessage, stepBlockingMove } from '@mbc/core/candidate-funnel'
 import { resolveStatus, stageLabel } from '@/lib/funnel-stage-utils'
-import type { FunnelStage, FunnelPipeline, FunnelEvent, FunnelEventKind } from '@/types'
+import type { FunnelStage, FunnelPipeline, FunnelEvent, FunnelEventKind } from '@mbc/core/types'
 
 type Doc = Record<string, unknown> & { $id: string }
 

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { EMPTY_FILTERS, EXPERIENCE_MAX, type SearchableCandidate } from './cvtheque-search'
+import { EMPTY_FILTERS, EXPERIENCE_MAX, type SearchableCandidate } from '@mbc/core/cvtheque-search'
 import { searchableCandidateOf } from './cvtheque-candidate'
 import {
   candidateHighlights, isRetryDue, newMatchCount, parseSavedSearchInput, savedSearchEmail, savedSearchOf, searchAlertDocId, shouldAlert,

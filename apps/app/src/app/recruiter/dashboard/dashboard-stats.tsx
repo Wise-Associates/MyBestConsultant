@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
-import type { DashboardSummary } from '@/lib/recruiter-dashboard'
+import type { DashboardSummary } from '@mbc/core/recruiter-dashboard'
 
 // Indicateurs du haut du tableau de bord (demande du 2026-12-15) : quatre chiffres séparés par un filet — AO ouverts,
 // personnes dans le funnel, réponses prêtes à envoyer, recrues trouvées. Règles : recruiter-dashboard.ts. Squelette de

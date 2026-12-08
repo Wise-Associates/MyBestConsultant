@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { ID } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
-import { canPublish, cleanUrl, isLogoFileUrl, LIMITS, sanitizeBrand, type BrandProfile } from '@/lib/brand'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
+import { canPublish, cleanUrl, isLogoFileUrl, LIMITS, sanitizeBrand, type BrandProfile } from '@mbc/core/brand'
 import { roleOf, teamActionDenial } from '@/lib/team-roles'
 
 // Toute l'équipe du recruteur (propriétaire + collaborateurs invités) peut éditer la page

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { ImapHostError, isPublicAddress, resolveImapHost } from './imap-host'
-import { STANDARD_ENTITLEMENTS } from '@/lib/plans'
+import { STANDARD_ENTITLEMENTS } from '@mbc/core/plans'
 import { aoRefusal, canUseAoSourcing, counterIdFor, lockIdFor, PLATFORM_TENANT_ID } from './tenancy'
 import { offerFingerprint } from './fingerprint'
 import { originalSender, senderCompany } from './origin'

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { STANDARD_DAILY_QUOTAS } from './plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 import { PAYMENT_PENDING_MS, acceptDenial, acceptedDocument, acceptedTerms, adminEditDenial, offerDocument, offerOf, offerPriceText, offerState } from './plan-offers'
 
 const NOW = new Date('2026-11-13T10:00:00.000Z')

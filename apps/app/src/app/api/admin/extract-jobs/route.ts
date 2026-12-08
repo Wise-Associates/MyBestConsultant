@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { callLLM } from '@/lib/ai/llm-router'
 import { getLLMConfig } from '@/lib/ai/llm-config-store'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { extractTextFromFile } from '@/lib/import-file-extract'
 import { AO_EXTRACTION_PROMPT } from '@/lib/ao/prompt'
 import { manualImportRequest, parseManualImportResponse } from '@/lib/ao/manual-import'

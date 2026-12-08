@@ -1,9 +1,9 @@
 import 'server-only'
 import { AppwriteException, ID, MessagingProviderType, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { assignmentEmail } from '@/lib/assignment-email'
-import { wrapEmailHtml } from '@/lib/email-template'
+import { wrapEmailHtml } from '@mbc/core/email-template'
 
 // Affectation d'un recrutement à un recruteur de l'organisation (demande de Dav du 2026-10-31) : sur la page d'un
 // appel d'offres avant sa publication (ao_offer_details.assigneeId, ao_offers étant à 16/16), puis sur l'offre publiée

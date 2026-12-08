@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoEmailViewDenied, aoOriginalResponse } from '@/lib/ao/http'
 
 // E-mail d'origine d'un appel d'offres (.eml, en téléchargement), une de ses pièces jointes (?attachment=<nom>), sa version affichable (?vue=html)

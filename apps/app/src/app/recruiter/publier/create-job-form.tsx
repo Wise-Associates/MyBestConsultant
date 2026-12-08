@@ -1,15 +1,15 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
-import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
+import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Sparkles, RefreshCw, Library, ChevronDown, PencilLine, FileUp } from 'lucide-react'
 import { createJobAction, listMyJobsForLibrary } from '@/app/recruiter/dashboard/actions'
 import { generateJobDraft, improveJobDraft, type JobDraft } from '@/app/recruiter/dashboard/ai-job-draft-actions'
 import { ImportPanel } from '@/app/recruiter/dashboard/import-panel'
-import { startNavigationProgress } from '@/components/shared/navigation-progress'
-import type { Job } from '@/types'
-import { PAY_FIELD_LABEL, payHint, payUnitFor } from '@/lib/job-pay'
+import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
+import type { Job } from '@mbc/core/types'
+import { PAY_FIELD_LABEL, payHint, payUnitFor } from '@mbc/core/job-pay'
 
 /**
  * Création d'une offre, page « Publier un job » (/recruiter/publier, demande du 2026-11-17 ; avant : fenêtre « Nouvelle

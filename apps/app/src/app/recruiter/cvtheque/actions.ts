@@ -1,12 +1,12 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { candidateJobFamilies, isCvClassificationsConfigured } from '@/lib/appwrite/cv-classifications'
-import type { JobFamily } from '@/lib/job-families'
+import type { JobFamily } from '@mbc/core/job-families'
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import type { CvProfile, CvExperience, CvEducation, CvLanguage } from '@/lib/cv-profile-extract'
 import { cvExportErrorName, isCvExportStorageConfigured, loadCvExportVersions, type CvExportVersions } from '@/lib/cv-export/store'
 import { getEsnTemplateInfo } from '@/lib/cv-export/templates'
@@ -217,7 +217,7 @@ export async function sendCvthequeCandidateMessage(params: {
       .map(line => `<p style="margin:0 0 12px; font-size:14px; line-height:1.7; color:#45454A;">${line || '&nbsp;'}</p>`)
       .join('')
 
-    const { wrapEmailHtml } = await import('@/lib/email-template')
+    const { wrapEmailHtml } = await import('@mbc/core/email-template')
     await messaging.createEmail(
       ID.unique(),
       params.subject,

@@ -1,5 +1,5 @@
-import type { SearchableCandidate } from '@/lib/cvtheque-search'
-import type { JobFamily } from '@/lib/job-families'
+import type { SearchableCandidate } from '@mbc/core/cvtheque-search'
+import type { JobFamily } from '@mbc/core/job-families'
 
 // Ce que la recherche de la CV Thèque lit d'un document `users` de candidat, pour les recherches enregistrées (comptes et
 // alertes, ADR 0046). Mêmes champs et mêmes valeurs par défaut que la liste de la page (getRecruiterCvthequeCandidates,

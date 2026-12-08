@@ -1,9 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { createPipeline, deletePipeline, getDefaultStages, getPipelines, renamePipeline, replaceStages, saveStatusLibrary, setPipelineJobs } from '@/lib/appwrite/funnel'
-import { getJobsByTenant } from '@/lib/appwrite/jobs'
+import { getJobsByTenant } from '@mbc/core/appwrite/jobs'
 import { STAGE_LIMITS, STAGE_TEMPLATES, sanitizeStageInputs } from '@/lib/funnel-config'
 import { loadFunnelData, type FunnelData } from './data'
 

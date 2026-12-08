@@ -1,5 +1,5 @@
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { Briefcase, ToggleLeft, TrendingUp } from 'lucide-react'
 import { ImportJobs } from './import-jobs'

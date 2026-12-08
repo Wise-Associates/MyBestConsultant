@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { ExternalLink, Loader2, Mail, MailX, Pause, Play, Trash2 } from 'lucide-react'
-import { filtersSummary, withFilters } from '@/lib/cvtheque-search'
+import { filtersSummary, withFilters } from '@mbc/core/cvtheque-search'
 import type { SavedSearch } from '@/lib/saved-searches'
-import { formatDateFr } from '@/lib/format-date'
+import { formatDateFr } from '@mbc/core/format-date'
 import { deleteSavedSearchAction, setSavedSearchFlagsAction } from '../cvtheque/saved-search-actions'
 
 // Recherches enregistrées du recruteur (ADR 0046), sur la page « Alertes » : nom, critères, candidats qui y répondent

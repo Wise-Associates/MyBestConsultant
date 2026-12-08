@@ -4,7 +4,7 @@
 // classification), plusieurs à la fois, dans des passages bornés dans le temps. Règles pures, testées
 // (vivier-profile-queue.test.ts) ; passages : vivier-profile-queue-store.ts.
 
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 
 /** État d'un CV dans la file ; null : hors de la file (profil créé, ou CV importé avant elle). */
 export type ProfileStatus = 'pending' | 'processing' | 'failed'

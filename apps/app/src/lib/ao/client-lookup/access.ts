@@ -1,4 +1,4 @@
-import { featureDenial, type Entitlements } from '@/lib/plans'
+import { featureDenial, type Entitlements } from '@mbc/core/plans'
 import { aoRefusal } from '../tenancy'
 
 // Qui peut faire chercher le client d'un AO (ADR 0080), une fois la fonction ouverte à son organisation par l'admin

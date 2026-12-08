@@ -3,9 +3,9 @@
 import type {
   PageSection, HeroSection, TextSection, ImageTextSection, CtaSection,
   CardsSection, StatsSection, ImageGallerySection, DividerSection, CustomHtmlSection, TrustedLogosSection,
-} from '../types'
-import { HeroVariantRenderer } from '@/components/hero-variants'
-import { HtmlIframe } from '@/components/page-builder/html-iframe'
+} from '@mbc/core/types/pages'
+import { HeroVariantRenderer } from '@mbc/ui/hero-variants'
+import { HtmlIframe } from '@mbc/ui/page-builder/html-iframe'
 
 export function SectionClientRenderer({ section }: { section: PageSection }) {
   switch (section.type) {

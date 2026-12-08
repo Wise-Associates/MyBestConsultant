@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Client, Databases, Query } from 'node-appwrite'
 import { backupCollection, backupCollectionId, BackupStop } from '../src/lib/appwrite/collection-backup'
-import { listAllDocuments } from '../src/lib/appwrite/list-all'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 
 const DEV_PROJECT_ID = 'bestconsultant-dev'
 const APPWRITE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/

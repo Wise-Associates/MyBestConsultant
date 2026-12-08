@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { AO_MAX_LISTED, EMPTY_AO_FILTERS, type AoOfferRow } from '@/lib/ao/filters'
 import { listAllAoOfferRows } from '@/lib/ao/repo'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'

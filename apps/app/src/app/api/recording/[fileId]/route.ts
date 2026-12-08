@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { Query } from 'node-appwrite'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS, COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
-import { isDocumentId } from '@/lib/ao/access'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS, COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 
 // Enregistrement d'un entretien IA, lu par le recruteur (revue de sécurité du 2026-12-09, ADR 0074). Avant : l'identifiant
 // venu de l'adresse était collé tel quel dans une requête à Appwrite faite avec la clé du serveur (« ..%2F » faisait lire

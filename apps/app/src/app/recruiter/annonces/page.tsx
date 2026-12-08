@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { loadTenantOverview } from './data'
 import { AnnoncesClient, type AnnoncesData } from './annonces-client'
 

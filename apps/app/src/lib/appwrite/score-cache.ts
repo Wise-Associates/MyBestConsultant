@@ -1,6 +1,6 @@
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import {
   isFreshScore, parseCachedCriteriaScore, parseCachedScore, scoreCacheCutoff, serializeCachedScore, type CachedCriteriaScore, type CachedScore,
 } from '@/lib/score-cache'

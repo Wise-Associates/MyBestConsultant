@@ -2,7 +2,7 @@ import { z } from 'zod'
 import {
   EMPTY_FILTERS, filterCandidates, filtersSummary, hasSearchCriteria, sanitizeFilters, skillMatcher, words, type CvthequeFilters,
   type SearchableCandidate,
-} from '@/lib/cvtheque-search'
+} from '@mbc/core/cvtheque-search'
 import { alertDocId, escapeHtml } from '@/lib/recruiter-alerts'
 
 // Recherches enregistrées de la CV Thèque et leurs alertes (ADR 0046, phase 1 de la demande du PO du 2026-11-18) : le

@@ -1,7 +1,7 @@
-import { funnelForCandidate, isRetained } from './candidate-funnel'
-import { parseClientSubmission } from './client-response'
+import { funnelForCandidate, isRetained } from '@mbc/core/candidate-funnel'
+import { parseClientSubmission } from '@mbc/core/client-response'
 import { resolveStatus, type StageLite } from './funnel-stage-utils'
-import type { Application } from '@/types'
+import type { Application } from '@mbc/core/types'
 
 // Recrutement en 5 étapes (demande du 2026-12-15, maquette « version A, un écran par étape ») : une offre publiée avance de
 // « Mon annonce » au CV du candidat présenté au client. Chaque étape est une page de l'offre ; la barre des étapes

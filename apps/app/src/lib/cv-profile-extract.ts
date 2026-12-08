@@ -4,8 +4,8 @@
 // Texte du CV, consignes et lecture de la réponse dans des modules purs (cv-profile-text.ts, cv-profile-prompt.ts) : un
 // script les reproduit à l'identique (exemples d'affinage) ; ici, seulement le téléchargement et l'appel d'IA.
 import { callLLM } from '@/lib/ai/llm-router'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS } from '@mbc/core/appwrite/config'
 import { CV_PROFILE_MIN_TEXT, CV_PROFILE_SYSTEM, parseCvProfileResponse, type CvProfile } from '@/lib/cv-profile-prompt'
 import { cvProfileTextFromBuffer } from '@/lib/cv-profile-text'
 

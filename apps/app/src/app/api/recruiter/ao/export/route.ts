@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoExportResponse } from '@/lib/ao/http'
 
 // Téléchargement Excel des appels d'offres affichés dans /recruiter/parametres/boites-ao (mêmes filtres, dans l'URL).

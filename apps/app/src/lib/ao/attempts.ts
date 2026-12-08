@@ -1,4 +1,4 @@
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 import type { AoEmail } from './types'
 
 // Règle des essais d'un e-mail AO, partagée par le traitement (sync.ts, repo.ts) et la page admin.

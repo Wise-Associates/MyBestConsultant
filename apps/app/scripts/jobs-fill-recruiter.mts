@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 // Recruteur affecté des offres et des appels d'offres au format de l'ADR 0023 (profil, users.$id), demande du
-// 2026-11-02 (src/lib/job-ownership.ts) :
+// 2026-11-02 (packages/core/src/job-ownership.ts) :
 // - offre sans recruteur → son auteur (jobs.postedBy, toujours un profil), s'il est recruteur de l'organisation de
 //   l'offre ; une offre créée a ainsi recruiterId === postedBy ;
 // - jobs.recruiterId et ao_offer_details.assigneeId écrits avant l'ADR (compte Auth, users.userId) → profil de la même
@@ -21,8 +21,8 @@ import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Client, Databases, Query, type Models } from 'node-appwrite'
 import { backupCollection, backupCollectionId, BackupStop } from '../src/lib/appwrite/collection-backup'
-import { listAllDocuments } from '../src/lib/appwrite/list-all'
-import { planJobRecruiter, type JobRecruiterPlan, type UserRef } from '../src/lib/job-ownership'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
+import { planJobRecruiter, type JobRecruiterPlan, type UserRef } from '@mbc/core/job-ownership'
 
 const DEV_PROJECT_ID = 'bestconsultant-dev'
 /** Identifiants par requête (Query.equal sur une liste). */

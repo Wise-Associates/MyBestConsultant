@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoExpiredResponse } from '@/lib/ao/http'
 
 // « Offres échues » de /recruiter/parametres/boites-ao : offres à valider dont la date limite est passée, à relire

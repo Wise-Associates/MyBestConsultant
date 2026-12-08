@@ -2,7 +2,7 @@
 
 import { parseModelJson } from '@/lib/ai/model-json'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { acquireSyncLock, releaseDailySlot, releaseSyncLock, takeDailySlotId, type SyncLock } from '@/lib/ao/state'
 import {
   ApolloSearchError, briefQuestionsText, briefToCriteriaText, outreachDraftText, refineCriteriaText, revealApolloPeople, searchApolloPeople,
@@ -24,7 +24,7 @@ import { loadRecruiterWeights } from '@/lib/scoring-weights-store'
 import {
   MBC_REVEAL_DAILY_LIMITS, MBC_REVEAL_QUOTA_MESSAGE, MBC_SEARCH_DAILY_LIMITS, MBC_SEARCH_QUOTA_MESSAGE, mbcSearchDenial,
 } from '@/lib/mbc-search/access'
-import { featureDenial } from '@/lib/plans'
+import { featureDenial } from '@mbc/core/plans'
 import { loadTenantAccess } from '@/lib/tenant-access'
 import {
   APOLLO_PERSON_ID, CRITERIA_LIMITS, REVEAL_BATCH, cleanOutreachDraft, criteriaProblem, criteriaSchema, outreachNeedText,
@@ -46,7 +46,7 @@ import {
   MbcFollowUnavailableError, countSavedPeople, deleteSavedPerson, isMbcSavedStoreConfigured, saveSavedPerson, saveSavedPhone, savedPeopleAmong, savedPerson, updateSavedFollow,
 } from '@/lib/mbc-search/saved-store'
 import { followSchema, type MbcFollow } from '@/lib/mbc-search/follow'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Actions de MBC Search (/recruiter/mbc-search, ADR 0018). Chacune vérifie elle-même le recruteur : une Server Action
 // est un point d'entrée public. Les pages de résultats ne sont pas enregistrées : seuls sont écrits les places de quota,

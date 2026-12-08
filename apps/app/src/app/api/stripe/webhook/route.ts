@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Query, type Models } from 'node-appwrite'
 import type Stripe from 'stripe'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { isOpenSubscription, tenantPatchFor, type BillingEvent, type SubscriptionSnapshot } from '@/lib/billing'
 import { getStripe, stripeStatusOf } from '@/lib/stripe'
 

@@ -1,18 +1,18 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
-import { getCurrentUser, createUserAccountAndProfile } from '@/lib/appwrite/auth'
-import { isDocumentId } from '@/lib/ao/access'
+import { getCurrentUser, createUserAccountAndProfile } from '@mbc/core/appwrite/auth'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { accountDeletionFacts, suspendedOrganisationOf, updateAccount } from '@/lib/admin/account-admin'
 import { deleteAccountCascade } from '@/lib/admin/account-deletion'
 import { closeAudit, isAdminAuditConfigured, writeAudit } from '@/lib/admin/audit-store'
 import { confirmationMatches } from '@/lib/admin/confirmation'
 import { userDeletionBlockers } from '@/lib/admin/deletion-guards'
 import { revalidatePath } from 'next/cache'
-import type { UserRole } from '@/types'
-import { parseRecruiterOrganisation, roleHasOrganisation } from '@/lib/signup-organisation'
+import type { UserRole } from '@mbc/core/types'
+import { parseRecruiterOrganisation, roleHasOrganisation } from '@mbc/core/signup-organisation'
 
 async function requireAdmin() {
   const user = await getCurrentUser()

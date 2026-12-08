@@ -1,9 +1,9 @@
 import 'server-only'
 import { AppwriteException, Query } from 'node-appwrite'
 import { z } from 'zod'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { readTenantDetails } from '@/lib/appwrite/tenant-details'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { recordAudit } from './audit-store'
 import type { UserDeletionFacts } from './deletion-guards'
 

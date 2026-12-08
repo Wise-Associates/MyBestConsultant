@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { listTeam } from '@/lib/team'
 import { getTeamActivity } from './data'
 import { TeamClient } from './team-client'

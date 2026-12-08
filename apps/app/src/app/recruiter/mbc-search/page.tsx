@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getOpenJobsOfTenant } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getOpenJobsOfTenant } from '@mbc/core/appwrite/jobs'
 import { countDailySlots } from '@/lib/ao/state'
 import { isApolloConfigured } from '@/lib/mbc-search/apollo'
 import { isMbcHistoryConfigured, listMbcSearches } from '@/lib/mbc-search/history-store'

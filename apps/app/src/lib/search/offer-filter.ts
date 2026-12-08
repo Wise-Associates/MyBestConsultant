@@ -1,6 +1,6 @@
 import { SECTORS } from '@/lib/cv-classification'
 import { STANDARD_KEYS, defaultCriteriaSet, type OfferCriteriaSet, type OfferCriterion } from '@/lib/offer-criteria'
-import { expandLocationSearch, normalizeLocation } from '@/lib/regions'
+import { expandLocationSearch, normalizeLocation } from '@mbc/core/regions'
 import { cleanTitle, covers, type OfferForSearch, type SearchHit } from './cv-search'
 
 // Filtre des CV de la base après le préfiltre de l'index (ADR 0061 phase 2, demande du 2026-11-24 : « appliquer

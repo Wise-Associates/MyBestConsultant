@@ -2,7 +2,7 @@ import { parseModelJson } from '@/lib/ai/model-json'
 import { parseDescription, stripInline, type DescriptionSection, type SectionKind } from './description-sections'
 import { SOURCING_MIN_SCORE } from './sourcing-rules'
 import { maskContacts } from './contact-mask'
-import { payText } from './job-pay'
+import { payText } from '@mbc/core/job-pay'
 
 // Règles communes aux quatre notations d'un candidat pour une offre : candidature reçue (screening), base candidats
 // (sourcing-core.ts), vivier de l'offre et vivier général (matching-core.ts, vivier-matching.ts). Demande du

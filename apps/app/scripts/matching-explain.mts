@@ -56,8 +56,8 @@ if (env.APPWRITE_PROJECT_ID !== DEV_PROJECT_ID && !args.includes('--prod')) {
 Object.assign(process.env, env)
 
 const { Query } = await import('node-appwrite')
-const { createAdminClient } = await import('../src/lib/appwrite/client')
-const { DB_ID, COLLECTIONS } = await import('../src/lib/appwrite/config')
+const { createAdminClient } = await import('@mbc/core/appwrite/client')
+const { DB_ID, COLLECTIONS } = await import('@mbc/core/appwrite/config')
 const { aoSourceContext, criteriaScorer, cvScorer, finalOfferDetails, readCvForScoring } = await import('../src/lib/sourcing-core')
 const { loadOfferCriteria } = await import('../src/lib/offer-criteria-store')
 const { criteriaBreakdown } = await import('../src/lib/criteria-scoring')

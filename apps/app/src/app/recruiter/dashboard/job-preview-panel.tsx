@@ -6,7 +6,7 @@ import { MapPin, Sparkles, Share2, ChevronDown, X } from 'lucide-react'
 import { diffusionText } from '@/lib/social-content'
 import type { CandidateApp } from './applications-panel'
 import type { DashboardJobRow } from './jobs-list-client'
-import type { FunnelStage } from '@/types'
+import type { FunnelStage } from '@mbc/core/types'
 
 // Panneau d'aperçu de « Mes offres », à droite de la liste sur les écrans d'au moins 1800 px (dashboard-layout.ts) :
 // l'offre choisie d'un clic sur sa ligne, sans quitter la liste. Lecture seule : les actions sur l'offre (modifier,

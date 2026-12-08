@@ -1,0 +1,413 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Feuille commune aux deux applications (ADR 0068), importée par leur layout racine. Tailwind lit le dossier de
+   l'application qui la compile ; cette ligne lui fait lire aussi les composants partagés. */
+@source ".";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-body, 'Inter', system-ui, sans-serif);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  /* Back-office : classes bg-admin-panel, border-admin-line, text-admin-fg-muted… (valeurs dans .admin-light) */
+  --color-admin-bg: var(--admin-bg);
+  --color-admin-panel: var(--admin-panel);
+  --color-admin-panel-raised: var(--admin-panel-raised);
+  --color-admin-hover: var(--admin-hover);
+  --color-admin-line: var(--admin-line);
+  --color-admin-line-strong: var(--admin-line-strong);
+  --color-admin-fg: var(--admin-fg);
+  --color-admin-fg-muted: var(--admin-fg-muted);
+  --color-admin-fg-subtle: var(--admin-fg-subtle);
+}
+
+/* ── MyBestConsultant Design Tokens ──────────────────────────────
+   Philosophy: Consulting-grade precision. Navy gravitas, gold accent,
+   hairlines over shadows, weight inversion in typography.
+   Primary: Deep Navy #0B1D51 | Accent: Warm Gold #B8860B
+   ─────────────────────────────────────────────────────────────── */
+:root {
+  /* shadcn tokens mapped to our palette */
+  --background: oklch(0.99 0 0);           /* near-white */
+  --foreground: oklch(0.13 0.04 264);      /* deep navy */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.13 0.04 264);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.13 0.04 264);
+  --primary: oklch(0.26 0.1 264);          /* deep navy #0B1D51 */
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.96 0.01 264);       /* very light navy tint */
+  --secondary-foreground: oklch(0.26 0.1 264);
+  --muted: oklch(0.96 0.005 240);
+  --muted-foreground: oklch(0.52 0.03 264);
+  --accent: oklch(0.72 0.12 75);           /* warm gold */
+  --accent-foreground: oklch(0.13 0.04 264);
+  --destructive: oklch(0.577 0.245 27);
+  --border: oklch(0.91 0.01 264);
+  --input: oklch(0.91 0.01 264);
+  --ring: oklch(0.26 0.1 264);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.97 0.01 264);
+  --sidebar-foreground: oklch(0.26 0.1 264);
+  --sidebar-primary: oklch(0.26 0.1 264);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.93 0.02 264);
+  --sidebar-accent-foreground: oklch(0.26 0.1 264);
+  --sidebar-border: oklch(0.88 0.01 264);
+  --sidebar-ring: oklch(0.26 0.1 264);
+
+  /* Site theming vars (overridden by template system) */
+  --color-primary: #0B1D51;
+  --color-primary-fg: #FFFFFF;
+  --color-secondary: #F0F3FA;
+  --color-accent: #B8860B;
+  --color-background: #FAFBFF;
+  --color-surface: #FFFFFF;
+  --color-border: #E5E9F5;
+  --color-text: #0B1D51;
+  --color-text-muted: #5A6A8A;
+  --navbar-bg: #FFFFFF;
+  --navbar-text: #0B1D51;
+  --hero-bg: #0B1D51;
+  /* Shared page background for every recruiter / candidate module (white → warm off-white) */
+  --page-bg: linear-gradient(180deg, #FFFFFF 0%, #F8F7F4 45%, #EFEDE8 100%);
+  --hero-text: #FFFFFF;
+  /* Contenu des bandeaux de page (background: var(--hero-bg)) : couleurs pour un bandeau sombre par défaut ; l'espace
+     recruteur les redéfinit pour un bandeau clair (.recruiter-shell, plus bas). */
+  --hero-fg: #FFFFFF;                          /* titres, texte principal */
+  --hero-fg-muted: rgba(255, 255, 255, 0.86);  /* sous-titres, méta, liens « Retour » (comme la règle des sous-titres plus bas) */
+  --hero-line: rgba(255, 255, 255, 0.15);      /* bordures et filets */
+  --hero-control: rgba(255, 255, 255, 0.08);   /* fond des boutons et champs secondaires */
+  --hero-accent: #E8A33D;                      /* chiffres ou mots mis en avant */
+  /* Couleur du bandeau du site (modèle), résolue ici : l'espace recruteur redéfinit --hero-bg, mais l'aperçu d'une page
+     publique (marque employeur) doit garder celle du site. */
+  --site-hero-bg: var(--hero-bg);
+  /* Orange de marque (AGENTS.md › Design System) — ne dépend pas du template choisi */
+  --color-brand-orange: #F97316;
+  --border-radius: 6px;
+  --font-heading: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+}
+
+/* Fond bleu marine de la page de connexion, repris par tout le back-office (layout admin, décision du 2026-10-28). */
+.mbc-navy-bg {
+  background: radial-gradient(ellipse 120% 90% at 50% -10%, #142a6e 0%, #0B1D51 45%, #060e2c 100%);
+}
+
+/* Back-office (/admin) en clair : seule la page AO Offers porte cette classe, le reste de l'admin reste sombre
+   (couleurs écrites dans chaque page). Les tokens --admin-* n'existent qu'à l'intérieur : hors de .admin-light,
+   bg-admin-panel ou text-admin-fg ne donnent rien. Indépendant du thème du site public (--color-*, que l'admin
+   personnalise). Contraste sur --admin-panel (blanc) : fg ≈ 14:1, fg-muted ≈ 5,3:1 (texte secondaire) ;
+   fg-subtle ≈ 2,6:1, donc réservé aux icônes et décors, jamais au texte. Couleurs d'état : nuances 700 de Tailwind
+   (#047857, #1d4ed8, #b91c1c, #b45309, #6d28d9), lisibles sur blanc. */
+.admin-light {
+  --admin-bg: #F5F5F6;
+  --admin-panel: #FFFFFF;
+  --admin-panel-raised: #F0F0F2;
+  --admin-hover: #E9E9EC;
+  --admin-line: #E4E4E7;
+  --admin-line-strong: #D4D4D8;
+  --admin-fg: #2C2C2E;
+  --admin-fg-muted: #6B6B70;
+  --admin-fg-subtle: #A1A1A6;
+  background: var(--admin-bg);
+  color: var(--admin-fg);
+}
+
+/* ── Typography — driven by design system CSS vars ───────────── */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading, 'Inter', system-ui, sans-serif);
+  letter-spacing: var(--letter-spacing-heading, -0.025em);
+}
+h1 {
+  font-size: var(--font-size-h1, clamp(2.4rem, 5vw, 4rem));
+  font-weight: var(--font-weight-heading, 300);
+  line-height: 1.1;
+}
+h2 {
+  font-size: var(--font-size-h2, 2rem);
+  font-weight: var(--font-weight-heading, 700);
+  line-height: 1.2;
+}
+h3 {
+  font-size: var(--font-size-h3, 1.25rem);
+  font-weight: var(--font-weight-heading, 600);
+  line-height: 1.3;
+}
+
+/* ── Hairline utility ─────────────────────────────────────────── */
+.hairline { border: 1px solid var(--color-border); }
+.hairline-top { border-top: 1px solid var(--color-border); }
+.hairline-bottom { border-bottom: 1px solid var(--color-border); }
+
+/* ── Admin select/option — options rendent toujours sur fond blanc
+   dans le navigateur, on force le texte en bleu navy pour la lisibilité */
+select option {
+  background: #ffffff;
+  color: #0B1D51;
+}
+
+* { box-sizing: border-box; }
+
+/* 3D-transformed content (perspective()/rotateY, e.g. the homepage hero cards) can
+   escape an ancestor's overflow:hidden in some browsers — this is the backstop that
+   keeps it from ever showing as a horizontal scrollbar or a blank strip on narrow
+   screens. */
+html { overflow-x: hidden; max-width: 100%; }
+/* clip (not hidden): hidden on body makes it a scroll container and breaks every position:sticky */
+body { overflow-x: clip; max-width: 100%; }
+
+/* ── Hero Variant Animations ─────────────────────────────────────── */
+@keyframes mbc-aurora-1 {
+  0%,100% { transform:translate(0,0) scale(1); }
+  33%      { transform:translate(5%,-3%) scale(1.1); }
+  66%      { transform:translate(-3%,5%) scale(0.9); }
+}
+@keyframes mbc-aurora-2 {
+  0%,100% { transform:translate(0,0) scale(1); }
+  33%      { transform:translate(-4%,4%) scale(0.95); }
+  66%      { transform:translate(6%,-2%) scale(1.05); }
+}
+@keyframes mbc-aurora-3 {
+  0%,100% { transform:translate(0,0) scale(1); }
+  50%      { transform:translate(-3%,-4%) scale(1.08); }
+}
+@keyframes mbc-gradient-shift {
+  0%,100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+@keyframes mbc-grid-scroll {
+  0%   { background-position: 0 0; }
+  100% { background-position: 0 64px; }
+}
+@keyframes mbc-pulse-blob {
+  0%,100% { transform:scale(1);    opacity:0.7; }
+  50%      { transform:scale(1.08); opacity:0.95; }
+}
+@keyframes mbc-float {
+  0%,100% { transform:translateY(0px); }
+  50%      { transform:translateY(-14px); }
+}
+@keyframes mbc-dots-drift {
+  0%   { transform:translateY(0); }
+  100% { transform:translateY(-28px); }
+}
+@keyframes mbc-beam {
+  0%   { transform:translateX(-200%) skewX(-15deg); opacity:0; }
+  8%   { opacity:1; }
+  92%  { opacity:1; }
+  100% { transform:translateX(500%) skewX(-15deg); opacity:0; }
+}
+
+/* ── "Mes critères de recherche" panel (CVthèque + Jobboard) ── */
+@keyframes mbc-search-in {
+  from { opacity:0; transform:translateY(14px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+@keyframes mbc-row-in {
+  from { opacity:0; transform:translateX(-8px); }
+  to   { opacity:1; transform:translateX(0); }
+}
+@keyframes mbc-count-pop {
+  0%   { transform:scale(1); }
+  30%  { transform:scale(1.15); }
+  100% { transform:scale(1); }
+}
+.mbc-search-panel { animation:mbc-search-in .6s cubic-bezier(.16,1,.3,1) both; }
+.mbc-search-row { animation:mbc-row-in .4s ease-out both; }
+.mbc-search-input {
+  transition:border-color .2s ease, box-shadow .2s ease;
+}
+.mbc-search-input:focus {
+  border-color:var(--color-primary) !important;
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.mbc-search-toggle { transition:background-color .2s ease, color .2s ease, transform .15s ease; }
+.mbc-search-toggle:active { transform:scale(.96); }
+.mbc-search-submit { transition:transform .25s ease, box-shadow .25s ease; }
+.mbc-search-submit:hover { box-shadow:0 14px 32px rgba(0,0,0,.28); }
+.mbc-search-submit-icon { transition:transform .3s ease; }
+.mbc-search-submit:hover .mbc-search-submit-icon { transform:translateX(3px); }
+.mbc-count-pop { display:inline-block; animation:mbc-count-pop .35s ease-out; }
+.mbc-search-pill { transition:background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .15s ease; }
+.mbc-search-pill:active { transform:scale(.97); }
+.mbc-range-thumb {
+  transform:translate(-50%,-50%);
+  transition:transform .15s ease, box-shadow .15s ease;
+  cursor:grab;
+  box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+.mbc-range-thumb:hover { transform:translate(-50%,-50%) scale(1.2); box-shadow:0 4px 14px rgba(0,0,0,.35); }
+.mbc-range-thumb:active { cursor:grabbing; }
+.mbc-sticky-aside { scrollbar-width:thin; scrollbar-color:var(--color-border) transparent; }
+/* Ligne d'offre de /jobs (job-row.tsx) : fond au survol, contour au clavier. */
+.mbc-job-row { transition:background-color .15s ease; }
+.mbc-job-row:hover { background:color-mix(in srgb, var(--color-text) 2.5%, transparent); }
+.mbc-job-row:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
+.mbc-sticky-aside::-webkit-scrollbar { width:6px; }
+.mbc-sticky-aside::-webkit-scrollbar-track { background:transparent; }
+.mbc-sticky-aside::-webkit-scrollbar-thumb { background:var(--color-border); border-radius:3px; }
+
+/* ── Audio player ── */
+.mbc-audio-playbtn { transition:transform .15s ease, filter .15s ease; }
+.mbc-audio-playbtn:hover { transform:scale(1.08); filter:brightness(1.08); }
+.mbc-audio-playbtn:active { transform:scale(.96); }
+.mbc-audio-download { transition:opacity .15s ease, transform .15s ease; }
+.mbc-audio-download:hover { opacity:.7; transform:translateY(-1px); }
+.mbc-audio-bar { transition:height .1s ease, background-color .15s ease; min-height:3px; }
+.mbc-audio-wave:hover .mbc-audio-bar { filter:brightness(1.1); }
+@media (prefers-reduced-motion: reduce) {
+  .mbc-search-panel, .mbc-search-row, .mbc-count-pop { animation:none; }
+}
+
+/* ── « second header » ─────────────────────────────────────────────────────────────────────────
+   Bandeau de page sous la barre de navigation, collé à la barre (plus d'espace au-dessus), plus bas
+   surtout sur mobile. Les pages déclarent ce bandeau avec background: var(--hero-bg) : on règle sa
+   couleur et son comportement ici, en un seul endroit, pour que toutes les pages restent cohérentes.
+   Même noir partout (recruteur / candidat / chasseur / abonnements / blog) que la barre de navigation,
+   pour un rendu uniforme — .mbc-app et .mbc-app-dark restent deux classes pour ne pas changer le
+   marquage des pages, mais utilisent désormais exactement la même couleur. */
+.mbc-app { --hero-bg: #1C1C1E; }
+.mbc-app-dark { --hero-bg: #1C1C1E; }
+.mbc-app [style*="var(--hero-bg)"],
+.mbc-app-dark [style*="var(--hero-bg)"] { border-bottom-color: var(--hero-line) !important; }
+.mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+.mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" pt-"],
+.mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+.mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" pt-"] { padding-top: 14px !important; }
+.mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+.mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"] { padding-bottom: 16px !important; }
+/* Les bandeaux « collants » se calent sous la barre de navigation (68 px) au lieu de glisser dessous ; sur mobile ils ne restent pas fixes. */
+.mbc-app .sticky[style*="var(--hero-bg)"],
+.mbc-app-dark .sticky[style*="var(--hero-bg)"] { top: 68px !important; }
+@media (max-width: 768px) {
+  .mbc-app .sticky[style*="var(--hero-bg)"],
+  .mbc-app-dark .sticky[style*="var(--hero-bg)"] { position: static !important; }
+  .mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+  .mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" pt-"],
+  .mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+  .mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" pt-"] { padding-top: 8px !important; }
+  .mbc-app [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"],
+  .mbc-app-dark [style*="var(--hero-bg)"] > [class*="max-w-"][class*=" py-"] { padding-bottom: 12px !important; }
+  .mbc-app [style*="var(--hero-bg)"] h1,
+  .mbc-app-dark [style*="var(--hero-bg)"] h1 { font-size: 1.35rem !important; }
+}
+.mbc-app [style*="var(--hero-bg)"] p[style*="rgba(255,255,255,0."],
+.mbc-app-dark [style*="var(--hero-bg)"] p[style*="rgba(255,255,255,0."] { color: rgba(255,255,255,0.86) !important; }
+
+/* ── Menu latéral de l'espace recruteur (recruiter-sidebar.tsx) ─────────────────────────────
+   Sa largeur, que reprennent les barres fixées en bas des pages recruteur (left: var(--recruiter-sidebar-w, 0px)) pour
+   commencer après lui : rien sous 1024 px (barre « Rubriques »), icônes seules de 1024 à 1279 px ou si le recruteur l'a
+   réduit, libellés dès 1280 px. */
+.recruiter-shell { --recruiter-sidebar-w: 0px; }
+@media (min-width: 64rem) { .recruiter-shell { --recruiter-sidebar-w: 4rem; } }
+@media (min-width: 80rem) { .recruiter-shell:not([data-sidebar="collapsed"]) { --recruiter-sidebar-w: 15rem; } }
+
+/* Bandeaux clairs dans l'espace recruteur (demande du 2026-11-13 : plus de bandeau noir, moins de contraste), et sur
+   les pages publiques qui en prennent la charte (.mbc-light-banners : liste des offres /jobs). Les pages
+   gardent background: var(--hero-bg) (le bandeau reste collé sous la barre et garde ses marges, règles plus haut) et
+   écrivent leur contenu avec les variables --hero-* : clair ici, sombre dans les autres espaces (centre de support
+   partagé avec candidats et chasseurs). Les fenêtres ouvertes hors du menu (portails dans <body>) n'en héritent pas :
+   elles utilisent directement les couleurs du thème (--color-surface, --color-text…). */
+.recruiter-shell,
+.mbc-light-banners {
+  --hero-bg: var(--color-surface);
+  --hero-fg: var(--color-text);
+  --hero-fg-muted: var(--color-text-muted);
+  --hero-line: var(--color-border);
+  --hero-control: var(--color-background);
+  /* Orange de marque assombri : lisible sur fond blanc (l'orange pur est trop clair pour du texte). */
+  --hero-accent: color-mix(in srgb, var(--color-brand-orange) 80%, black);
+}
+
+/* ── Barre de chargement des pages (NavigationProgress, dans le layout racine) ─────────────────
+   Fine barre orange (couleur de marque) en haut de l'écran pendant une navigation. Au-dessus de
+   tout, y compris la barre de navigation fixe et le PageLoader plein écran. */
+.mbc-nav-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px;
+  z-index: 2147483647;
+  background: var(--color-brand-orange);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-brand-orange) 60%, transparent);
+  transform-origin: left;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform .2s ease, opacity .3s ease .15s;
+}
+.mbc-nav-progress[data-state="loading"] { opacity: 1; transition: transform .2s ease; }
+.mbc-nav-progress[data-state="idle"] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mbc-nav-progress { transition: none; }
+}
+
+/* Opération longue en cours (LoadingProvider, ex. screening des CV) : même barre, en mouvement continu faute de
+   progression connue. Remplace l'ancien voile plein écran (2026-10-30). */
+.mbc-busy-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px;
+  z-index: 2147483647;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-brand-orange) 22%, transparent);
+}
+.mbc-busy-progress::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
+  background: var(--color-brand-orange);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-brand-orange) 60%, transparent);
+  animation: mbc-busy-progress 1.2s ease-in-out infinite;
+}
+@keyframes mbc-busy-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mbc-busy-progress::before { animation: none; width: 100%; opacity: .7; }
+}
+
+/* ── Assistant IA (module portable src/assistant) ─────────────────────────────────────────────
+   Ses variables --assistant-* associées aux jetons du thème. Rendu dans <main class="mbc-app"> :
+   --hero-bg y est l'anthracite des bandeaux de l'espace connecté. */
+.mbc-assistant {
+  --assistant-accent: var(--color-primary);
+  --assistant-accent-fg: var(--color-primary-fg);
+  --assistant-surface: var(--color-surface);
+  --assistant-muted: var(--color-background);
+  --assistant-border: var(--color-border);
+  --assistant-text: var(--color-text);
+  --assistant-text-muted: var(--color-text-muted);
+  --assistant-header-bg: var(--hero-bg);
+  --assistant-header-fg: var(--hero-text);
+  /* Barre fixe du haut du site : le bouton déplacé de l'assistant reste en dessous. */
+  --assistant-top-inset: var(--site-navbar-h, 68px);
+  /* --assistant-danger non associé : le rouge 700 du module reste lisible sur le fond d'erreur teinté,
+     --destructive (rouge 600) passe sous 4,5:1. */
+}

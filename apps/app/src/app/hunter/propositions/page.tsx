@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { listProposals } from '@/lib/hunter'
 import { proposalStatus } from '@/lib/hunter-match'
 import { HunterShell } from '../hunter-shell'

@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@mbc/core/*": ["../../packages/core/src/*"],
+      "@mbc/ui/*": ["../../packages/ui/src/*"]
     }
   },
   "include": [

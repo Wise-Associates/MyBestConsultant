@@ -10,7 +10,7 @@ import type { CvThequeCandidate } from './actions'
 import { sendCvthequeCandidateMessage, getCandidateRecommendationsAction } from './actions'
 import { CandidateAvatar } from '@/components/shared/candidate-avatar'
 import { RELATIONSHIP_LABEL } from '@/lib/recommendation-boost'
-import type { Recommendation } from '@/types'
+import type { Recommendation } from '@mbc/core/types'
 
 // Vue complète d'un profil CVthèque — synthèse ET détail exhaustif (expériences
 // chronologiques, formation, langues) dans une seule fenêtre scrollable, plutôt que de

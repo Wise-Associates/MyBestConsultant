@@ -2,7 +2,7 @@
 // compte rendu »). Pur (aucun accès base ni session) : l'action generateStepReportAction
 // (src/app/recruiter/pipeline/[jobId]/actions.ts) l'appelle, et un script d'exemples d'affinage peut reproduire à
 // l'octet près ce qui est envoyé au modèle, puis nettoyer une réponse comme l'application.
-import { STEP_TYPES, type FunnelStep, type StepResult } from './candidate-funnel'
+import { STEP_TYPES, type FunnelStep, type StepResult } from '@mbc/core/candidate-funnel'
 
 const REPORT_SYSTEM = `Tu es un assistant de recrutement. Rédige un COMPTE RENDU D'ÉTAPE en français, factuel et professionnel, de 80 à 140 mots, en 3 courts paragraphes : « Synthèse », « Points forts », « Points de vigilance ». Termine par une ligne « Recommandation : » (favorable, réservée ou défavorable) cohérente avec le résultat indiqué.
 Appuie-toi UNIQUEMENT sur les éléments fournis. N'invente aucun fait. S'il y a peu d'éléments, rédige un compte rendu court et termine par « À compléter par le recruteur ». Pas de markdown, pas d'emoji.`

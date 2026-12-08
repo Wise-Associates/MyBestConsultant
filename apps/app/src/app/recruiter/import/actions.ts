@@ -1,12 +1,12 @@
 'use server'
 
 import { callLLM } from '@/lib/ai/llm-router'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { oneMonthFromNow } from '@/lib/appwrite/jobs'
-import { jobOwnership } from '@/lib/job-ownership'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { oneMonthFromNow } from '@mbc/core/appwrite/jobs'
+import { jobOwnership } from '@mbc/core/job-ownership'
 import { ID } from 'node-appwrite'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { extractTextFromFile } from '@/lib/import-file-extract'
@@ -36,7 +36,7 @@ export async function parseFileWithLLM(formData: FormData): Promise<ParseResult>
     const user = await getCurrentUser()
     if (!user || user.role !== 'recruiter') return { jobs: [], rawPreview: '', error: 'Non autorisé' }
 
-    const llmProvider = (formData.get('llmProvider') as string | null) as import('@/types').LLMProvider | undefined || undefined
+    const llmProvider = (formData.get('llmProvider') as string | null) as import('@mbc/core/types').LLMProvider | undefined || undefined
 
     const file = formData.get('file') as File | null
     const pastedText = formData.get('text') as string | null

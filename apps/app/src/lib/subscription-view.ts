@@ -1,4 +1,4 @@
-import { planLabel } from './plans'
+import { planLabel } from '@mbc/core/plans'
 
 // Abonnement de l'organisation tel que la page « Abonnement » de l'espace recruteur le montre (demande du 2026-11-13,
 // ADR 0033). Lit les champs de `tenants` écrits par le webhook Stripe et par l'admin (/admin/subscriptions), qui

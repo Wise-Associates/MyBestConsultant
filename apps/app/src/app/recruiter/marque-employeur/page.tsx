@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getBrandByTenantId } from '@/lib/appwrite/brand'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getBrandByTenantId } from '@mbc/core/appwrite/brand'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { canManageTeam, roleOf } from '@/lib/team-roles'
 import { BrandEditor } from './brand-editor'
 

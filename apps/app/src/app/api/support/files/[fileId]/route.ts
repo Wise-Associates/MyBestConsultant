@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { readAttachment } from '@/lib/support'
-import { isImageAttachment } from '@/lib/support-shared'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { readAttachment } from '@mbc/core/support'
+import { isImageAttachment } from '@mbc/core/support-shared'
 
 export const dynamic = 'force-dynamic'
 

@@ -1,3 +1,4 @@
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import type { AoSource } from './sources'
 import type { AoEmail, AoOffer } from './types'
 
@@ -8,9 +9,6 @@ export interface AoAccessStore {
   getOffer(id: string): Promise<AoOffer | null>
 }
 
-/** Identifiant de document Appwrite (36 caractères au plus, lettres, chiffres, « . », « _ », « - »). */
-const DOCUMENT_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/
-export const isDocumentId = (id: unknown): id is string => typeof id === 'string' && DOCUMENT_ID.test(id)
 
 /**
  * E-mails et offres AO d'une organisation (ADR 0005) : un document est à elle si son e-mail a été lu dans une de ses

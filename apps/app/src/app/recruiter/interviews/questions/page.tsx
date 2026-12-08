@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getGenericQuestions } from '../generic-questions-actions'
 import { GenericQuestionsClient } from './questions-client'
 

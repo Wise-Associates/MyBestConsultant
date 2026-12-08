@@ -1,6 +1,6 @@
 import { ensureHomepage } from '@/app/admin/pages/actions'
 import { HomepageEditor, DEFAULT_SCENE, type SceneCfg } from './homepage-editor'
-import { getSiteConfig, getRawScenesConfig, buildCssVars } from '@/lib/site-config'
+import { getSiteConfig, getRawScenesConfig, buildCssVars } from '@mbc/core/site-config'
 
 // The public homepage no longer renders the "Scènes" carousel (replaced by 5 bespoke
 // sections: hero card carousel, mission, about, features, testimonials) — the "Scènes"

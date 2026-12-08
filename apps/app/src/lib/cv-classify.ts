@@ -2,8 +2,8 @@ import { AppwriteException } from 'node-appwrite'
 import { LLMChainError, callLLM } from '@/lib/ai/llm-router'
 import { CLASSIFICATION_AI } from '@/lib/ai/models'
 import { llmFailureDetail } from '@/lib/ao/ai-failures'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import {
   classificationId, isCvClassificationsConfigured, saveClassification, storedClassificationVersion, type ClassifiedKind,
 } from '@/lib/appwrite/cv-classifications'

@@ -1,12 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { getJobById } from '@/lib/appwrite/jobs'
-import { getBrandByTenantId } from '@/lib/appwrite/brand'
-import { listAllDocuments } from '@/lib/appwrite/list-all'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getJobById } from '@mbc/core/appwrite/jobs'
+import { getBrandByTenantId } from '@mbc/core/appwrite/brand'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { callLLM } from '@/lib/ai/llm-router'
-import { CALENDLY_URL } from '@/lib/site-links'
+import { CALENDLY_URL } from '@mbc/core/site-links'
 import {
   DEFAULT_SOCIAL_CONFIG, NETWORKS, NETWORK_LABEL, SAMPLE_JOB, brandPresentation, buildContent, fallbackCopy, jobLiteOf, normalizeCopy, sanitizeSocialConfig, unreviewedCopy,
   type CopyDraft, type JobLite, type Network, type PostImage, type SocialConfig, type SocialContent, type SocialEdits,
@@ -20,7 +20,7 @@ import { planDelivery } from '@/lib/social-targets'
 import type { SocialPreview } from '@/lib/ao/publication-social'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { STOPPED_DIFFUSION_ERROR, diffusionStopOutcome, isStoppedDiffusion, stopsDelivery } from '@/lib/publication-stop'
-import type { Job } from '@/types'
+import type { Job } from '@mbc/core/types'
 import { organisationOf } from '@/lib/ai/usage'
 
 // Publication multi-réseaux (Modules 9 et 15) — orchestration côté plateforme.

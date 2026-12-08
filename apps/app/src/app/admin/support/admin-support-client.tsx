@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Inbox, Search, UserX } from 'lucide-react'
 import {
   CATEGORY_META, PRIORITY_META, STATUS_META, isOpenStatus,
   type Ticket, type TicketCategory, type TicketPriority,
-} from '@/lib/support-shared'
+} from '@mbc/core/support-shared'
 import { StatusPill } from '@/components/support/ticket-view'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 

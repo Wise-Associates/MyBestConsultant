@@ -596,7 +596,7 @@ Les sauvegardes d'Appwrite restent celles de son serveur.
 
 | Symptôme | Cause probable et solution |
 |---|---|
-| Workflow, étape Image : « Pages générées au build, sans les secrets de production » | Une page ou une route lit des données au build (le build n'a pas les secrets). Ajoutez `export const dynamic = 'force-dynamic'` aux pages citées (`apps/app/scripts/check-prerendered.mjs`) |
+| Workflow, étape Image : « Pages générées au build, sans les secrets de production » | Une page ou une route lit des données au build (le build n'a pas les secrets). Ajoutez `export const dynamic = 'force-dynamic'` aux pages citées (`scripts/check-prerendered.mjs`) |
 | Workflow, job verify : « … n'a jamais été mis en production » | Un retour arrière ne vise qu'un commit déjà déployé : prenez-en un dans Actions (déploiements réussis) ou dans `mbc-deploy status` |
 | Workflow, job verify : « Lancez ce workflow depuis la branche main » | Run workflow sur une autre branche : relancez en choisissant `main` |
 | Workflow, job verify : « prod contient des modifications absentes de main » | Les commits cités sont sur `prod` et pas dans `main` : poussés directement sur `prod`, ou rattrapage de l'ADR 0025 pas fait. Faites-les entrer dans `main` par une pull request (« Rebase and merge »), puis relancez. Toujours refusé après (modification changée en résolvant un conflit) : ADR 0025, Conséquences |

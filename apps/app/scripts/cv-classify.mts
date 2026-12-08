@@ -76,9 +76,9 @@ env.MEILI_API_KEY = ''
 Object.assign(process.env, env)
 
 const { Query } = await import('node-appwrite')
-const { createAdminClient } = await import('../src/lib/appwrite/client')
-const { DB_ID, COLLECTIONS } = await import('../src/lib/appwrite/config')
-const { listAllDocuments } = await import('../src/lib/appwrite/list-all')
+const { createAdminClient } = await import('@mbc/core/appwrite/client')
+const { DB_ID, COLLECTIONS } = await import('@mbc/core/appwrite/config')
+const { listAllDocuments } = await import('@mbc/core/appwrite/list-all')
 const { classificationId } = await import('../src/lib/appwrite/cv-classifications')
 const { classifyFailureText, classifySource, sourceKeyOf } = await import('../src/lib/cv-classify')
 const { RULES_MODEL, isUpToDate } = await import('../src/lib/cv-classification')

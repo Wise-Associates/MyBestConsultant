@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { updateSiteContent } from '@/app/admin/design/actions'
 import { ImageUpload } from '@/components/page-builder/image-upload'
-import type { HomepageContent } from '@/lib/site-config'
+import type { HomepageContent } from '@mbc/core/site-config'
 
 // ── Styles ────────────────────────────────────────────────────────────
 const inp = "bg-white/[0.06] border-white/[0.1] text-white/80 placeholder:text-white/25 focus:border-white/30 focus:ring-0 rounded-lg text-sm h-9"

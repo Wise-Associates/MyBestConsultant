@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { EMPTY_AO_FILTERS, type AoOfferRow } from '@/lib/ao/filters'
 import { listAllAoOfferRows } from '@/lib/ao/repo'
 import { AoStatsView } from '@/components/ao/ao-stats-view'

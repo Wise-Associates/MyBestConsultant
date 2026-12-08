@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Share2, AlertTriangle, Check, Clock } from 'lucide-react'
 import { NETWORK_LABEL, type Network } from '@/lib/social-content'
-import type { JobState } from '@/lib/recruiter-dashboard'
+import type { JobState } from '@mbc/core/recruiter-dashboard'
 import { publishJobToSocialAction } from './actions'
 
 export interface SocialInfo {

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { Star, MessageSquarePlus, Loader2, X, Clock, Sparkles, Check, Building2, CalendarRange, Briefcase } from 'lucide-react'
 import { requestRecommendation, generateRecommendationMessage } from './recommendations-actions'
 import { RELATIONSHIPS, RELATIONSHIP_LABEL } from '@/lib/recommendation-boost'
-import type { Recommendation } from '@/types'
+import type { Recommendation } from '@mbc/core/types'
 
 const MAX_EXPERTISES = 8
 

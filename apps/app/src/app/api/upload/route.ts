@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ID, Permission, Role } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { BUCKETS } from '@/lib/appwrite/config'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { BUCKETS } from '@mbc/core/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { takeDailySlot } from '@/lib/ao/state'
 import { assertCvBounded } from '@/lib/cv-file-guard'
 import {

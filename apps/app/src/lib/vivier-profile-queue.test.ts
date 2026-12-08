@@ -5,7 +5,7 @@ import {
   VIVIER_IMPORT_DAILY_LIMITS, isAwaitingProfile, mergePolledCvs, parseAttempts, parseProfileStatus, pollTargets, profileStage,
   vivierImportRefusalText, type QueuedCv,
 } from './vivier-profile-queue'
-import { STANDARD_DAILY_QUOTAS } from './plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 
 const now = new Date('2026-12-08T10:00:00.000Z')
 const ago = (ms: number) => new Date(now.getTime() - ms).toISOString()

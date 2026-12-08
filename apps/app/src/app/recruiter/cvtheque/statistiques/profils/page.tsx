@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, ChevronLeft, ChevronRight, Mail, Phone, Users } from 'lucide-react'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { takeDailySlot } from '@/lib/ao/state'
 import { SENIORITY_LABELS, monthLabel } from '@/lib/search/cv-stats'
 import {

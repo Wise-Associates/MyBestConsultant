@@ -18,7 +18,7 @@ import { CandidateAvatar } from '@/components/shared/candidate-avatar'
 import {
   EMPTY_FILTERS, activeFilterCount, filterCandidates, jobFamilyCounts, filtersFromSearchParams, hasSearchCriteria, rankBySkillUse, skillCorrespondences,
   valuesByFrequency, withFilters, type CvthequeFilters,
-} from '@/lib/cvtheque-search'
+} from '@mbc/core/cvtheque-search'
 import { initialUrlListSync, noteListWrite, syncFromUrl } from '@/lib/url-list-state'
 import type { SavedSearch } from '@/lib/saved-searches'
 import { CvthequeFiltersPanel } from './cvtheque-filters'
@@ -28,7 +28,7 @@ import { SaveSearchDialog } from './save-search-dialog'
 // CV Thèque du recruteur (refonte du 2026-11-13, à la manière des outils de recherche de profils) : plus de bandeau,
 // une ligne de titre (« Modèle CV » à droite), la barre de recherche, puis les filtres dans une colonne à gauche
 // (cvtheque-filters.tsx) et les profils à droite. Mobile : la barre, puis les filtres repliés derrière « Filtres », puis
-// les profils. Règles de recherche pures : src/lib/cvtheque-search.ts.
+// les profils. Règles de recherche pures : packages/core/src/cvtheque-search.ts.
 // Filtres gardés dans l'adresse (rechargement, « Retour », lien partagé) et recherches enregistrées (ADR 0046) :
 // « Enregistrer la recherche » garde les filtres de la liste sous un nom ; rouverte depuis « Alertes »
 // (?recherche=<id> et ses filtres), elle redonne la même liste, recalculée sur la base actuelle.

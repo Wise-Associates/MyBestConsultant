@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getUserTicket } from '@/lib/support'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getUserTicket } from '@mbc/core/support'
 import { TicketView } from '@/components/support/ticket-view'
 
 export default async function CandidateTicketPage({ params }: { params: Promise<{ ticketId: string }> }) {

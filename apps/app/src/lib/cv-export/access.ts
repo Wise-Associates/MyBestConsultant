@@ -1,4 +1,4 @@
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 
 // Qui peut générer un export « Format ESN » depuis la CV Thèque des recruteurs, et y déposer le modèle de son
 // organisation (ADR 0010). L'IA est aux frais de la plateforme et l'inscription est libre : génération réservée aux

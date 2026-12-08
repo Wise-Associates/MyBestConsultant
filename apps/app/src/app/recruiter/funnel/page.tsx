@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { loadFunnelData } from './data'
 import { FunnelClient, type FunnelTab } from './funnel-client'
 

@@ -1,4 +1,4 @@
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 import { canUseAoSourcing } from './tenancy'
 
 // Qui peut lancer « Trouver des candidats » / « Recalculer » sur une offre AO depuis l'espace recruteur (décision du

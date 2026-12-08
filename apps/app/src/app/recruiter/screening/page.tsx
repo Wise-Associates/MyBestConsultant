@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getJobsByTenant, getApplicationsByTenant } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getJobsByTenant, getApplicationsByTenant } from '@mbc/core/appwrite/jobs'
 import Link from 'next/link'
 import { Brain, ChevronRight, Users, Trophy } from 'lucide-react'
 

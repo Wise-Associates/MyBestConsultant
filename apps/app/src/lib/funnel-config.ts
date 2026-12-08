@@ -1,4 +1,4 @@
-import type { FunnelStageAutoAction } from '@/types'
+import type { FunnelStageAutoAction } from '@mbc/core/types'
 
 // Configuration du funnel de recrutement : phases, statuts de phase, modèles de pipeline.
 // Sans accès base : partagé entre le serveur (validation) et l'écran de gestion.

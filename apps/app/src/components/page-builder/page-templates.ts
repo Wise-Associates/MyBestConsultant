@@ -1,4 +1,4 @@
-import type { PageSection } from '@/app/admin/pages/types'
+import type { PageSection } from '@mbc/core/types/pages'
 
 export interface PageTemplate {
   id: string

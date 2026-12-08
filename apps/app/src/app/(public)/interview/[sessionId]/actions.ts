@@ -2,8 +2,8 @@
 
 import { recordingFile } from '@/lib/recording-upload-store'
 import { candidateRecordingName } from '@/lib/recording-upload'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { callLLMForModule } from '@/lib/ai/llm-router'
 import { organisationOf } from '@/lib/ai/usage'
 
@@ -287,7 +287,7 @@ async function notifyRecruiterOfCompletion(sessionId: string): Promise<void> {
     const recruiterId = tenant.recruiterId as string | undefined
     if (!recruiterId) return
 
-    const { wrapEmailHtml } = await import('@/lib/email-template')
+    const { wrapEmailHtml } = await import('@mbc/core/email-template')
     const origin = process.env.NEXT_PUBLIC_APP_URL ?? 'https://mybestconsultant.fr'
     const link = `${origin}/recruiter/interviews/${sessionId}`
     const body = `
@@ -324,7 +324,7 @@ async function notifyCandidateOfCompletion(sessionId: string): Promise<void> {
     const candidateAuthId = found.users[0]?.$id
     if (!candidateAuthId) return
 
-    const { wrapEmailHtml } = await import('@/lib/email-template')
+    const { wrapEmailHtml } = await import('@mbc/core/email-template')
     const body = `
       <p style="margin:0 0 24px; font-size:14px; line-height:1.7; color:#45454A;">
         Bonjour ${doc.candidateName as string},<br><br>

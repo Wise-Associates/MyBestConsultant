@@ -2,8 +2,8 @@
 
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createApplication, hasApplied } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createApplication, hasApplied } from '@mbc/core/appwrite/jobs'
 import { screenReceivedApplication } from '@/lib/screening-core'
 
 export async function applyToJob(jobId: string, tenantId: string): Promise<void> {

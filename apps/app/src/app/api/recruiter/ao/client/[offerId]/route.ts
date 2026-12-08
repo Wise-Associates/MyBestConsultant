@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { clientLookupDenial } from '@/lib/ao/client-lookup/access'
 import type { ClientLookupResponse } from '@/lib/ao/client-lookup/rules'
 import { isClientLookupConfigured, readClientLookup, runClientLookup } from '@/lib/ao/client-lookup/service'
-import { readTenantDetails } from '@/lib/appwrite/tenant-details'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { viewerCanUseAoOffer } from '@/lib/offer-viewer'
 import { loadTenantAccess } from '@/lib/tenant-access'
-import type { UserProfile } from '@/types'
+import type { UserProfile } from '@mbc/core/types'
 
 // Fiche du client d'un AO de /recruiter/parametres/boites-ao/<offre> (ADR 0080) : GET la relit (sans frais), POST la
 // cherche par l'IA et Apollo (payant). Des routes et non des Server Actions : le navigateur exécute ces dernières une par

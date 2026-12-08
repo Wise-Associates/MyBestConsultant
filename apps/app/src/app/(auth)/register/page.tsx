@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getOAuthUrl } from '@/lib/appwrite/oauth'
-import { isTenantDetailsConfigured } from '@/lib/appwrite/tenant-details'
+import { isTenantDetailsConfigured } from '@mbc/core/appwrite/tenant-details'
 import { afterAuthPath } from '@/lib/dashboard-routes'
 import { RegisterForm } from './register-form'
 

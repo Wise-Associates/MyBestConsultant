@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
 

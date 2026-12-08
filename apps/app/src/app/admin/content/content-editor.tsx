@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Loader2, Check, AlertCircle, Image as ImageIcon, X } from 'lucide-react'
 import { updateSiteContent } from '../design/actions'
-import type { SiteConfig } from '@/lib/site-config'
+import type { SiteConfig } from '@mbc/core/site-config'
 import { ImageUpload } from '@/components/page-builder/image-upload'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from './client'
-import { DB_ID, COLLECTIONS } from './config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import type { CvClassification } from '@/lib/cv-classification'
-import { isJobFamily, type JobFamily } from '@/lib/job-families'
-import { listAllByValues } from './list-all'
+import { isJobFamily, type JobFamily } from '@mbc/core/job-families'
+import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { removeCvFromIndex } from '@/lib/search/cv-index'
 
 // Classifications des CV (collection `cv_classifications`, ADR 0044) : une par CV source — candidat ou profil de chasseur

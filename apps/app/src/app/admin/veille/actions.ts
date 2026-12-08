@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { parseVeilleConfig, type VeilleConfig } from '@/lib/veille/config'
 import { saveVeilleConfig } from '@/lib/veille/store'
 

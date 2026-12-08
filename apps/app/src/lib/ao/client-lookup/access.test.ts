@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { STANDARD_ENTITLEMENTS, UNPAID_ENTITLEMENTS } from '@/lib/plans'
+import { STANDARD_ENTITLEMENTS, UNPAID_ENTITLEMENTS } from '@mbc/core/plans'
 import { clientLookupDenial } from './access'
 
 const allowed = { tenantId: 't1', subscriptionStatus: 'active', entitlements: STANDARD_ENTITLEMENTS, emailVerified: true }

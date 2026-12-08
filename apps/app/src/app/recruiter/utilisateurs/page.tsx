@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { loadTeam } from '@/lib/team'
 import { adminUserIdsOf, roleOf } from '@/lib/team-roles'
 import { loadTenantAccess } from '@/lib/tenant-access'

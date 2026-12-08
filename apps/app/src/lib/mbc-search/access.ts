@@ -1,5 +1,5 @@
 import { canUseAoSourcing } from '@/lib/ao/tenancy'
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 
 // Accès à MBC Search (ADR 0018) et quotas du jour. Règles pures, testées dans rules.test.ts.
 

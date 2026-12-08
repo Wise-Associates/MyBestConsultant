@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { AlertCircle, FileSignature, Loader2, X } from 'lucide-react'
-import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL, STANDARD_ENTITLEMENTS, type DailyQuota, type Feature } from '@/lib/plans'
+import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL, STANDARD_ENTITLEMENTS, type DailyQuota, type Feature } from '@mbc/core/plans'
 import { saveCustomOfferAction, withdrawCustomOfferAction, type AdminOffer, type Subscriber } from './actions'
 import { fieldLabel, inputStyle } from './form-styles'
 

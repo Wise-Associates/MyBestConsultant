@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
+import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 
 // Téléphone d'une personne révélée dans MBC Search (ADR 0042, demande du 2026-11-17) : demandé à Apollo à la demande du
 // recruteur (« Demander le téléphone »), jamais avec la révélation. Apollo le cherche en différé : la demande

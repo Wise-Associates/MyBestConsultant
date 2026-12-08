@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { SAVED_SEARCHES_MAX, parseSavedSearchInput, type SavedSearch } from '@/lib/saved-searches'
 import {
   createSavedSearch, deleteSavedSearch, isSavedSearchesConfigured, setSavedSearchFlags, updateSavedSearch,

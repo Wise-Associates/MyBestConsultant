@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { BUCKETS, DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { BUCKETS, DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { cvFileHeaders } from '@/lib/cv-file-headers'
 

@@ -2,16 +2,21 @@
   "name": "mybestconsultant",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "dev": "npm run dev -w @mbc/app --",
     "dev:local": "npm run dev:local -w @mbc/app --",
+    "dev:web": "npm run dev -w @mbc/web --",
+    "dev:web:local": "npm run dev:local -w @mbc/web --",
     "build": "npm run build -w @mbc/app --",
+    "build:web": "npm run build -w @mbc/web --",
     "start": "npm run start -w @mbc/app --",
-    "lint": "npm run lint -w @mbc/app --",
-    "typecheck": "npm run typecheck -w @mbc/app --",
-    "test": "npm run test -w @mbc/app --",
+    "start:web": "npm run start -w @mbc/web --",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "ao:setup": "node --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/setup-ao-collections.mjs",
     "ao:migrate-sources": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/ao-sources-migrate.mts",
     "ao:index": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/ao-offer-index.mts",
@@ -37,5 +42,8 @@
     "schema:check": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/appwrite-schema.mts check",
     "schema:push": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/appwrite-schema.mts push",
     "veille:seed": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/veille-seed.mts"
+  },
+  "devDependencies": {
+    "@next/env": "16.2.9"
   }
 }

@@ -1,8 +1,8 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { AppwriteException, Query } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import {
   DEFAULT_WEIGHTS, mergeOverride, parseRecruiterWeights, parseWeightsOverride, withOverride, type RecruiterWeights, type ScaleWeights,
   type WeightsOverride,

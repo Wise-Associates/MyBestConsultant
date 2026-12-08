@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
+import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 
 // Chargement du tableau de bord candidat : la page en gris, même structure que page.tsx (en-tête sombre, chiffres,
 // mini-CV, candidatures et colonne du profil) pour que rien ne saute à l'arrivée du contenu.

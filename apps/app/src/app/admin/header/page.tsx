@@ -1,4 +1,4 @@
-import { getSiteConfig, getLayoutConfig } from '@/lib/site-config'
+import { getSiteConfig, getLayoutConfig } from '@mbc/core/site-config'
 import { getPublishedPages } from '@/app/admin/pages/actions'
 import { HeaderFooterEditor } from './header-footer-editor'
 

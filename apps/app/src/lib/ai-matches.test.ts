@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { SearchableCandidate } from './cvtheque-search'
+import type { SearchableCandidate } from '@mbc/core/cvtheque-search'
 import { judgementSummary, type MatchJudgements } from './match-scoring'
 import {
   AUTO_MATCH_MAX_ATTEMPTS, AUTO_MATCH_MAX_OFFERS, AUTO_MATCH_WINDOW_MS, autoMatchDecision, autoMatchTaskId, isAutoMatchable, matchHighlights,

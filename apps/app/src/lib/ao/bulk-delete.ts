@@ -1,4 +1,4 @@
-import { isDocumentId } from './access'
+import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { isPastDeadline, offerDateCount } from './dates'
 import type { AoOfferRow } from './filters'
 

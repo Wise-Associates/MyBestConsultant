@@ -6,11 +6,11 @@ import {
   Building2, Check, ExternalLink, Globe, ImagePlus, Loader2, MapPin, Plus, Trash2, Upload, Users, X,
   Sparkles, Video, AlertCircle, Eye,
 } from 'lucide-react'
-import { BENEFIT_ICONS, BENEFIT_SUGGESTIONS, BenefitIcon, VALUE_SUGGESTIONS } from '@/lib/brand-icons'
+import { BENEFIT_ICONS, BENEFIT_SUGGESTIONS, BenefitIcon, VALUE_SUGGESTIONS } from '@mbc/ui/brand-icons'
 import {
   BRAND_SIZES, LIMITS, SIZE_LABEL, brandCompleteness, canPublish, videoEmbedUrl, type BrandProfile,
-} from '@/lib/brand'
-import type { EmployerBrand } from '@/lib/appwrite/brand'
+} from '@mbc/core/brand'
+import type { EmployerBrand } from '@mbc/core/appwrite/brand'
 import { saveBrandAction, uploadBrandImageAction } from './actions'
 
 const inputCls = 'w-full px-3.5 py-2.5 rounded-xl text-sm outline-none transition-shadow focus:shadow-[0_0_0_3px_rgba(232,163,61,0.25)]'

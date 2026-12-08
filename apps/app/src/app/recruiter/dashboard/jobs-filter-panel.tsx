@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
-import { muted, railHeading, railHeadingStyle } from '@/components/shared/list-styles'
+import { muted, railHeading, railHeadingStyle } from '@mbc/ui/shared/list-styles'
 
 // Bouton « Filtres » de « Mes offres » et son panneau (demande du 2026-11-17, à la place du rail de filtres de gauche) :
 // statut, contrat, recruteurs et tuiles « À traiter ». Les choix s'appliquent à la liste dès qu'ils sont faits (comme

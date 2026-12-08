@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { AppwriteException } from 'node-appwrite'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { CRITERIA_MAX_CHARS, parseCriteriaSet, type OfferCriteriaSet } from './offer-criteria'
 
 // Critères généraux d'une offre publiée (ADR 0061), ceux de tous ses recruteurs : gardés dans `job_scoring_weights`

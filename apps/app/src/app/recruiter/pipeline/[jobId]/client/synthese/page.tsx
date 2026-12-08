@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { formatDateFr } from '@/lib/format-date'
+import { formatDateFr } from '@mbc/core/format-date'
 import { PrintButton } from '@/app/recruiter/annonces/[jobId]/print-button'
 import type { ClientSheet } from '@/lib/client-sheet'
-import type { JobClient } from '@/lib/client-response'
-import type { Job } from '@/types'
+import type { JobClient } from '@mbc/core/client-response'
+import type { Job } from '@mbc/core/types'
 import { loadClientSheets } from '../data'
 
 // Fiches candidats imprimables (« Enregistrer en PDF » du navigateur), une page par candidat envoyé au client (demande du

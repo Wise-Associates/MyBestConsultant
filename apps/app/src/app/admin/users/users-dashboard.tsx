@@ -6,7 +6,7 @@ import {
   Users, ShieldCheck, Briefcase, User, Calendar, Building2, Search,
   Plus, X, Loader2, AlertCircle, Power, PowerOff, Trash2, RefreshCcw, UserX, Pencil,
 } from 'lucide-react'
-import type { UserRole } from '@/types'
+import type { UserRole } from '@mbc/core/types'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { confirmationMatches } from '@/lib/admin/confirmation'
 import {

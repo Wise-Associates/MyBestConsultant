@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { listMailboxes, type MailboxView } from '@/lib/ao/mailboxes'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'

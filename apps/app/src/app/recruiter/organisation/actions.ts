@@ -2,10 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
-import { LIMITS, isLogoFileUrl } from '@/lib/brand'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
+import { LIMITS, isLogoFileUrl } from '@mbc/core/brand'
 import { roleOf, teamActionDenial } from '@/lib/team-roles'
 
 // Nom et logo de l'organisation (/recruiter/organisation, ADR 0033) : propriétaire et administrateurs seulement,

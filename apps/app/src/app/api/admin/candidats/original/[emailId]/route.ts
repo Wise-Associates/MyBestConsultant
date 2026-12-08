@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { aoEmailViewDenied, aoOriginalResponse } from '@/lib/ao/http'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 

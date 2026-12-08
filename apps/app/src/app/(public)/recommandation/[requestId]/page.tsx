@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { RecommendationForm } from './recommendation-form'
 import { docToRecommendation } from '@/lib/appwrite/recommendations'
 import { RELATIONSHIP_LABEL } from '@/lib/recommendation-boost'

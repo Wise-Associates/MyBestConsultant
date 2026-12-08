@@ -1,14 +1,14 @@
 'use server'
 
-import { getCurrentUser } from '@/lib/appwrite/auth'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { updateApplicationStatus, updateApplicationCard, deleteApplication, getJobById } from '@/lib/appwrite/jobs'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { updateApplicationStatus, updateApplicationCard, deleteApplication, getJobById } from '@mbc/core/appwrite/jobs'
 import { logFunnelEvent, getFunnelEvents, getStagesForJob, replaceStages, ensureColumns, funnelMoveRefusal } from '@/lib/appwrite/funnel'
 import {
   alignToColumn, columnOf, currentIndex, customizedFunnel, FUNNEL_LIMITS, funnelForCandidate, KO_DESTINATIONS, koStep,
   sanitizeFunnel, serializeFunnel, stepColumn, validationRefusal, withKo, withoutKo, type FunnelStep, type StepResult, type StepStatus,
-} from '@/lib/candidate-funnel'
+} from '@mbc/core/candidate-funnel'
 import { callLLM } from '@/lib/ai/llm-router'
 import { addCandidateToVivier } from '@/lib/candidate-vivier-store'
 import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
@@ -18,8 +18,8 @@ import { screenAllApplications, sendInterviewInvitationEmail } from '@/app/recru
 import { createInterviewSession, type InterviewQuestion } from '@/app/recruiter/interviews/actions'
 import { applicationOfOrganisation } from '@/lib/screening-core'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { viewerCanOpenJob } from '@/lib/job-ownership'
-import type { FunnelStage, FunnelEvent } from '@/types'
+import { viewerCanOpenJob } from '@mbc/core/job-ownership'
+import type { FunnelStage, FunnelEvent } from '@mbc/core/types'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { z } from 'zod'

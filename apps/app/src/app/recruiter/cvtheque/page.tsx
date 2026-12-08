@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
-import { getCurrentUser } from '@/lib/appwrite/auth'
+import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
 import { getOwnSavedSearch, isSavedSearchesConfigured, markSavedSearchOpened } from '@/lib/saved-searches-store'
 import type { SavedSearch } from '@/lib/saved-searches'

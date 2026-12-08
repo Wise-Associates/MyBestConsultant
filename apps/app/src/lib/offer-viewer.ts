@@ -1,12 +1,12 @@
 import 'server-only'
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { createAdminClient } from '@mbc/core/appwrite/client'
+import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { canManageTeam, roleOf } from '@/lib/team-roles'
-import { viewerCanOpenJob, type OfferViewer } from '@/lib/job-ownership'
+import { viewerCanOpenJob, type OfferViewer } from '@mbc/core/job-ownership'
 import { aoAccessFor } from '@/lib/ao/platform-view'
-import { getJobById } from '@/lib/appwrite/jobs'
-import type { UserProfile } from '@/types'
+import { getJobById } from '@mbc/core/appwrite/jobs'
+import type { UserProfile } from '@mbc/core/types'
 
 // Recruteur qui consulte les offres (ADR 0043) : le propriétaire et les administrateurs de l'organisation voient toutes
 // ses offres, un membre seulement celles qui lui sont affectées (viewerCanOpenJob, job-ownership.ts). Rôle relu dans

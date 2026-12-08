@@ -29,7 +29,7 @@ import { interviewPath } from '@/lib/interview-room'
 import { InterviewQuestionsEditor } from '@/components/interviews/interview-questions-editor'
 import { InterviewDetailModal } from '@/app/admin/interviews/interview-detail-modal'
 import { getInterviewDetailForRecruiter, analyzeInterviewForRecruiter } from './interview-detail-actions'
-import type { FunnelStage, FunnelEvent } from '@/types'
+import type { FunnelStage, FunnelEvent } from '@mbc/core/types'
 import { outStatuses, resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { FunnelModal } from './funnel-modal'
 import { KO_SHARED, KoDialog, KoList, type KoResult } from './ko-section'
@@ -43,7 +43,7 @@ import { scoreBreakdown } from '@/lib/score-breakdown'
 import { CandidateWeightsPanel } from './weights-override-panel'
 import {
   STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, isUnfavourable, moveRefusalMessage, stepBlockingMove, type FunnelStep,
-} from '@/lib/candidate-funnel'
+} from '@mbc/core/candidate-funnel'
 
 export interface PipelineInterview {
   id: string
