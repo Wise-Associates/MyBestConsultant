@@ -4,6 +4,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import type { LinkedInChannelConfig } from '@/app/admin/linkedin-posts/actions'
+import { SITE_URL } from '@mbc/core/og-logo'
 
 // Read by auto-post on job creation (recruiter/social flows, no admin session) — the admin
 // screen goes through the protected getLinkedInChannelConfig action in /admin/linkedin-posts.
@@ -23,7 +24,8 @@ export async function getLinkedInChannelConfig(): Promise<LinkedInChannelConfig>
   const envMakeUrl = process.env.MAKE_WEBHOOK_URL ?? ''
   const savedChannel = (doc?.publishChannel as string) || (envMakeUrl ? 'make' : 'direct')
   const savedMakeUrl = (doc?.makeWebhookUrl as string) || envMakeUrl
-  const savedAppUrl = (doc?.appPublicUrl as string) || process.env.NEXT_PUBLIC_APP_URL || 'https://mybestconsultant.com'
+  // Adresse des offres dans les publications : www par défaut (ADR 0068), sauf adresse enregistrée dans l'admin.
+  const savedAppUrl = (doc?.appPublicUrl as string) || SITE_URL
   const hasToken = !!(doc?.linkedinAccessToken as string)
 
   return {

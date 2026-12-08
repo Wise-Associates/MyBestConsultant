@@ -1,6 +1,6 @@
 # 0068 — Monorepo : deux applications, « web » (www) et « app » (app.)
 
-- Statut : accepté ; phases 1 à 3 faites, phases 4 à 6 à venir
+- Statut : accepté ; phases 1 à 4 faites, phases 5 et 6 à venir
 - Date : 2026-12-08
 
 ## Contexte
@@ -21,8 +21,8 @@ Choix de l'utilisateur, le 2026-12-08 :
    `packages/*` (Appwrite, offres, configuration et thème du site, composants communs). Deux builds, deux images, deux
    déploiements qui peuvent évoluer séparément.
 2. **Le back-office (`/admin`) va dans app**, avec les autres espaces connectés (même connexion, même session).
-3. **Session partagée** : les cookies de session valent pour `.mybestconsultant.fr` ; www sait qui est connecté (barre
-   du site, « Postuler ») et envoie vers app pour toute action connectée.
+3. **www sait qui est connecté** (barre du site, « Postuler ») et envoie vers app pour toute action connectée. Mécanisme
+   revu le 2026-12-08 (phase 4) : cookie d'identité signé sur `.mybestconsultant.fr`, la session restant sur app.
 4. **Offres des deux côtés** : mêmes pages d'offres sur www et sur app (code partagé) ; www est la version indexée par
    les moteurs de recherche (adresses canoniques, sitemap) ; « Postuler » et les actions des recruteurs vont sur app.
 
@@ -36,15 +36,14 @@ En six phases, le site restant en état de marche après chacune :
    par e-mail (entretien, recommandation, réponse, désabonnement) et les offres. Redirections des anciennes adresses
    vers la bonne application, `NEXT_PUBLIC_WEB_URL` et `NEXT_PUBLIC_APP_URL`, liens d'une application à l'autre (faite,
    ci-dessous).
-4. Session et adresses : cookies de session sur `.mybestconsultant.fr` (variable, limités au nom d'hôte en local et en
-   preview), adresse de chaque lien absolu (e-mails, réseaux, sourcing : offre → www, espace → app), offres d'app
-   canoniques vers www (`alternates.canonical` dans `jobPageMetadata`), app non indexée (un `robots.ts` propre à app :
-   aujourd'hui `/robots.txt` et `/sitemap.xml` d'app sont renvoyés vers ceux de www par `[slug]`). Le lien « Postuler »
-   de www vers app (candidat connecté) n'est atteint qu'avec la session partagée. Tout sous-domaine de
-   `mybestconsultant.fr` recevra la session : n'y mettre que des services de confiance (revue de sécurité à faire).
+4. Session et adresses : cookie d'identité signé pour www, adresse de chaque lien absolu (offre → www, espace → app),
+   app non indexée, offres canoniques vers www (faite, ci-dessous).
 5. Déploiement : deux images, Caddy (`www` → web, `app` → app, bleu / vert pour chacune), cron vers app ; à faire à la
    main : DNS d'`app.`, plateforme Web d'Appwrite pour `app.mybestconsultant.fr`, adresses de retour OAuth (Google,
-   LinkedIn), webhook Stripe, previews Vercel.
+   LinkedIn), webhook Stripe, previews Vercel ; `IDENTITY_COOKIE_SECRET` et `IDENTITY_COOKIE_DOMAIN` identiques dans
+   les deux conteneurs ; fermer toutes les sessions Appwrite de production à la mise en ligne (anciens cookies de www)
+   et régler la durée des sessions Appwrite à 30 jours ; relever les sous-domaines de `mybestconsultant.fr` (aucun
+   confié à un tiers, aucun CNAME orphelin : ils recevraient le cookie d'identité et pourraient en poser).
 6. Documentation par application.
 
 ## Phase 1 (2026-12-08)
@@ -166,3 +165,51 @@ mise en ligne). Conséquence : **les phases 3 à 5 partent en production ensembl
   `https://app.mybestconsultant.fr`, image et conteneur de www, Caddy, DNS, plateforme Appwrite, OAuth, webhook
   Stripe et appels du scanner (`/api/veille/*`, `/api/scraper/status`) vers app : un webhook ne suit pas forcément une
   redirection.
+
+## Phase 4 (2026-12-08)
+
+- **Qui est connecté, vu de www** : la première version partageait les cookies de session sur `.mybestconsultant.fr`.
+  La revue de sécurité l'a écartée : le secret de session Appwrite (accès complet au compte) serait parti vers chaque
+  hôte du domaine, serveur Appwrite compris, et la prise de n'importe quel sous-domaine aurait donné les comptes.
+  **Décision de l'utilisateur (2026-12-08) : cookie d'identité signé.** La session (`mbc-session`, `mbc-role`) reste au
+  seul nom d'hôte d'app, comme avant ; app pose en plus `mbc-identity` sur le domaine commun : identifiant du compte,
+  rôle et expiration (30 jours), signés HMAC-SHA256 avec `IDENTITY_COOKIE_SECRET` (`packages/core/src/identity-cookie.ts`,
+  testé : signature, clé, expiration, contenu altéré ou mal formé). www le vérifie (`getViewer()`) puis lit le profil
+  sans session et sans rien créer, seulement si le compte est actif. Un cookie volé ne donne accès à aucun compte ; il
+  ne sert qu'à l'affichage (barre du site, page d'une offre, formules, aperçu d'une page entreprise en brouillon). Les
+  actions et routes d'app gardent `getCurrentUser()`.
+- **Écriture et effacement** : `packages/core/src/session-cookies.ts` (règles pures, testées) pour toutes les entrées
+  (connexion, inscription, invitation, changement de mot de passe, retour OAuth). Attribut `Secure` dès que le site est
+  en https (et toujours en production). `IDENTITY_COOKIE_DOMAIN` vérifiée contre les deux noms d'hôte (sinon la
+  connexion échoue avec un message, au lieu d'un cookie ignoré par le navigateur).
+- **Déconnexion** : www n'a pas la session et ne peut pas la révoquer : « Déconnexion » (barre du site, back-office) est
+  un formulaire POST vers `/api/auth/logout` d'app, qui refuse une autre origine que les deux adresses du site (403, aussi
+  sans en-tête Origin), révoque la session Appwrite (échec journalisé) et efface les trois cookies, chacun avec son
+  domaine. `logoutAction` est retirée.
+- **Anciens cookies de www** : avant la séparation, www posait la session sur son nom d'hôte. `apps/web/src/proxy.ts`
+  (nouvelle convention de Next 16, ex-middleware) les efface quand `IDENTITY_COOKIE_DOMAIN` est définie ; le secret
+  qu'ils portent reste valide chez Appwrite : fermer toutes les sessions de production à la mise en ligne (phase 5).
+  Fichier à retirer 30 jours après.
+- **Liens absolus** : offre → www (`SITE_URL` : publications sur les réseaux et leur adresse par défaut dans l'admin,
+  e-mail de sourcing aux candidats) ; espace, connexion, retours OAuth et Appwrite, actions des e-mails (entretien,
+  réponse, désabonnement, invitation, support) → `NEXT_PUBLIC_APP_URL`, inchangé. L'affiche et le rappel des
+  publications restent sur app (routes d'app).
+- **Indexation** : app refuse l'exploration (`robots.ts` : tout) et ses pages portent `noindex, nofollow` (layout racine
+  d'app) ; liste et pages des offres désignent www comme adresse canonique dans les deux applications.
+- **Vérifié** : types, 1 608 tests, lint (9 erreurs antérieures d'app seulement), build des deux applications et pages
+  générées au build. Serveurs locaux : déconnexion refusée depuis une autre origine et sans origine (403), acceptée
+  depuis www (303 vers la connexion, trois cookies effacés) ; www efface les anciens cookies de session ; cookie
+  d'identité à la signature fausse, ou bien signé pour un compte inexistant : visiteur ; `robots.txt` d'app, `noindex`,
+  adresse canonique des offres. Deux revues de sécurité indépendantes : la première (cookies partagés) a fait remplacer
+  le mécanisme ; la seconde (cookie d'identité) n'y a rien trouvé de significatif, et a fait ajouter : l'identifiant de
+  la session dans le cookie, exigée encore ouverte pour l'aperçu d'une page entreprise en brouillon (`getViewer({
+  liveSession: true })`, le cookie n'étant pas révoqué par une déconnexion ailleurs ni un changement de mot de passe) ;
+  une clé mal réglée sur www affiche des visiteurs (journalisé) au lieu de casser www ; la déconnexion efface toujours
+  le cookie d'identité, même sans clé. **Non vérifié** : connexion réelle puis
+  www vu connecté (il faut un compte de test sur DEV), domaine commun en https (production).
+- **Trouvé en passant, antérieur à la séparation** (revues de sécurité) : retour OAuth sans contrôle d'état,
+  `/api/upload` sans connexion (et CV lus sans borne de décompression), texte des visiteurs non échappé dans l'e-mail du
+  formulaire de contact : corrigés à part (commits suivants sur la même branche, décision de l'utilisateur). **Restent
+  ouverts** : formulaire de contact sans limite d'envois (chaque envoi écrit à tous les administrateurs : il faut un
+  compteur partagé par les deux applications) ; retour OAuth qui met le texte brut d'une erreur dans l'adresse (`reason`)
+  et un diagnostic temporaire (`_enrich`).

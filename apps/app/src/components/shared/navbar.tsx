@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { BrainCircuit, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { logoutAction } from '@mbc/core/appwrite/logout-action'
 import type { UserRole } from '@mbc/core/types'
 
 const roleLabel: Record<UserRole, string> = {
@@ -38,7 +37,7 @@ export function Navbar({ role, name }: NavbarProps) {
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground hidden md:inline">{name}</span>
           <Badge variant={roleColor[role]}>{roleLabel[role]}</Badge>
-          <form action={logoutAction}>
+          <form action="/api/auth/logout" method="post">
             <Button variant="ghost" size="sm" type="submit">
               <LogOut className="h-4 w-4" />
               <span className="ml-1 hidden sm:inline">Déconnexion</span>

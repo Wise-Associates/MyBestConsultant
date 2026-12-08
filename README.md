@@ -46,6 +46,9 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 - Les fichiers `.env*` locaux restent **à la racine** (modèle : `.env.example`) ; `scripts/next.mjs` les charge avant
   de lancer Next. **`NEXT_PUBLIC_APP_URL` et `NEXT_PUBLIC_WEB_URL` sont obligatoires** (en local :
   `http://localhost:3000` et `http://localhost:3001`).
+- La session reste sur app ; www sait qui est connecté par un cookie d'identité signé (`IDENTITY_COOKIE_SECRET`, même
+  valeur pour les deux ; vide, www affiche « Connexion » à tout le monde). « Déconnexion » passe par
+  `/api/auth/logout` d'app.
 - Après avoir récupéré la séparation, supprimer une fois `apps/app/.next/dev` (cache de `next dev` qui connaît encore
   les pages déplacées vers www).
 - Vercel (previews) : « Root Directory » du projet = `apps/app` (un second projet pour `apps/web`).

@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { ArrowRight, Building2, Calendar, ExternalLink, Globe, MapPin, Users, Briefcase, Wifi, Eye } from 'lucide-react'
 import { getBrandBySlug } from '@mbc/core/appwrite/brand'
 import { getActiveJobs } from '@mbc/core/appwrite/jobs'
-import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getViewer } from '@mbc/core/appwrite/auth'
 import { BenefitIcon } from '@mbc/ui/brand-icons'
 import { SIZE_LABEL, videoEmbedUrl } from '@mbc/core/brand'
 import { formatDateFr } from '@mbc/core/format-date'
@@ -36,10 +36,11 @@ export default async function EmployerPage({ params }: { params: Promise<{ slug:
   const brand = await getBrandBySlug(slug)
   if (!brand) notFound()
 
-  // Une page en brouillon n'est visible que par l'équipe de l'entreprise (aperçu).
+  // Une page en brouillon n'est visible que par l'équipe de l'entreprise (aperçu), dont la session doit être encore
+  // ouverte sur app (le cookie d'identité de www n'est pas révoqué par une déconnexion ailleurs : ADR 0068, phase 4).
   let isPreview = false
   if (!brand.published) {
-    const user = await getCurrentUser()
+    const user = await getViewer({ liveSession: true })
     if (!user || user.role !== 'recruiter' || user.tenantId !== brand.tenantId) notFound()
     isPreview = true
   }

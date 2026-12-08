@@ -6,6 +6,7 @@ import { getActiveJobs } from '@mbc/core/appwrite/jobs'
 import { JOBS_PAGE_SIZE, jobFacets } from '@mbc/core/job-listing'
 import { SENIORITY_MAX } from '@mbc/core/job-seniority'
 import { parseKeywordRowsFromParams } from '@mbc/core/keyword-match'
+import { SITE_URL } from '@mbc/core/og-logo'
 import { JobRow, JobTableHeader } from './job-row'
 import { FiltersColumn } from './filters-column'
 import { JobSearchForm } from './job-search-form'
@@ -14,6 +15,8 @@ import { TopSkills, TopSkillsSkeleton } from './top-skills'
 /** Métadonnées de la liste des offres (route /jobs des deux applications). */
 export const jobsMetadata: Metadata = {
   title: 'Offres IT & Consulting | MyBestConsultant',
+  // Adresse de www, aussi sur app : une seule adresse pour les moteurs de recherche (ADR 0068).
+  alternates: { canonical: `${SITE_URL}/jobs` },
   description: 'Toutes nos offres en CDI, CDD, freelance et mission dans l\'IT et le conseil. Postulez en quelques clics.',
 }
 

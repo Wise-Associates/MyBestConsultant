@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { getJobById, hasApplied } from '@mbc/core/appwrite/jobs'
-import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getViewer } from '@mbc/core/appwrite/auth'
 import { MapPin, Briefcase, Wifi, Clock, ArrowLeft, CheckCircle2, Send, Building2, Calendar, ChevronRight } from 'lucide-react'
 import { JobDescription } from '../shared/job-description'
 import { MobileApplyBar } from './mobile-apply-bar'
@@ -10,6 +10,7 @@ import { getBrandByTenantId } from '@mbc/core/appwrite/brand'
 import { formatDateFr } from '@mbc/core/format-date'
 import { payShort, payUnitOf } from '@mbc/core/job-pay'
 import { appHref, siteHref } from '@mbc/core/site-zone'
+import { SITE_URL } from '@mbc/core/og-logo'
 
 const EMPLOYMENT_TYPE: Record<string, string> = {
   cdi: 'FULL_TIME', cdd: 'CONTRACTOR', freelance: 'CONTRACTOR', mission: 'CONTRACTOR',
@@ -24,6 +25,8 @@ export async function jobPageMetadata(id: string): Promise<Metadata> {
     title: `${job.title}${job.companyName ? ' — ' + job.companyName : ''} | MyBestConsultant`,
     description: desc,
     ...(job.skills.length > 0 ? { keywords: job.skills } : {}),
+    // Adresse de www, aussi sur app : une seule adresse pour les moteurs de recherche (ADR 0068).
+    alternates: { canonical: `${SITE_URL}/jobs/${id}` },
     openGraph: { title: job.title, description: desc, type: 'website', url: `/jobs/${id}`, siteName: 'MyBestConsultant', locale: 'fr_FR' },
   }
 }
@@ -53,7 +56,7 @@ export type ApplyWindow = (props: { jobId: string; jobTitle: string; hasCV: bool
 export async function JobPage({ id, applyWindow }: { id: string; applyWindow?: ApplyWindow }) {
   const [job, user] = await Promise.all([
     getJobById(id),
-    getCurrentUser(),
+    getViewer(),
   ])
 
   if (!job) notFound()

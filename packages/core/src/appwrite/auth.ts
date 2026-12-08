@@ -6,9 +6,8 @@ import type { UserProfile, UserRole } from '../types'
 import { READABLE_SLUG_ATTEMPTS, slugCandidate } from '../tenant-slug'
 import { roleHasOrganisation } from '../signup-organisation'
 import { createTenantSiret, deleteTenantDetails, isTenantDetailsConfigured } from './tenant-details'
-
-const SESSION_COOKIE = 'mbc-session'
-const ROLE_COOKIE = 'mbc-role'
+import { SESSION_COOKIE, parseCookieDomain, sessionCookieDeletions, sessionCookieWrites, type CookieWrite, type SessionCookieScope } from '../session-cookies'
+import { IDENTITY_COOKIE, parseIdentitySecret, verifyIdentity } from '../identity-cookie'
 
 // ── Session helpers ──────────────────────────────────────────────
 
@@ -17,38 +16,53 @@ export async function createSession(email: string, password: string) {
   return account.createEmailPasswordSession(email, password)
 }
 
-export async function deleteSession() {
-  const cookieStore = await cookies()
-  const sessionToken = cookieStore.get(SESSION_COOKIE)?.value
-  if (sessionToken) {
-    try {
-      const { account } = createSessionClient(sessionToken)
-      await account.deleteSession('current')
-    } catch {
-      // session may already be expired
-    }
-  }
-  cookieStore.delete(SESSION_COOKIE)
-  cookieStore.delete(ROLE_COOKIE)
+/** Adresses des deux applications (NEXT_PUBLIC_*, écrites en entier : remplacées par leur valeur au build). */
+function siteUrls(): string[] {
+  return [process.env.NEXT_PUBLIC_WEB_URL, process.env.NEXT_PUBLIC_APP_URL].filter((url): url is string => !!url)
 }
 
-export async function setSessionCookies(sessionToken: string, role: UserRole) {
+/** https dès que le site l'est, pas seulement quand NODE_ENV vaut production. */
+function secureCookies(urls: string[]): boolean {
+  return process.env.NODE_ENV === 'production' || (urls.length > 0 && urls.every(url => url.startsWith('https:')))
+}
+
+/**
+ * Portée des cookies d'une nouvelle session (ADR 0068, phase 4) : session et rôle au seul nom d'hôte d'app ; cookie
+ * d'identité pour www si IDENTITY_COOKIE_SECRET est définie, sur IDENTITY_COOKIE_DOMAIN (vérifiée contre les deux
+ * adresses du site). Lève si elles sont mal réglées : la connexion échoue avec ce message plutôt qu'un cookie ignoré.
+ */
+export function sessionCookieScope(): SessionCookieScope {
+  const urls = siteUrls()
+  return {
+    secure: secureCookies(urls),
+    identitySecret: parseIdentitySecret(process.env.IDENTITY_COOKIE_SECRET),
+    identityDomain: parseCookieDomain(process.env.IDENTITY_COOKIE_DOMAIN, urls.map(url => new URL(url).hostname)),
+  }
+}
+
+/** Cookies d'une nouvelle session (aussi posés sur une réponse construite à la main : retour OAuth). */
+export function sessionCookieWritesFor(session: { secret: string; userId: string; $id: string }, role: UserRole): CookieWrite[] {
+  return sessionCookieWrites(session, role, sessionCookieScope(), Date.now())
+}
+
+/**
+ * Cookies à effacer à la déconnexion (route /api/auth/logout d'app). Sans la clé : la déconnexion doit marcher même si
+ * elle est absente ou mal réglée. Domaine illisible : journalisé, cookie d'identité effacé sur le nom d'hôte seul.
+ */
+export function sessionCookieDeletionsFor(): CookieWrite[] {
+  const urls = siteUrls()
+  let identityDomain: string | undefined
+  try {
+    identityDomain = parseCookieDomain(process.env.IDENTITY_COOKIE_DOMAIN, urls.map(url => new URL(url).hostname))
+  } catch (err) {
+    console.error('[auth] déconnexion :', err instanceof Error ? err.message : err)
+  }
+  return sessionCookieDeletions({ secure: secureCookies(urls), identityDomain })
+}
+
+export async function setSessionCookies(session: { secret: string; userId: string; $id: string }, role: UserRole) {
   const cookieStore = await cookies()
-  const isProduction = process.env.NODE_ENV === 'production'
-  cookieStore.set(SESSION_COOKIE, sessionToken, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30, // 30 days
-  })
-  cookieStore.set(ROLE_COOKIE, role, {
-    httpOnly: false, // readable by middleware
-    secure: isProduction,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30,
-  })
+  for (const { name, value, options } of sessionCookieWritesFor(session, role)) cookieStore.set(name, value, options)
 }
 
 export async function getSessionToken(): Promise<string | null> {
@@ -134,30 +148,73 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
     const authUser = await account.get()
 
     const doc = await getOrCreateUserProfile(authUser.$id)
-    return {
-      $id: doc.$id,
-      userId: doc.userId,
-      role: doc.role as UserRole,
-      tenantId: doc.tenantId,
-      firstName: doc.firstName,
-      lastName: doc.lastName,
-      email: doc.email,
-      companyName: doc.companyName as string | undefined,
-      phone: doc.phone as string | undefined,
-      city: doc.city as string | undefined,
-      mobilityRadiusKm: doc.mobilityRadiusKm as number | undefined,
-      cvProfileJson: doc.cvProfileJson as string | undefined,
-      cvFileId: doc.cvFileId,
-      openToWork: doc.openToWork as boolean | undefined,
-      desiredSector: doc.desiredSector ? (doc.desiredSector as string).split(',').map((s: string) => s.trim()).filter(Boolean) : [],
-      desiredRoles: doc.desiredRoles ? (doc.desiredRoles as string).split(',').map((s: string) => s.trim()).filter(Boolean) : [],
-      photoUrl: doc.photoUrl as string | undefined,
-      linkedinUrl: doc.linkedinUrl as string | undefined,
-      whatsapp: (doc.whatsapp as string | null) || undefined,
-      createdAt: doc.$createdAt,
-      emailVerification: authUser.emailVerification,
-    }
+    return toUserProfile(doc, authUser.emailVerification)
   } catch {
+    return null
+  }
+}
+
+function toUserProfile(doc: Models.Document, emailVerification: boolean): UserProfile {
+  return {
+    $id: doc.$id,
+    userId: doc.userId,
+    role: doc.role as UserRole,
+    tenantId: doc.tenantId,
+    firstName: doc.firstName,
+    lastName: doc.lastName,
+    email: doc.email,
+    companyName: doc.companyName as string | undefined,
+    phone: doc.phone as string | undefined,
+    city: doc.city as string | undefined,
+    mobilityRadiusKm: doc.mobilityRadiusKm as number | undefined,
+    cvProfileJson: doc.cvProfileJson as string | undefined,
+    cvFileId: doc.cvFileId,
+    openToWork: doc.openToWork as boolean | undefined,
+    desiredSector: doc.desiredSector ? (doc.desiredSector as string).split(',').map((s: string) => s.trim()).filter(Boolean) : [],
+    desiredRoles: doc.desiredRoles ? (doc.desiredRoles as string).split(',').map((s: string) => s.trim()).filter(Boolean) : [],
+    photoUrl: doc.photoUrl as string | undefined,
+    linkedinUrl: doc.linkedinUrl as string | undefined,
+    whatsapp: (doc.whatsapp as string | null) || undefined,
+    createdAt: doc.$createdAt,
+    emailVerification,
+  }
+}
+
+/**
+ * Personne connectée, pour l'affichage du code partagé (barre du site, page d'une offre…) : sur app, la session
+ * (getCurrentUser) ; sur www, qui n'a pas la session, le cookie d'identité signé posé par app (ADR 0068, phase 4), puis
+ * le profil lu sans session, sans rien créer, et seulement si le compte est actif. `liveSession` : la session ouverte
+ * avec ce cookie doit exister encore chez Appwrite (accès à une donnée non publique, ex. page entreprise en brouillon ;
+ * le cookie, lui, n'est pas révoqué par une déconnexion ailleurs ni par un changement de mot de passe). Jamais pour
+ * autoriser une action d'app : les actions et routes d'app appellent getCurrentUser.
+ */
+export async function getViewer(options: { liveSession?: boolean } = {}): Promise<UserProfile | null> {
+  if (process.env.MBC_ZONE !== 'web') return getCurrentUser()
+  let secret: string | undefined
+  try {
+    secret = parseIdentitySecret(process.env.IDENTITY_COOKIE_SECRET)
+  } catch (err) {
+    // Clé mal réglée : www affiche tout le monde en visiteur plutôt que de ne plus s'afficher.
+    console.error('[auth] identité de www :', err instanceof Error ? err.message : err)
+    return null
+  }
+  if (!secret) return null
+  const identity = verifyIdentity((await cookies()).get(IDENTITY_COOKIE)?.value, secret, Date.now())
+  if (!identity) return null
+  try {
+    const { users, databases } = createAdminClient()
+    const [authUser, profiles, sessions] = await Promise.all([
+      users.get(identity.userId),
+      databases.listDocuments(DB_ID, COLLECTIONS.USERS, [Query.equal('userId', identity.userId), Query.limit(1)]),
+      options.liveSession ? users.listSessions(identity.userId) : null,
+    ])
+    const doc = profiles.documents[0]
+    if (!authUser.status || !doc) return null
+    if (sessions && !sessions.sessions.some(session => session.$id === identity.sessionId)) return null
+    return toUserProfile(doc, authUser.emailVerification)
+  } catch (err) {
+    // Compte supprimé (404) : visiteur. Autre erreur (Appwrite injoignable) : visiteur aussi, la page s'affiche.
+    if (!(err instanceof AppwriteException && err.code === 404)) console.warn('[auth] identité de www illisible :', err instanceof Error ? err.message : err)
     return null
   }
 }

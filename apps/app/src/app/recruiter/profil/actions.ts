@@ -66,7 +66,7 @@ export async function changePasswordAction(input: unknown): Promise<{ outcome?: 
   const { users } = createAdminClient()
   const outcome = await rotateSessions({
     closeAllSessions: () => users.deleteSessions(user.userId),
-    openSession: async () => setSessionCookies((await users.createSession(user.userId)).secret, user.role),
+    openSession: async () => setSessionCookies(await users.createSession(user.userId), user.role),
     onError: (step, err) => console.error(
       step === 'close' ? '[profil] sessions non fermées après le changement du mot de passe' : '[profil] nouvelle session impossible après le changement du mot de passe',
       errorTag(err)),
