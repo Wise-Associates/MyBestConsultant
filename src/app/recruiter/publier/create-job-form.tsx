@@ -141,7 +141,7 @@ export function CreateJobForm({ organisationName }: { organisationName: string }
             </div>
 
             {tab === 'import' && (
-              <ImportPanel tenantName={organisationName}onClose={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }} onImported={() => router.refresh()} />
+              <ImportPanel tenantName={organisationName} onClose={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }} onImported={() => router.refresh()} />
             )}
 
             <form ref={formRef} action={submit} className={`p-6 space-y-4 ${tab === 'import' ? 'hidden' : ''}`}>
