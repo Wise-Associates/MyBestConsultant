@@ -6,6 +6,21 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ---
 
+# Monorepo (ADR 0068, 2026-12-08)
+
+- The Next.js application lives in **`apps/app`** (package `@mbc/app`). **Every path in this file (`src/…`, `scripts/…`,
+  `public/…`, `next.config.ts`) is relative to `apps/app`**, unless it names a root file
+  (`appwrite.config.json`, `deploy/`, `docs/`, `Dockerfile`, `.github/`, `.env*`, `package-lock.json`). A public site
+  `apps/web` (www) and shared `packages/` will follow (phases in the ADR).
+- Run every command **from the repository root** (`npm run dev`, `npm test`, `npm run typecheck`, `npm run build`,
+  `npm run schema:push -- dev`…): the root `package.json` forwards app commands to the workspace (arguments after
+  `--`), data scripts run from the root with `apps/app/tsconfig.json`. Local `.env*` files stay at the root, loaded by
+  `apps/app/scripts/next.mjs` before Next starts (Next alone would only read `apps/app/.env*`).
+- Image: the standalone server is `apps/app/server.js` (`outputFileTracingRoot` = repo root); its writable cache is
+  `/app/apps/app/.next/cache` (`deploy/compose.app.yml`). Vercel previews need « Root Directory » = `apps/app`.
+
+---
+
 <!-- BEGIN:karpathy-coding-guidelines -->
 # Behavioral Guidelines (Andrej Karpathy)
 

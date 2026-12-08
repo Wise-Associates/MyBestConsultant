@@ -15,6 +15,12 @@
 
 # next.js
 /.next/
+# Monorepo (ADR 0068) : sorties et caches de chaque application.
+/apps/*/.next/
+/apps/*/out/
+/apps/*/build
+/apps/*/coverage
+/apps/*/node_modules
 /out/
 
 # production
@@ -45,5 +51,5 @@ next-env.d.ts
 # ils peuvent citer des messages reçus sur les réseaux. Le serveur Wise garde le journal de ce qui est publié.
 /log/
 
-# fichiers WebAssembly de MediaPipe, copiés depuis node_modules (scripts/copy-mediapipe-wasm.mjs)
-/public/mediapipe/
+# fichiers WebAssembly de MediaPipe, copiés depuis node_modules (apps/app/scripts/copy-mediapipe-wasm.mjs)
+/apps/app/public/mediapipe/

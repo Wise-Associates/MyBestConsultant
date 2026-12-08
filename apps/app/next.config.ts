@@ -1,8 +1,14 @@
+import path from "node:path";
 import type { NextConfig } from "next";
+
+// Monorepo (ADR 0068) : cette application est dans apps/app ; dépendances, fichiers .env* locaux (chargés par
+// scripts/next.mjs avant le démarrage de Next) et appwrite.config.json restent à la racine du dépôt.
+const repoRoot = path.join(__dirname, "..", "..");
 
 const nextConfig: NextConfig = {
   // Production sur un VPS (ADR 0027) : le build produit .next/standalone (serveur Node et seulement les modules
-  // utilisés), que le Dockerfile copie dans l'image avec public/ et .next/static/.
+  // utilisés), que le Dockerfile copie dans l'image avec public/ et .next/static/. Traçage depuis la racine du dépôt
+  // (monorepo) : les modules installés à la racine entrent dans l'image ; le serveur est alors dans apps/app/.
   output: "standalone",
   // En développement, Next affiche chaque appel de Server Action avec ses arguments : les clés API de Config IA
   // (saveLLMConfig), des CV et des coordonnées y apparaissaient en clair (2026-11-26). Désactivé : aucun secret ni
@@ -10,6 +16,8 @@ const nextConfig: NextConfig = {
   logging: {
     serverFunctions: false,
   },
+  outputFileTracingRoot: repoRoot,
+  turbopack: { root: repoRoot },
   experimental: {
     // Server Actions default to a 1MB request body limit — uploadFullInterviewRecording
     // (the interview's merged audio/video recording, sent as one multipart blob) blows
@@ -25,7 +33,7 @@ const nextConfig: NextConfig = {
   },
   // Modèles Word de l'export de CV au format ESN, lus sur disque par src/lib/cv-export/templates.ts (modèle Wise
   // Associates par défaut de la plateforme, exemple téléchargeable) : sans cette inclusion, ils ne seraient pas copiés
-  // dans les fonctions Vercel de ces routes.
+  // dans les fonctions Vercel de ces routes. Chemins relatifs au dossier de l'application (apps/app).
   outputFileTracingIncludes: {
     "/api/admin/cv-export/*": ["./src/lib/cv-export/templates/**/*"],
     "/api/admin/cv-templates/*": ["./src/lib/cv-export/templates/**/*"],

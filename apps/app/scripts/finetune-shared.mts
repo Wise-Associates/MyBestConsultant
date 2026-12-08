@@ -27,7 +27,7 @@ export function readEnv(path: string): Record<string, string> {
  * « git add . » publierait les données personnelles. Racine du dépôt d'après ce fichier, pas le dossier courant.
  */
 export function refuseGitOutDir(outDir: string) {
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
   let ancestor = outDir
   while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor)
   const inGit = spawnSync('git', ['-C', ancestor, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf-8' }).stdout.trim() === 'true'
