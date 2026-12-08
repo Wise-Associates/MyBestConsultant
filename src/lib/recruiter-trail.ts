@@ -85,6 +85,7 @@ const PAGE_LABELS: [RegExp, string][] = [
   [/^\/recruiter\/screening\/[^/]+$/, 'Screening de l’offre'],
   [/^\/recruiter\/import$/, 'Import d’offres'],
   [/^\/recruiter\/support$/, 'Support'],
+  [/^\/recruiter\/profil$/, 'Mon profil'],
   [/^\/recruiter\/support\/[^/]+$/, 'Demande au support'],
 ]
 

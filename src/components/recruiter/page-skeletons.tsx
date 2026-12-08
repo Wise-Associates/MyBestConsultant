@@ -993,6 +993,36 @@ export function OrganisationSkeleton() {
   )
 }
 
+/** /recruiter/profil : informations personnelles et mot de passe, deux cartes de formulaire. À changer avec la page. */
+export function ProfileSkeleton() {
+  const field = (key: number) => <div key={key} className="space-y-1.5"><Skeleton className="h-3 w-28" /><Skeleton className="h-10 w-full rounded-lg" /></div>
+  const title = (
+    <div className="space-y-2">
+      <Skeleton className="h-5 w-48 max-w-full" />
+      <Skeleton className="h-3 w-full" />
+    </div>
+  )
+  return (
+    <SkeletonRegion label="Chargement de votre profil" style={accountPage}>
+      <AccountHeaderSkeleton />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-2 items-start">
+        <div className="rounded-2xl p-5 sm:p-6 space-y-4" style={card}>
+          {title}
+          <div className="grid gap-4 sm:grid-cols-2">{[0, 1].map(field)}</div>
+          <div className="space-y-1.5"><Skeleton className="h-3 w-28" /><Skeleton className="h-4 w-52 max-w-full" /></div>
+          {field(2)}
+          <Skeleton className="h-10 w-32 rounded-lg" />
+        </div>
+        <div className="rounded-2xl p-5 sm:p-6 space-y-4" style={card}>
+          {title}
+          {[0, 1, 2].map(field)}
+          <Skeleton className="h-10 w-48 rounded-lg" />
+        </div>
+      </div>
+    </SkeletonRegion>
+  )
+}
+
 /** /recruiter/alertes (ADR 0044) : réglage des e-mails puis la liste des alertes. À changer avec la page. */
 export function AlertsSkeleton() {
   return (

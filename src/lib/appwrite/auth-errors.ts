@@ -3,7 +3,8 @@ import { AppwriteException } from 'node-appwrite'
 // Traduit les erreurs d'authentification Appwrite (anglais, souvent génériques) en messages français clairs.
 // Aucun message brut du serveur n'est jamais montré à l'utilisateur.
 
-export type AuthContext = 'login' | 'register' | 'forgot' | 'reset' | 'verify'
+// 'password' : changement du mot de passe depuis l'espace connecté (mot de passe actuel vérifié par Appwrite).
+export type AuthContext = 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'password'
 
 const SMTP_DISABLED = 'L’envoi d’emails est indisponible sur la plateforme pour le moment : aucun email ne peut partir. Réessayez plus tard ou contactez le support.'
 const EMAIL_EXISTS = 'Un compte existe déjà avec cette adresse email. Connectez-vous, ou utilisez « Mot de passe oublié » si vous ne vous en souvenez plus.'
@@ -18,9 +19,18 @@ export function translateAuthError(err: unknown, context: AuthContext): string {
     || raw.includes('already exists')) {
     return context === 'register' ? EMAIL_EXISTS : 'Cette opération est déjà en cours ou déjà effectuée.'
   }
-  if (type === 'user_invalid_credentials' || raw.includes('invalid credentials')) return 'Email ou mot de passe incorrect.'
+  if (type === 'user_invalid_credentials' || raw.includes('invalid credentials')) {
+    return context === 'password' ? 'Mot de passe actuel incorrect.' : 'Email ou mot de passe incorrect.'
+  }
   if (type === 'user_blocked') return 'Ce compte est désactivé. Contactez le support pour le réactiver.'
   if (type === 'general_rate_limit_exceeded' || code === 429) return 'Trop de tentatives. Patientez quelques minutes avant de réessayer.'
+  // Session expirée ou fermée entre l'affichage de la page et l'envoi : Appwrite traite l'appel comme celui d'un visiteur.
+  if (context === 'password' && (type === 'general_unauthorized_scope' || type === 'user_unauthorized')) {
+    return 'Session expirée : rechargez la page et reconnectez-vous.'
+  }
+  // Règles de mot de passe activables dans la console Appwrite (Auth › Security) : historique, données personnelles.
+  if (type === 'user_password_recently_used') return 'Vous avez déjà utilisé ce mot de passe récemment : choisissez-en un autre.'
+  if (type === 'user_password_personal_data') return 'Le mot de passe ne doit contenir ni votre nom, ni votre adresse email, ni votre téléphone.'
   if (type.startsWith('password_') || raw.includes('password')) {
     return context === 'login' ? 'Email ou mot de passe incorrect.' : 'Ce mot de passe n’est pas accepté : choisissez-en un plus long (8 caractères minimum) et moins courant.'
   }

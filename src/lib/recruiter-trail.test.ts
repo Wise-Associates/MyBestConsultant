@@ -108,6 +108,7 @@ describe('nom de la page d\'origine', () => {
     assert.equal(recruiterPageLabel('/recruiter/interviews/sess1'), 'Entretien IA')
     assert.equal(recruiterPageLabel('/recruiter/screening/job42'), 'Screening de l’offre')
     assert.equal(recruiterPageLabel('/recruiter/support/t1'), 'Demande au support')
+    assert.equal(recruiterPageLabel('/recruiter/profil#mot-de-passe'), 'Mon profil')
   })
 
   it('distingue les sous-pages fixes des pages d\'un élément', () => {

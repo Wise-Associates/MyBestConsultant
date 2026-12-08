@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, Menu, X, ChevronDown, Briefcase, LayoutDashboard, Settings, Plus, CalendarDays, LifeBuoy, GitBranch } from 'lucide-react'
+import { LogOut, Menu, X, ChevronDown, Briefcase, LayoutDashboard, Settings, CalendarDays, LifeBuoy, UserRound, KeyRound } from 'lucide-react'
 import { logoutAction } from '@/app/(auth)/actions'
 import { clearRecruiterTrail } from '@/components/recruiter/back-link'
 import { CALENDLY_URL } from '@/lib/site-links'
@@ -55,11 +55,11 @@ const PROFILE_LINKS: Record<UserRole, { label: string; href: string; icon: React
     { label: 'Mon compte', href: '/candidate/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
     { label: 'Voir les offres',  href: '/jobs',                icon: <Briefcase       className="h-4 w-4" /> },
   ],
+  // Le compte seulement (demande du 2026-12-08) : tableau de bord, publication, processus et offres sont dans le menu
+  // latéral de l'espace recruteur (recruiter-nav.ts) et « Offres » dans la barre.
   recruiter: [
-    { label: 'Mon dashboard',   href: '/recruiter/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { label: 'Publier une offre', href: '/recruiter/publier', icon: <Plus          className="h-4 w-4" /> },
-    { label: 'Processus de recrutement', href: '/recruiter/funnel', icon: <GitBranch className="h-4 w-4" /> },
-    { label: 'Voir les offres', href: '/jobs',                icon: <Briefcase       className="h-4 w-4" /> },
+    { label: 'Modifier mon profil',     href: '/recruiter/profil',              icon: <UserRound className="h-4 w-4" /> },
+    { label: 'Changer le mot de passe', href: '/recruiter/profil#mot-de-passe', icon: <KeyRound  className="h-4 w-4" /> },
   ],
   admin: [
     { label: 'Administration',  href: '/admin/dashboard',     icon: <Settings        className="h-4 w-4" /> },
@@ -236,17 +236,7 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
             {/* Support Helpdesk — recruteur et candidat */}
             {user && user.role !== 'admin' && <SupportButton role={user.role} unread={supportUnread} variant="desktop" />}
 
-            {/* Publier une offre — recruteur/admin uniquement */}
-            {user && (user.role === 'recruiter' || user.role === 'admin') && (
-              <Link href="/recruiter/publier"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 18px', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#E8A33D', textDecoration: 'none', border: '1px solid rgba(232,163,61,0.35)', background: 'rgba(232,163,61,0.07)', transition: 'all 0.2s' }}
-                onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.background = 'rgba(232,163,61,0.14)'; el.style.borderColor = 'rgba(232,163,61,0.6)' }}
-                onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.background = 'rgba(232,163,61,0.07)'; el.style.borderColor = 'rgba(232,163,61,0.35)' }}>
-                <Plus style={{ width: 14, height: 14 }} />
-                Publier une offre
-              </Link>
-            )}
-
+            {/* Plus de bouton « Publier une offre » ici (demande du 2026-12-08) : « Publier un job » du menu latéral. */}
             {user && <UserDropdown user={user} />}
           </div>
 
