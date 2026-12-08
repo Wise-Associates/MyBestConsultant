@@ -60,7 +60,7 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     const profile = await getOrCreateUserProfile(session.userId)
     role = (profile.role as UserRole) ?? 'candidate'
 
-    await setSessionCookies(session.secret, role)
+    await setSessionCookies(session, role)
   } catch (err: unknown) {
     return { error: translateAuthError(err, 'login') }
   }
@@ -112,7 +112,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
 
   try {
     const { session, role } = await registerUser({ ...parsed.data, companyName: organisation?.name, siret: organisation?.siret || undefined })
-    await setSessionCookies(session.secret, role)
+    await setSessionCookies(session, role)
   } catch (err: unknown) {
     // Message français clair, jamais l'erreur brute du serveur (voir lib/appwrite/auth-errors).
     return { error: translateAuthError(err, 'register') }

@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
-import { logoutAction } from '@mbc/core/appwrite/logout-action'
 import { getPendingGroupsCount } from './linkedin-groups/actions'
 import { AdminNav } from './admin-nav'
 import { countTicketsNeedingSupport } from '@mbc/core/support'
@@ -61,7 +60,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <p className="text-xs font-semibold leading-tight truncate" style={{ color: '#0B1D51' }}>{user.firstName} {user.lastName}</p>
               <p className="text-[10px] leading-tight truncate" style={{ color: '#9298b0' }}>{user.email}</p>
             </div>
-            <form action={logoutAction}>
+            {/* Route de déconnexion d'app (ADR 0068, phase 4). */}
+            <form action="/api/auth/logout" method="post">
               <button type="submit" title="Déconnexion"
                 className="p-1.5 rounded-lg transition-all"
                 style={{ color: '#9298b0' }}>

@@ -7,6 +7,7 @@ import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import type { Job } from '@mbc/core/types'
 import { payText } from '@mbc/core/job-pay'
+import { SITE_URL } from '@mbc/core/og-logo'
 
 const LI_AUTH_URL = 'https://www.linkedin.com/oauth/v2/authorization'
 const LI_TOKEN_URL = 'https://www.linkedin.com/oauth/v2/accessToken'
@@ -185,7 +186,8 @@ function cleanMarkdown(text: string): string {
 }
 
 function buildPostText(job: Job & { $id: string }, appUrl?: string): string {
-  const url = appUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? 'https://mybestconsultant.com'
+  // Lien « Postulez ici » : l'offre sur www (ADR 0068), sauf adresse enregistrée dans l'admin.
+  const url = appUrl ?? SITE_URL
 
   const contractMap: Record<string, string> = {
     cdi: 'CDI', cdd: 'CDD', freelance: 'Freelance', mission: 'Mission / Consulting',

@@ -32,6 +32,7 @@ import { mapLimit } from '@/lib/concurrency'
 import { withCheckedTitles } from '@/lib/title-check'
 import { organisationOf, type UsageContext } from '@/lib/ai/usage'
 import { assertCvBounded } from '@/lib/cv-file-guard'
+import { SITE_URL } from '@mbc/core/og-logo'
 
 export function wrapEmailHtml(title: string, bodyHtml: string): string {
   return `
@@ -547,7 +548,8 @@ export async function sendOutreachEmailCore(candidateId: string, jobId: string, 
     const origin = process.env.NEXT_PUBLIC_APP_URL ?? 'https://mybestconsultant.fr'
     const bodyHtml = outreachEmailBody({
       message,
-      jobUrl: `${origin}/jobs/${jobId}`,
+      // Offre sur www, l'adresse publique (ADR 0068) ; désinscription sur app, qui la traite.
+      jobUrl: `${SITE_URL}/jobs/${jobId}`,
       unsubscribeUrl: `${origin}/desabonnement?u=${candidateId}`,
       repliesToRecruiter: !!replyTo,
     })

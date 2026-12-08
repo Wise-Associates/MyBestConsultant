@@ -22,6 +22,7 @@ import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { STOPPED_DIFFUSION_ERROR, diffusionStopOutcome, isStoppedDiffusion, stopsDelivery } from '@/lib/publication-stop'
 import type { Job } from '@mbc/core/types'
 import { organisationOf } from '@/lib/ai/usage'
+import { SITE_URL } from '@mbc/core/og-logo'
 
 // Publication multi-réseaux (Modules 9 et 15) — orchestration côté plateforme.
 // Flux (ADR 0015) : offre créée → contenu préparé (lib/social-content, textes par l'IA de Config IA) et publication
@@ -294,7 +295,8 @@ export async function linkedInPreviewOf(jobTenantId: string, jobId: string): Pro
   const tenant = await tenantForSocial(jobTenantId)
   return {
     settings: {
-      config: cfg, baseUrl: await canonicalOrigin(), calendlyUrl: resolveCalendly(cfg), jobId,
+      // Lien de l'offre dans la publication : www, l'adresse publique (ADR 0068) ; l'affiche et le rappel restent sur app.
+      config: cfg, baseUrl: SITE_URL, calendlyUrl: resolveCalendly(cfg), jobId,
       tenantName: tenant.name, publisherAbout: tenant.about, fromPlatform: isPlatformTenant(jobTenantId),
     },
     off: '',
@@ -362,7 +364,7 @@ function buildPayload(publicationId: string, job: JobLite, content: SocialConten
 async function sendTestToMake(): Promise<{ ok: boolean; status: number; error?: string }> {
   const cfg = await getSocialConfig()
   const site = await canonicalOrigin()
-  const content = buildContent(SAMPLE_JOB, fallbackCopy(SAMPLE_JOB), cfg, { baseUrl: site, calendlyUrl: resolveCalendly(cfg) })
+  const content = buildContent(SAMPLE_JOB, fallbackCopy(SAMPLE_JOB), cfg, { baseUrl: SITE_URL, calendlyUrl: resolveCalendly(cfg) })
   return postToMake({ ...buildPayload('test', SAMPLE_JOB, content, cfg, site, SAMPLE_POSTER_ID), event: 'test', sentAt: new Date().toISOString() })
 }
 
@@ -455,7 +457,7 @@ async function prepareLocked(job: Job, opts: PrepareOptions, cfg: SocialConfig):
   const generated = await generateCopy(lite, organisationOf(job.tenantId))
   const copy = opts.edits ? normalizeCopy({ ...generated, ...opts.edits }, lite) : unreviewedCopy(generated, lite)
   const site = await canonicalOrigin()
-  const content = buildContent(lite, copy, cfg, { baseUrl: site, calendlyUrl: resolveCalendly(cfg) })
+  const content = buildContent(lite, copy, cfg, { baseUrl: SITE_URL, calendlyUrl: resolveCalendly(cfg) })
 
   // Identifiant choisi avant l'écriture : l'adresse de l'affiche en dépend et part dans le même document.
   const id = ID.unique()

@@ -24,7 +24,7 @@ export async function acceptInviteAction(formData: FormData): Promise<{ error: s
 
     const session = await createSession(res.email, parsed.data.password)
     const profile = await getOrCreateUserProfile(session.userId)
-    await setSessionCookies(session.secret, profile.role)
+    await setSessionCookies(session, profile.role)
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Impossible d’activer le compte' }
   }

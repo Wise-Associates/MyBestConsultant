@@ -1,4 +1,4 @@
-import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getViewer } from '@mbc/core/appwrite/auth'
 import { getSiteConfig, getLayoutConfig } from '@mbc/core/site-config'
 import { SiteNavbarClient } from './site-navbar-client'
 import { countUnreadForUser } from '@mbc/core/support'
@@ -27,7 +27,7 @@ const NAV_BY_ROLE: Record<UserRole, { label: string; href: string }[]> = {
 
 export async function SiteNavbar() {
   const [user, config, layout] = await Promise.all([
-    getCurrentUser(),
+    getViewer(),
     getSiteConfig(),
     getLayoutConfig(),
   ])

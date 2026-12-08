@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@mbc/core/appwrite/client'
-import { getOrCreateUserProfile } from '@mbc/core/appwrite/auth'
+import { getOrCreateUserProfile, sessionCookieWritesFor } from '@mbc/core/appwrite/auth'
 import { enrichCandidateFromProvider, type OAuthProvider } from '@/lib/appwrite/oauth'
 import { DASHBOARD_BY_ROLE } from '@/lib/dashboard-routes'
 import type { UserRole } from '@mbc/core/types'
@@ -46,21 +46,8 @@ export async function GET(req: NextRequest) {
     // run, visible right in the address bar after login — remove once confirmed.
     if (enrichDiag) dashboardUrl.searchParams.set('_enrich', enrichDiag)
     const response = NextResponse.redirect(dashboardUrl)
-    const isProduction = process.env.NODE_ENV === 'production'
-    response.cookies.set('mbc-session', session.secret, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 30,
-    })
-    response.cookies.set('mbc-role', role, {
-      httpOnly: false,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 30,
-    })
+    // Mêmes cookies que la connexion par mot de passe (portée partagée par www et app : ADR 0068).
+    for (const { name, value, options } of sessionCookieWritesFor(session, role)) response.cookies.set(name, value, options)
     return response
   } catch (err) {
     // Temporary: surface the real reason in the redirect so we can tell apart a
