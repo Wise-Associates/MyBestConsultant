@@ -126,7 +126,7 @@ describe('nom de la page d\'origine', () => {
   })
 
   it('nomme l\'onglet du vivier gardé dans l\'adresse', () => {
-    assert.equal(recruiterPageLabel('/recruiter/vivier'), 'Mon vivier')
+    assert.equal(recruiterPageLabel('/recruiter/vivier'), 'Viviers')
     assert.equal(recruiterPageLabel('/recruiter/vivier?vue=general'), 'Vivier général')
   })
 

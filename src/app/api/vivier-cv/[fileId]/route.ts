@@ -17,11 +17,10 @@ export async function GET(
   const { fileId } = await params
   const { storage, databases } = createAdminClient()
 
-  // Un vivier est personnel (décision du 2026-11-03) : le CV d'un recruteur n'est lu que par lui, ou par un admin de son
-  // organisation, comme sur la page du vivier.
+  // Viviers partagés par l'organisation (ADR 0066, 2026-12-08 ; avant, le CV n'était lu que par celui qui l'avait
+  // importé) : tout recruteur de l'organisation lit les CV de ses viviers, jamais ceux d'une autre organisation.
   const owned = user.tenantId ? await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
-    Query.equal('cvFileId', fileId), Query.equal('tenantId', user.tenantId),
-    ...(user.role === 'admin' ? [] : [Query.equal('recruiterId', user.$id)]), Query.limit(1),
+    Query.equal('cvFileId', fileId), Query.equal('tenantId', user.tenantId), Query.limit(1),
   ]) : null
   if (!owned || owned.total === 0) return NextResponse.json({ error: 'CV introuvable' }, { status: 404 })
 

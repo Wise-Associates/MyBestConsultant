@@ -5,28 +5,31 @@ import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getOpenJobsOfTenant } from '@/lib/appwrite/jobs'
 import { viewerCanOpenJob } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { assertVivierOfferMatchesReady, deleteVivierOfferMatchesOf, saveVivierOfferScores } from '@/lib/appwrite/vivier-offer-matches'
+import { deleteVivierOfferMatchesOf } from '@/lib/appwrite/vivier-offer-matches'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { classifySourceInBackground } from '@/lib/cv-classify'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import { z } from 'zod'
 import type { CvProfile, CvExperience, CvEducation, CvLanguage } from '@/lib/cv-profile-extract'
-import { CvExportError, loadOwnVivierCv } from '@/lib/cv-export/export'
+import { compareVivierCvWithNewOffers, createVivierCvProfile, matchVivierProfile } from '@/lib/vivier-profile'
+import { startVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
+import { parseProfileStatus, vivierImportRefusalText, type ProfileStatus } from '@/lib/vivier-profile-queue'
+import { takeVivierImportSlot } from '@/lib/vivier-matching-quota'
+import { CvExportError, loadOrganisationVivierCv } from '@/lib/cv-export/export'
 import {
   cvExportErrorName, deleteCvExportsForCandidate, isCvExportStorageConfigured, loadCvExportVersions, type CvExportVersions,
 } from '@/lib/cv-export/store'
 import { vivierExportKey } from '@/lib/cv-export/stored'
 import { getEsnTemplateInfo } from '@/lib/cv-export/templates'
 import { APOLLO_PERSON_ID as MBC_APOLLO_PERSON_ID, PLAIN_EMAIL as MBC_PLAIN_EMAIL } from '@/lib/mbc-search/rules'
-import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
 import type { UserProfile } from '@/types'
-import {
-  VIVIER_MATCHING_REFUSAL, matchingOffers, offersToCompare, parseOfferScores, type OfferScore, type ProfileToScore,
-} from '@/lib/vivier-matching'
+import { canChangeVivierCv } from '@/lib/vivier-access'
+import { isDocumentId } from '@/lib/ao/access'
+import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
+import { VIVIER_MATCHING_REFUSAL, parseOfferScores, type OfferScore } from '@/lib/vivier-matching'
 
 export interface VivierCv {
   $id: string
@@ -53,6 +56,8 @@ export interface VivierCv {
   offerScores: OfferScore[]
   /** false = le profil n'a pas pu être créé à partir du CV (fichier illisible, IA indisponible) : bouton « Analyser à nouveau ». */
   profileReady: boolean
+  /** File de création des profils (ADR 0067) : en file, en cours, échec ; null hors de la file. */
+  profileStatus: ProfileStatus | null
   createdAt: string
 }
 
@@ -84,6 +89,7 @@ function docToVivierCv(d: Record<string, unknown> & { $id: string; $createdAt: s
     matchReason: (d.matchReason as string) ?? '',
     offerScores: parseOfferScores(d.offerMatchesJson as string | null),
     profileReady: !!(name || skills.length || profile.experienceSummary),
+    profileStatus: parseProfileStatus(d.profileStatus),
     createdAt: d.$createdAt,
   }
 }
@@ -103,6 +109,9 @@ function revalidateVivier(jobId: string | null) {
 async function requireVivierAccess(jobId: string | null) {
   const user = await getCurrentUser()
   if (!user || (user.role !== 'recruiter' && user.role !== 'admin') || !user.tenantId) throw new Refusal('Non autorisé')
+  // Le SDK colle l'identifiant dans l'adresse sans l'encoder : « ../ » ferait lire une autre collection (revue de sécurité
+  // du 2026-12-08). Seul un identifiant Appwrite est accepté.
+  if (jobId !== null && !isDocumentId(jobId)) throw new Refusal('Offre introuvable')
   if (jobId !== null) {
     const { databases } = createAdminClient()
     const job = await databases.getDocument(DB_ID, COLLECTIONS.JOBS, jobId).catch(err => { if (isNotFound(err)) return null; throw err })
@@ -115,14 +124,27 @@ async function requireVivierAccess(jobId: string | null) {
 }
 
 /**
- * CV de ce vivier (`jobId` null : vivier général) importé par l'appelant, ou par un recruteur de son organisation pour
- * un admin. Celui d'un autre est « introuvable », comme un CV qui n'existe pas.
+ * CV de ce vivier (`jobId` null : vivier général) de l'organisation de l'appelant, quel que soit le recruteur qui l'a
+ * importé (viviers partagés, ADR 0066 ; l'offre a été vérifiée par requireVivierAccess). Un CV d'une autre organisation
+ * ou d'un autre vivier est « introuvable », comme un CV qui n'existe pas.
  */
-async function ownVivierDoc(user: UserProfile, tenantId: string, jobId: string | null, docId: string) {
+async function organisationVivierDoc(tenantId: string, jobId: string | null, docId: string) {
+  // Identifiant Appwrite seulement, et document bien lu dans vivier_cvs : « ../../users/documents/<id> » atteignait sinon
+  // n'importe quel document de l'organisation, que « Supprimer » aurait effacé (revue de sécurité du 2026-12-08).
+  if (!isDocumentId(docId)) throw new Refusal('CV introuvable')
   const { databases } = createAdminClient()
   const doc = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId).catch(err => { if (isNotFound(err)) return null; throw err })
-  if (!doc || doc.tenantId !== tenantId || ((doc.jobId as string | null) ?? null) !== jobId || (user.role !== 'admin' && doc.recruiterId !== user.$id)) {
+  if (!doc || doc.$collectionId !== COLLECTIONS.VIVIER_CVS || doc.tenantId !== tenantId || ((doc.jobId as string | null) ?? null) !== jobId) {
     throw new Refusal('CV introuvable')
+  }
+  return doc
+}
+
+/** CV de l'organisation que l'appelant peut supprimer ou réanalyser : il l'a importé, ou il gère l'organisation (ADR 0066). */
+async function changeableVivierDoc(user: UserProfile, tenantId: string, jobId: string | null, docId: string) {
+  const doc = await organisationVivierDoc(tenantId, jobId, docId)
+  if (!canChangeVivierCv(await loadVivierViewer(user), { recruiterId: doc.recruiterId })) {
+    throw new Refusal('Seuls le recruteur qui a importé ce CV, le propriétaire et les administrateurs de l’organisation peuvent le supprimer ou relancer son analyse.')
   }
   return doc
 }
@@ -147,31 +169,29 @@ async function assertFreshUpload(fileId: string): Promise<void> {
   }
 }
 
-// Le vivier de CV d'un recruteur reste privé — un recruteur ne voit que les CV qu'il a
-// lui-même importés sur cette offre, sauf un compte admin qui voit tout le vivier du
-// tenant (demande explicite du CR : "visibles uniquement par lui — sauf admin").
-export async function getVivierForJob(jobId: string): Promise<{ cvs: VivierCv[]; error?: string }> {
+// Vivier d'une offre : tous les CV importés pour elle par les recruteurs de l'organisation (viviers partagés, ADR 0066 ;
+// avant le 2026-12-08, ceux de l'appelant seulement). L'offre elle-même n'est ouverte qu'à qui peut la voir (ADR 0043).
+/** Les 200 plus récents (`total` : tous, la page le signale au-delà). */
+export async function getVivierForJob(jobId: string): Promise<{ cvs: VivierCv[]; total: number; error?: string }> {
   try {
-    const { user } = await requireVivierAccess(jobId)
+    const { tenantId } = await requireVivierAccess(jobId)
     const { databases } = createAdminClient()
-    const queries = [Query.equal('jobId', jobId), Query.orderDesc('$createdAt'), Query.limit(200)]
-    if (user.role !== 'admin') queries.push(Query.equal('recruiterId', user.$id))
+    const queries = [Query.equal('tenantId', tenantId), Query.equal('jobId', jobId), Query.orderDesc('$createdAt'), Query.limit(200)]
     const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, queries)
 
     const cvs: VivierCv[] = res.documents.map(d => docToVivierCv(d as never))
-    return { cvs }
+    return { cvs, total: res.total }
   } catch (e) {
-    return { cvs: [], error: e instanceof Error ? e.message : 'Erreur inconnue' }
+    return { cvs: [], total: 0, error: e instanceof Error ? e.message : 'Erreur inconnue' }
   }
 }
 
-/** Vivier général : CV importés sans offre, privés comme ceux d'une offre ; les 500 plus récents (`total` : tous). */
+/** Vivier général : CV importés sans offre par les recruteurs de l'organisation (ADR 0066) ; les 500 plus récents (`total` : tous). */
 export async function getGeneralVivier(): Promise<{ cvs: VivierCv[]; total: number; error?: string }> {
   try {
-    const { user, tenantId } = await requireVivierAccess(null)
+    const { tenantId } = await requireVivierAccess(null)
     const { databases } = createAdminClient()
     const queries = [Query.equal('tenantId', tenantId), Query.isNull('jobId'), Query.orderDesc('$createdAt'), Query.limit(500)]
-    if (user.role !== 'admin') queries.push(Query.equal('recruiterId', user.$id))
     const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, queries)
     return { cvs: res.documents.map(d => docToVivierCv(d as never)), total: res.total }
   } catch (e) {
@@ -179,43 +199,83 @@ export async function getGeneralVivier(): Promise<{ cvs: VivierCv[]; total: numb
   }
 }
 
-// Appelée juste après l'upload direct-navigateur du fichier vers le bucket VIVIER_CVS — enregistre la référence en
-// base, crée le profil puis lance le Matching IA (best-effort, ne doit jamais faire échouer l'import). `jobId` null :
-// vivier général, CV comparé aux offres ouvertes ; `notice` dit alors pourquoi il ne l'a pas été.
-export async function attachVivierCv(jobIdInput: string | null, fileIdInput: string, fileNameInput: string): Promise<{ id?: string; cv?: VivierCv; notice?: string; error?: string }> {
+// Appelée juste après l'envoi du fichier par le navigateur au bucket VIVIER_CVS : enregistre le CV, sans appel d'IA, avec
+// son profil en file (ADR 0067). Les profils sont créés ensuite par la file du serveur (startVivierProfiles), même si la
+// page est quittée. `jobId` null : vivier général. Adresse vérifiée et une place du quota du jour par CV
+// (takeVivierImportSlot) ; un refus supprime le fichier tout juste envoyé et dit à la page d'arrêter l'envoi (`stop`).
+export async function registerVivierCv(jobIdInput: string | null, fileIdInput: string, fileNameInput: string): Promise<{ cv?: VivierCv; error?: string; stop?: true }> {
   try {
     const input = attachInput.safeParse({ jobId: jobIdInput, fileId: fileIdInput, fileName: fileNameInput })
     if (!input.success) throw new Refusal('Import impossible : fichier non reconnu.')
     const { jobId, fileId, fileName } = input.data
     const { user, tenantId } = await requireVivierAccess(jobId)
     await assertFreshUpload(fileId)
-    const { databases } = createAdminClient()
+    const { databases, storage } = createAdminClient()
+    const refusal = await takeVivierImportSlot(tenantId, !!user.emailVerification)
+    if (refusal) {
+      // Fichier envoyé par le navigateur, rattaché à aucun CV (assertFreshUpload) : il ne doit pas rester dans le bucket.
+      await storage.deleteFile(BUCKETS.VIVIER_CVS, fileId).catch(err =>
+        console.error('[vivier] fichier d\'un import refusé non supprimé', fileId, err instanceof Error ? err.message : String(err)))
+      return { error: vivierImportRefusalText(refusal), stop: true }
+    }
     const doc = await databases.createDocument(DB_ID, COLLECTIONS.VIVIER_CVS, ID.unique(), {
       tenantId,
       recruiterId: user.$id,
       jobId,
       cvFileId: fileId,
       fileName,
+      profileStatus: 'pending' satisfies ProfileStatus,
+      profileAttempts: 0,
     })
-
-    // Profil créé automatiquement à partir du CV (identité, compétences, expériences…) puis Matching IA.
-    const profile = await buildProfile(doc.$id, fileId)
-    const notice = profile ? await matchProfile(user, tenantId, jobId, doc.$id, profile) : null
-    // Classification du CV (ADR 0044), en arrière-plan : jamais bloquante.
-    after(() => classifySourceInBackground('vivier', doc.$id))
-
     revalidateVivier(jobId)
-    const fresh = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, doc.$id)
-    return { id: doc.$id, cv: docToVivierCv(fresh as never), notice: notice ?? undefined }
+    return { cv: docToVivierCv(doc as never) }
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Erreur lors de l\'import' }
+    if (e instanceof Refusal) return { error: e.message }
+    // « Unknown attribute » : structure de la base pas encore mise à jour (schema:push, ADR 0067).
+    console.error('[vivier] CV non enregistré', e instanceof Error ? e.message : String(e))
+    return { error: 'Import impossible pour le moment : réessayez dans quelques instants.' }
+  }
+}
+
+/**
+ * Lance la création des profils en file de l'organisation, après la réponse : elle continue si la page est quittée (le
+ * cron reprend un passage interrompu). Appelée par la page une fois les fichiers envoyés.
+ */
+export async function startVivierProfiles(): Promise<{ error?: string }> {
+  try {
+    const { tenantId } = await requireVivierAccess(null)
+    startVivierProfileQueue(tenantId, 'import', after)
+    return {}
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Création des profils impossible pour le moment.' }
+  }
+}
+
+const stateInput = z.array(z.string().refine(isDocumentId)).max(100)
+
+/** État des CV `ids` de l'organisation (la page relit ceux dont le profil est en cours de création). */
+export async function getVivierCvsState(idsInput: unknown): Promise<{ cvs?: VivierCv[]; error?: string }> {
+  try {
+    const ids = stateInput.safeParse(idsInput)
+    if (!ids.success) throw new Refusal('Demande invalide : rechargez la page.')
+    if (ids.data.length === 0) return { cvs: [] }
+    const { tenantId } = await requireVivierAccess(null)
+    const { databases } = createAdminClient()
+    const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
+      Query.equal('$id', ids.data), Query.equal('tenantId', tenantId), Query.limit(ids.data.length),
+    ])
+    return { cvs: res.documents.map(d => docToVivierCv(d as never)) }
+  } catch (e) {
+    if (e instanceof Refusal) return { error: e.message }
+    console.error('[vivier] état des CV illisible', e instanceof Error ? e.message : String(e))
+    return { error: 'État des profils illisible pour le moment.' }
   }
 }
 
 const mbcProfileInput = z.object({
   jobId: z.string().min(1).max(36).nullable(),
   profile: z.object({
-    /** Personne chez Apollo : repère le profil dans les recherches suivantes (« Dans votre vivier »). */
+    /** Personne chez Apollo : repère le profil dans les recherches suivantes (« Dans un vivier »). */
     apolloId: z.string().regex(MBC_APOLLO_PERSON_ID).optional(),
     name: z.string().trim().min(1).max(200),
     title: z.string().trim().max(200),
@@ -234,7 +294,7 @@ const mbcProfileInput = z.object({
  * « Ajouter au vivier » de MBC Search : un profil révélé devient un CV du vivier (général, ou d'une offre avec
  * « Associer à une offre ») sans fichier, puis passe au Matching IA comme un CV importé. Le profil vient du navigateur
  * (il ne vaut que pour le vivier de celui qui l'ajoute, comme un CV qu'il importerait) ; son identifiant Apollo
- * permet de le signaler « dans votre vivier » dans les recherches suivantes.
+ * permet de le signaler « Dans un vivier » de l'organisation dans les recherches suivantes.
  */
 export async function addMbcProfileToVivier(input: unknown): Promise<{ id?: string; notice?: string; error?: string }> {
   try {
@@ -243,12 +303,19 @@ export async function addMbcProfileToVivier(input: unknown): Promise<{ id?: stri
     const { jobId, profile: p } = parsed.data
     const { user, tenantId } = await requireVivierAccess(jobId)
     const { databases } = createAdminClient()
+    // Viviers partagés (ADR 0066) : déjà importé par un collègue, le profil n'est pas ajouté une seconde fois.
     const same = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
-      Query.equal('tenantId', tenantId), Query.equal('recruiterId', user.$id),
+      Query.equal('tenantId', tenantId),
       jobId === null ? Query.isNull('jobId') : Query.equal('jobId', jobId),
-      p.email ? Query.equal('candidateEmail', p.email) : Query.equal('candidateName', p.name), Query.limit(1),
+      p.email ? Query.equal('candidateEmail', p.email) : Query.equal('candidateName', p.name),
+      Query.select(['$id', 'recruiterId']), Query.limit(1),
     ])
-    if (same.total > 0) throw new Refusal(jobId === null ? 'Ce profil est déjà dans votre vivier.' : 'Ce profil est déjà dans le vivier de cette offre.')
+    const existing = same.documents[0]
+    if (existing) {
+      const owner = existing.recruiterId as string
+      const where = owner === user.$id ? 'votre vivier' : `le vivier de ${(await loadOwnerNames([owner]))?.[owner] || 'un collègue'}`
+      throw new Refusal(jobId === null ? `Ce profil est déjà dans ${where}.` : `Ce profil est déjà dans le vivier de cette offre (${where}).`)
+    }
 
     const cvProfile: CvProfile = {
       skills: [],
@@ -281,7 +348,7 @@ export async function addMbcProfileToVivier(input: unknown): Promise<{ id?: stri
       cvProfileJson: JSON.stringify(cvProfile),
       ...(p.apolloId ? { apolloId: p.apolloId } : {}),
     })
-    const notice = await matchProfile(user, tenantId, jobId, doc.$id, cvProfile)
+    const notice = await matchVivierProfile(tenantId, !!user.emailVerification, jobId, doc.$id, cvProfile)
     after(() => classifySourceInBackground('vivier', doc.$id))
     revalidateVivier(jobId)
     return { id: doc.$id, notice: notice ?? undefined }
@@ -292,78 +359,6 @@ export async function addMbcProfileToVivier(input: unknown): Promise<{ id?: stri
   }
 }
 
-/** Extraction du profil, best-effort : un CV reste importé et consultable même si l'analyse échoue (null). */
-async function buildProfile(docId: string, fileId: string): Promise<CvProfile | null> {
-  try {
-    const { databases } = createAdminClient()
-    const { extractCvProfile } = await import('@/lib/cv-profile-extract')
-    const profile = await extractCvProfile(fileId, BUCKETS.VIVIER_CVS)
-    if (!profile) return null
-    await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId, {
-      cvProfileJson: JSON.stringify(profile),
-      candidateName: profile.candidateName ?? '',
-      candidateEmail: profile.candidateEmail ?? '',
-      candidatePhone: profile.candidatePhone ?? '',
-    })
-    return profile
-  } catch {
-    return null
-  }
-}
-
-/**
- * Matching IA du CV, best-effort comme l'analyse : sur l'offre de son vivier, ou sur les offres ouvertes (vivier
- * général : raison d'un refus ou d'un échec, le CV restant à comparer par « Synchroniser »).
- */
-async function matchProfile(user: UserProfile, tenantId: string, jobId: string | null, docId: string, profile: CvProfile): Promise<string | null> {
-  if (jobId !== null) {
-    const { matchVivierCvAgainstJob } = await import('@/lib/matching-core')
-    await matchVivierCvAgainstJob(jobId, docId, profile).catch(() => undefined)
-    return null
-  }
-  try {
-    return await compareWithNewOffers(user, tenantId, docId, profile)
-  } catch (e) {
-    console.error('Vivier : comparaison aux offres après l\'analyse du CV en échec :', e instanceof Error ? e.message : e)
-    return VIVIER_MATCHING_REFUSAL.failed
-  }
-}
-
-/**
- * Vivier général : compare le CV aux offres ouvertes qu'il n'a pas encore rencontrées et enregistre les scores.
- * null : comparé, ou aucune offre nouvelle ; sinon la raison, affichée au recruteur.
- */
-async function compareWithNewOffers(user: UserProfile, tenantId: string, docId: string, profile: ProfileToScore): Promise<string | null> {
-  const { databases } = createAdminClient()
-  const [offers, doc] = await Promise.all([getOpenJobsOfTenant(tenantId), databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)])
-  const toCompare = offersToCompare(parseOfferScores(doc.offerMatchesJson as string | null), offers)
-  if (toCompare.length === 0) return null
-
-  await assertVivierOfferMatchesReady()
-  const refusal = await matchingSlot(user, tenantId)
-  if (refusal) return refusal
-  // Le texte du CV, comme toute notation (ADR 0029) ; le profil extrait seulement sans texte à lire.
-  const { scoreCvAgainstOffers, vivierCvText } = await import('@/lib/matching-core')
-  const cvText = await vivierCvText(doc.cvFileId as string | undefined, profile)
-  const { scores, failed } = await scoreCvAgainstOffers(cvText, toCompare.map(j => ({
-    $id: j.$id, title: j.title ?? '', skills: j.skills, location: j.location ?? '', description: j.description ?? '',
-  })))
-
-  // Scores du CV et correspondances lues par le Matching IA des offres (ADR 0026), CV relu juste avant l'écriture.
-  const openIds = new Set(offers.map(o => o.$id))
-  const merged = await saveVivierOfferScores(tenantId, docId, scores, openIds)
-  if (!failed) return null
-  return matchingOffers(merged, openIds).length > 0 ? VIVIER_MATCHING_REFUSAL.partial : VIVIER_MATCHING_REFUSAL.failed
-}
-
-/** Place du quota pour comparer un CV (vivier-matching-quota.ts) ; refus : message de la page du vivier. */
-async function matchingSlot(user: UserProfile, tenantId: string): Promise<string | null> {
-  const refused = await takeVivierMatchingSlot(tenantId, !!user.emailVerification)
-  if (!refused) return null
-  if (refused.kind === 'organisation') return VIVIER_MATCHING_REFUSAL.organisation(refused.limit)
-  return VIVIER_MATCHING_REFUSAL[refused.kind]
-}
-
 /**
  * « Synchroniser » (fenêtre des CV sans offre correspondante, vivier général) : compare un CV aux offres ouvertes
  * publiées depuis sa dernière comparaison. Appelée CV par CV par la fenêtre ; `error` : raison d'un refus ou d'un
@@ -372,9 +367,9 @@ async function matchingSlot(user: UserProfile, tenantId: string): Promise<string
 export async function syncVivierCvMatching(docId: string): Promise<{ cv?: VivierCv; error?: string }> {
   try {
     const { user, tenantId } = await requireVivierAccess(null)
-    const before = docToVivierCv((await ownVivierDoc(user, tenantId, null, docId)) as never)
+    const before = docToVivierCv((await organisationVivierDoc(tenantId, null, docId)) as never)
     if (!before.profileReady) return { error: 'Le profil de ce CV n’a pas pu être créé : relancez son analyse depuis sa fiche.' }
-    const refusal = await compareWithNewOffers(user, tenantId, docId, before)
+    const refusal = await compareVivierCvWithNewOffers(tenantId, !!user.emailVerification, docId, before)
     const { databases } = createAdminClient()
     return { cv: docToVivierCv((await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)) as never), error: refusal ?? undefined }
   } catch (e) {
@@ -384,19 +379,25 @@ export async function syncVivierCvMatching(docId: string): Promise<{ cv?: Vivier
   }
 }
 
-// « Analyser à nouveau » : relance la création du profil pour un CV dont l'analyse a échoué.
+// « Analyser à nouveau » : relance la création du profil pour un CV dont l'analyse a échoué (hors de la file, ou
+// « Échec » après ses essais automatiques, ADR 0067).
 export async function reanalyseVivierCv(jobId: string | null, docId: string): Promise<{ cv?: VivierCv; notice?: string; error?: string }> {
   try {
     const { user, tenantId } = await requireVivierAccess(jobId)
     const { databases } = createAdminClient()
-    const doc = await ownVivierDoc(user, tenantId, jobId, docId)
+    const doc = await changeableVivierDoc(user, tenantId, jobId, docId)
+    const current = docToVivierCv(doc as never)
+    if (current.profileStatus === 'pending' || current.profileStatus === 'processing') return { error: 'Le profil de ce CV est en cours de création.' }
     // Seulement pour un CV dont l'analyse a échoué (bouton affiché dans ce cas) : chaque analyse est un appel à l'IA.
-    if (docToVivierCv(doc as never).profileReady) return { error: 'Le profil de ce CV est déjà créé.' }
-    const profile = await buildProfile(docId, doc.cvFileId as string)
-    if (!profile) return { error: 'Le CV n’a pas pu être analysé (fichier illisible ou service IA indisponible). Réessayez dans un instant.' }
-    const notice = await matchProfile(user, tenantId, jobId, docId, profile)
+    if (current.profileReady && current.profileStatus === null) return { error: 'Le profil de ce CV est déjà créé.' }
+    // Un appel d'IA de plus : même place du quota qu'un import (ADR 0067).
+    const refusal = await takeVivierImportSlot(tenantId, !!user.emailVerification)
+    if (refusal) return { error: vivierImportRefusalText(refusal) }
+    const created = await createVivierCvProfile(doc, !!user.emailVerification, 'after')
+    if (!created.ok) return { error: 'Le CV n’a pas pu être analysé (fichier illisible ou service IA indisponible). Réessayez dans un instant.' }
+    if (current.profileStatus === 'failed') await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId, { profileStatus: null })
     revalidateVivier(jobId)
-    return { cv: docToVivierCv((await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)) as never), notice: notice ?? undefined }
+    return { cv: docToVivierCv((await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)) as never), notice: created.notice ?? undefined }
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erreur lors de l\'analyse' }
   }
@@ -406,7 +407,7 @@ export async function deleteVivierCv(jobId: string | null, docId: string): Promi
   try {
     const { user, tenantId } = await requireVivierAccess(jobId)
     const { databases, storage } = createAdminClient()
-    const doc = await ownVivierDoc(user, tenantId, jobId, docId)
+    const doc = await changeableVivierDoc(user, tenantId, jobId, docId)
 
     // Ses versions « Format ESN » partent avant lui (données personnelles, ADR 0016) : si elles restent, le CV aussi.
     const exportKey = vivierExportKey(docId)
@@ -450,8 +451,8 @@ export async function deleteVivierCv(jobId: string | null, docId: string): Promi
 }
 
 /**
- * Versions « Format ESN » d'un CV de son vivier, pour la fenêtre d'export (ADR 0016) : seul le recruteur qui l'a
- * importé les voit, comme le CV lui-même (organisation et compte de la session).
+ * Versions « Format ESN » d'un CV des viviers de l'organisation, pour la fenêtre d'export (ADR 0016) : tout recruteur
+ * de l'organisation de la session, comme le CV lui-même (viviers partagés, ADR 0066).
  */
 export async function getVivierCvExportVersions(cvId: string): Promise<CvExportVersions> {
   const storage = isCvExportStorageConfigured()
@@ -462,7 +463,7 @@ export async function getVivierCvExportVersions(cvId: string): Promise<CvExportV
   if (!key) return { versions: [], storage, error: 'CV introuvable.' }
   let cvFileId: string
   try {
-    cvFileId = (await loadOwnVivierCv(cvId, { tenantId: user.tenantId, userId: user.$id })).cvFileId
+    cvFileId = (await loadOrganisationVivierCv(cvId, user.tenantId)).cvFileId
   } catch (err) {
     if (err instanceof CvExportError) return { versions: [], storage, error: err.message }
     console.error('[vivier] CV illisible pour les versions « Format ESN »', cvId, cvExportErrorName(err))

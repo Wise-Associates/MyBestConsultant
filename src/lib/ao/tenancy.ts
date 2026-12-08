@@ -78,6 +78,8 @@ const COUNTER_PREFIX = {
   aoSocialOrg: 'so', aoSocialAll: 'sb',
   // Notation des candidats d'une offre sur les critères propres d'un recruteur (ADR 0061 phase 3) : par organisation, pour toutes.
   criteriaJudgeOrg: 'kj', criteriaJudgeAll: 'kk',
+  // CV importés dans les viviers (ADR 0067) : par organisation, pour toutes.
+  vivierImportOrg: 'vi', vivierImportAll: 'vj',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 

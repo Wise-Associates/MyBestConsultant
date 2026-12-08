@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { isDocumentId } from '@/lib/ao/access'
 import { Mail, Phone, FileText, Briefcase, GraduationCap } from 'lucide-react'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import { BackLink } from '@/components/recruiter/back-link'
@@ -18,6 +19,8 @@ export default async function CandidatePreviewPage({ params }: { params: Promise
 
   if (source === 'application') redirect(`/recruiter/candidates/${id}`)
   if (source !== 'pool' && source !== 'vivier') notFound()
+  // Identifiant Appwrite seulement : le SDK le colle dans l'adresse sans l'encoder (« ../ » lirait une autre collection).
+  if (!isDocumentId(id)) notFound()
 
   const { databases } = createAdminClient()
 
@@ -43,9 +46,9 @@ export default async function CandidatePreviewPage({ params }: { params: Promise
   } else {
     let doc
     try { doc = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, id) } catch { notFound() }
-    // Un vivier est personnel (décision du 2026-11-03) : le recruteur qui a importé le CV, ou un admin de l'organisation,
-    // comme sur la page du vivier ; pour tout autre, introuvable.
-    if (doc.tenantId !== user.tenantId || (user.role !== 'admin' && doc.recruiterId !== user.$id)) notFound()
+    // Viviers partagés par l'organisation (ADR 0066, 2026-12-08) : tout recruteur de l'organisation ouvre la fiche, qui
+    // dit de quel vivier vient le CV ; un CV d'une autre organisation est introuvable.
+    if (!user.tenantId || doc.$collectionId !== COLLECTIONS.VIVIER_CVS || doc.tenantId !== user.tenantId) notFound()
     const owner = doc.recruiterId ? await databases.getDocument(DB_ID, COLLECTIONS.USERS, doc.recruiterId as string).catch(err => {
       if (isNotFound(err)) return null
       throw err

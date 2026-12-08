@@ -272,7 +272,7 @@ export async function searchMbcProfiles(input: unknown): Promise<{
   // Ce que l'organisation a déjà payé et ce qui est déjà dans le vivier : facultatif, la liste s'affiche sans.
   const ids = found.profiles.map(x => x.id)
   // Lus séparément : une lecture en échec ne prive pas de l'autre.
-  const [revealed, inVivier] = await Promise.allSettled([storedReveals(user.tenantId, ids, new Date()), vivierTargetsOf(user.tenantId, user.$id, ids)])
+  const [revealed, inVivier] = await Promise.allSettled([storedReveals(user.tenantId, ids, new Date()), vivierTargetsOf(user.tenantId, ids)])
   if (revealed.status === 'fulfilled') found = { ...found, revealed: revealed.value }
   else console.error('[mbc-search] profils déjà révélés illisibles', revealed.reason instanceof Error ? revealed.reason.message : String(revealed.reason))
   if (inVivier.status === 'fulfilled') found = { ...found, inVivier: inVivier.value }

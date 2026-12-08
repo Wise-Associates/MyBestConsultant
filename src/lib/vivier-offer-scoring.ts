@@ -37,8 +37,6 @@ const FIELDS = ['$id', '$createdAt', 'tenantId', 'jobId', 'recruiterId', 'cvFile
 export interface VivierPassOptions {
   /** Organisation de l'appelant : l'offre doit être l'une de ses offres ouvertes. */
   tenantId: string
-  /** Profil (users.$id) du recruteur dont le vivier est noté ; absent : les viviers de tous les recruteurs de l'organisation. */
-  ownerId?: string
   /** Place du quota prise avant l'appel d'IA de chaque CV (vivier-matching-quota.ts) ; un refus arrête le passage. */
   takeSlot: () => Promise<VivierSlotRefusal | null>
   now?: Date
@@ -59,7 +57,8 @@ function readyProfile(doc: Models.Document): CvProfile | null {
   return ready ? profile as CvProfile : null
 }
 
-const ownerQueries = (opts: VivierPassOptions) => [Query.equal('tenantId', opts.tenantId), ...(opts.ownerId ? [Query.equal('recruiterId', opts.ownerId)] : [])]
+// Viviers de tous les recruteurs de l'organisation (viviers partagés, ADR 0066).
+const ownerQueries = (opts: VivierPassOptions) => [Query.equal('tenantId', opts.tenantId)]
 
 /** Vivier de l'offre : CV au profil créé, sans score pour elle ou noté sur d'anciens critères, les plus récents d'abord. */
 async function offerVivierToScore(jobId: string, opts: VivierPassOptions, fingerprint: string | null, now: Date): Promise<ToScore[]> {
@@ -91,7 +90,7 @@ async function generalVivierToScore(job: Models.Document, criteria: OfferCriteri
     if (profile && isSettled(doc.$createdAt, now) && needsOfferScoring(stored, fingerprint)) picked.push({ doc, profile, general: true })
   }
 
-  const scope: VivierSearchScope = { tenantId: opts.tenantId, ownerId: opts.ownerId }
+  const scope: VivierSearchScope = { tenantId: opts.tenantId }
   const offer = { title: String(job.title ?? ''), skills: (job.skills as string[]) ?? [], location: offerLocation(offerDetails(job)) }
   const filtered = await prefilterVivier(offer, scope, criteria)
   if (filtered && filtered.found > 0) {

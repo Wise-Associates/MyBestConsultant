@@ -16,6 +16,8 @@ describe('formules et droits des organisations', () => {
     assert.ok(FEATURES.every(f => STANDARD_ENTITLEMENTS.features[f]))
     assert.deepEqual(STANDARD_ENTITLEMENTS.dailyQuotas, {
       mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, vivierMatching: 200, interviewAi: 500,
+      // Nouveau le 2026-12-08 (ADR 0067) : les imports dans les viviers n'avaient pas de limite.
+      vivierImport: 300,
     })
   })
 

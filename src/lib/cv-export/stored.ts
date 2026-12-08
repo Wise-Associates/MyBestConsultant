@@ -22,11 +22,11 @@ export function vivierExportKey(cvId: string): string | null {
 }
 
 /**
- * Seul le recruteur qui a importé un CV du vivier l'exporte ou relit ses versions, comme seul il le voit dans son vivier
- * (ownVivierDoc, src/app/recruiter/vivier/actions.ts) : même organisation et même recruteur.
+ * Tout recruteur de l'organisation exporte un CV de ses viviers ou relit ses versions, comme il le voit dans les viviers
+ * partagés (ADR 0066 ; avant le 2026-12-08, celui qui l'avait importé seulement). Un CV d'une autre organisation : non.
  */
-export function ownsVivierCv(doc: { tenantId?: unknown; recruiterId?: unknown }, owner: { tenantId: string; userId: string }): boolean {
-  return !!owner.tenantId && !!owner.userId && doc.tenantId === owner.tenantId && doc.recruiterId === owner.userId
+export function inOrganisationVivier(doc: { tenantId?: unknown }, tenantId: string): boolean {
+  return !!tenantId && doc.tenantId === tenantId
 }
 
 export type LangChoice = 'both' | 'fr' | 'en'

@@ -10,6 +10,12 @@ import { FolderOpen, Brain } from 'lucide-react'
 import { VivierClient } from '../vivier-client'
 import { BUCKETS } from '@/lib/appwrite/config'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
+import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
+import { after } from 'next/server'
+import { resumeVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
+
+// File des profils lancée après la réponse (import, ouverture de la page) : 300 s comme la page des viviers (ADR 0067).
+export const maxDuration = 300
 
 export default async function VivierPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params
@@ -20,7 +26,9 @@ export default async function VivierPage({ params }: { params: Promise<{ jobId: 
   // Offre de l'organisation ; un recruteur membre, les siennes seulement (ADR 0043).
   if (!job || job.tenantId !== user.tenantId || (user.role === 'recruiter' && !viewerCanOpenJob(job, await loadOfferViewer(user)))) notFound()
 
-  const [{ cvs, error }, cvExport] = await Promise.all([getVivierForJob(jobId), recruiterCvExportAccess(user)])
+  const [{ cvs, total, error }, cvExport, viewer] = await Promise.all([getVivierForJob(jobId), recruiterCvExportAccess(user), loadVivierViewer(user)])
+  const ownerNames = await loadOwnerNames(cvs.map(cv => cv.recruiterId))
+  await resumeVivierProfileQueue(user.tenantId, after)
 
   return (
     <div className="relative" style={{
@@ -42,16 +50,19 @@ export default async function VivierPage({ params }: { params: Promise<{ jobId: 
               <FolderOpen className="h-6 w-6" style={{ color: 'var(--color-primary)' }} />
             </div>
             <div>
-              <h1 style={{ color: 'var(--hero-fg)', fontWeight: 300, fontSize: '1.75rem' }}>Mon vivier de CV</h1>
-              <p className="text-sm mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{job.title} · visible uniquement par vous{user.role === 'admin' ? ' (et les administrateurs)' : ''}</p>
+              <h1 style={{ color: 'var(--hero-fg)', fontWeight: 300, fontSize: '1.75rem' }}>Vivier de l’offre</h1>
+              <p className="text-sm mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{job.title} · CV partagés avec les recruteurs de votre organisation</p>
             </div>
           </div>
         </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-10">
-        <VivierClient jobId={jobId} bucketId={BUCKETS.VIVIER_CVS} initialCvs={cvs} loadError={error} isAdmin={user.role === 'admin'} currentUserId={user.$id}
+        <VivierClient jobId={jobId} bucketId={BUCKETS.VIVIER_CVS} initialCvs={cvs} loadError={error} viewer={viewer} ownerNames={ownerNames}
           cvExport={cvExport.access} cvExportError={cvExport.error} />
+        {total > cvs.length && (
+          <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>Les {cvs.length} CV les plus récents sont affichés, sur {total}.</p>
+        )}
       </div>
 
       <style>{`

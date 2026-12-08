@@ -221,13 +221,13 @@ export async function scoreCvAgainstOffers(cvText: string, offers: OfferToScore[
 const VIVIER_FIELDS = ['$id', '$createdAt', '$updatedAt', 'tenantId', 'jobId', 'recruiterId', 'candidateName', 'fileName', 'candidateEmail', 'cvFileId', 'matchScore', 'matchReason']
 
 // Combined, ranked results for the Matching page — 3 populations: job_matches (pool,
-// candidates who haven't applied), vivier_cvs (CVs of `vivierOwner` in this job's vivier, or in their general vivier
-// when the CV was scored for this job: rows of vivier_offer_matches, ADR 0026 — every score since ADR 0065), and applications
+// candidates who haven't applied), vivier_cvs (CVs of the organisation's recruiters in this job's vivier, or in their
+// general viviers when the CV was scored for this job: rows of vivier_offer_matches, ADR 0026 — every score since ADR 0065), and applications
 // (candidates who actually applied — scored by the automatic matching that runs on every new application, incl.
 // profiles proposed by headhunters). Every list is read in full, page by page: a capped read silently dropped people.
 // `tenantId` = the caller's organisation: a job shared by the platform has the viviers of every organisation.
-// `vivierOwner` = profile (users.$id) of the recruiter whose viviers are shown — a vivier is personal, no colleague sees
-// it (decision of 2026-11-03) — or null for all of the organisation's (platform admin, as on the vivier page).
+// Viviers shared by the organisation (ADR 0066, 2026-12-08; before, a recruiter saw only the CVs they had imported):
+// every vivier CV of `tenantId` is shown, each with the name of the recruiter who imported it (`vivierOwner`).
 // `weights` : poids du recruteur qui regarde (scoring-weights.ts) ; scores recalculés à partir de leurs jugements, puis
 // classés. Absents : scores enregistrés (poids par défaut).
 /** Compétences d'un profil (cvProfileJson), 15 au plus ; profil illisible : aucune. */
@@ -242,7 +242,7 @@ function profileSkills(json: unknown): string[] {
 }
 
 export async function getJobMatches(
-  jobId: string, tenantId: string, vivierOwner: string | null, weights?: RecruiterWeights,
+  jobId: string, tenantId: string, weights?: RecruiterWeights,
   /** Poids propres à certains candidats, par clé candidateWeightsKey (ADR 0049), par-dessus `weights`. */
   candidateWeights: Record<string, WeightsOverride> = {},
   /** Offre notée sur ses critères (ADR 0061) : critères du recruteur et jugements pour leurs libellés (criteria-view.ts). */
@@ -256,7 +256,7 @@ export async function getJobMatches(
   // Offre partagée par la plateforme : chaque organisation y ajoute ses candidats (« Ajouter dans le funnel ») ; seules
   // les siennes et les candidatures directes à l'offre (tenantId '') sont montrées, jamais celles d'une autre.
   const appQueries = [Query.equal('jobId', jobId), ...(jobDoc?.tenantId === '' ? [Query.equal('tenantId', [tenantId, ''])] : [])]
-  const ownVivier = [Query.equal('tenantId', tenantId), ...(vivierOwner ? [Query.equal('recruiterId', vivierOwner)] : [])]
+  const ownVivier = [Query.equal('tenantId', tenantId)]
 
   const [poolDocs, vivierDocs, generalRows, appDocs] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.orderDesc('score')]),
@@ -264,8 +264,7 @@ export async function getJobMatches(
     listVivierOfferMatches(jobId, tenantId),
     listAllDocuments(databases, DB_ID, COLLECTIONS.APPLICATIONS, appQueries),
   ])
-  // Organisation, recruteur et vivier général vérifiés sur le CV : les lignes portent sur tous les CV de l'organisation,
-  // seuls ceux de `vivierOwner` sont gardés ; une ligne d'un CV supprimé depuis est écartée.
+  // Organisation et vivier général vérifiés sur le CV ; une ligne d'un CV supprimé depuis est écartée.
   const generalCvs = new Map((await listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', generalRows.map(r => r.vivierCvId), [
     ...ownVivier, Query.isNull('jobId'), Query.select(VIVIER_FIELDS),
   ])).map(d => [d.$id, d]))

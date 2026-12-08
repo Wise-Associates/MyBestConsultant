@@ -14,7 +14,7 @@ import {
 import { findLeaks, leakMessage, leakTerms } from './leak-check'
 import { extractionPrompt, translationPrompt } from './prompt'
 import { renderCv } from './render'
-import { ownsVivierCv } from './stored'
+import { inOrganisationVivier } from './stored'
 import type { EsnTemplate } from './templates'
 import type { AnonymizationMode, CvLang } from './types'
 
@@ -102,17 +102,11 @@ async function loadCandidate(candidateId: string): Promise<Candidate> {
   return { firstName: str(doc.firstName), lastName: str(doc.lastName), email: str(doc.email), phone: str(doc.phone), cvFileId, bucket: BUCKETS.CVS }
 }
 
-/** Recruteur qui exporte un CV de son vivier : organisation et compte lus dans la session. */
-export interface VivierOwner {
-  tenantId: string
-  userId: string
-}
-
 /**
- * CV du vivier d'un recruteur : seul celui qui l'a importé l'exporte, comme seul il le voit dans son vivier
- * (ownVivierDoc, src/app/recruiter/vivier/actions.ts). Le CV d'un autre est « introuvable », comme s'il n'existait pas.
+ * CV des viviers de l'organisation `tenantId` (lue dans la session) : tout recruteur de l'organisation l'exporte, comme
+ * il le voit dans les viviers partagés (ADR 0066). Un CV d'une autre organisation est « introuvable ».
  */
-export async function loadOwnVivierCv(cvId: string, owner: VivierOwner): Promise<Candidate> {
+export async function loadOrganisationVivierCv(cvId: string, tenantId: string): Promise<Candidate> {
   const { databases } = createAdminClient()
   let doc: Record<string, unknown>
   try {
@@ -121,7 +115,7 @@ export async function loadOwnVivierCv(cvId: string, owner: VivierOwner): Promise
     if (err instanceof AppwriteException && err.code === 404) throw new CvExportError('CV introuvable.', 404)
     throw err
   }
-  if (!ownsVivierCv(doc, owner)) throw new CvExportError('CV introuvable.', 404)
+  if (!inOrganisationVivier(doc, tenantId)) throw new CvExportError('CV introuvable.', 404)
   const cvFileId = typeof doc.cvFileId === 'string' ? doc.cvFileId : ''
   if (!cvFileId) throw new CvExportError('Ce profil n\'a pas de fichier CV.', 404)
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -225,9 +219,9 @@ export async function exportCandidateCv(candidateId: string, options: CvExportOp
   return exportCv(candidateId, await loadCandidate(candidateId), options, template, beforeAi)
 }
 
-/** Même dossier pour un CV du vivier de `owner` (vérifié : seul celui qui l'a importé l'exporte). */
-export async function exportVivierCv(cvId: string, owner: VivierOwner, options: CvExportOptions, template: EsnTemplate, beforeAi?: () => Promise<void>): Promise<CvExportResult> {
-  const cv = await loadOwnVivierCv(cvId, owner)
+/** Même dossier pour un CV des viviers de l'organisation `tenantId` (vérifié avant tout appel d'IA). */
+export async function exportVivierCv(cvId: string, tenantId: string, options: CvExportOptions, template: EsnTemplate, beforeAi?: () => Promise<void>): Promise<CvExportResult> {
+  const cv = await loadOrganisationVivierCv(cvId, tenantId)
   // Sans nom connu, seule l'IA qui rédige le dossier dirait quel nom retirer : le contrôle des fuites, qui cherche le
   // nom indépendamment d'elle, n'aurait rien à chercher. Refusé avant le quota et l'IA.
   if (!cv.firstName && !cv.lastName) {

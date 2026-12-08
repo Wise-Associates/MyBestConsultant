@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { FRESHNESS, RISING_RECENT_MONTHS, cvStatsView, sinceFilter } from './cv-stats'
 import {
   MAX_PAGE, freshnessRange, meiliString, pageFromParam, parseSelection, selectionFilter, selectionParams, selectionTitle, statProfilesHref,
+  statsHref, statsPerimeterOf,
   type StatSelection,
 } from './cv-stats-selection'
 
@@ -116,5 +117,26 @@ describe('sélection des profils d’un nombre des statistiques', () => {
     assert.equal(pageFromParam('3'), 3)
     assert.equal(pageFromParam(String(MAX_PAGE)), MAX_PAGE)
     for (const v of [undefined, '', '0', '-1', '2.5', String(MAX_PAGE + 1), '1e3', ['2']]) assert.equal(pageFromParam(v), 1, String(v))
+  })
+})
+
+describe('périmètre des statistiques des recruteurs (viviers partagés, ADR 0066)', () => {
+  it('base candidats, mon vivier ou viviers de l’organisation, pour un recruteur rattaché à une organisation', () => {
+    assert.equal(statsPerimeterOf(undefined, true), 'pool')
+    assert.equal(statsPerimeterOf('vivier', true), 'vivier')
+    assert.equal(statsPerimeterOf('organisation', true), 'organisation')
+  })
+
+  it('sans organisation, ou valeur inconnue ou répétée : la base candidats', () => {
+    assert.equal(statsPerimeterOf('organisation', false), 'pool')
+    assert.equal(statsPerimeterOf('vivier', false), 'pool')
+    assert.equal(statsPerimeterOf('autre', true), 'pool')
+    assert.equal(statsPerimeterOf(['organisation', 'vivier'], true), 'pool')
+  })
+
+  it('liens de la page et de la liste des profils dans le même périmètre', () => {
+    assert.equal(statsHref('pool'), '/recruiter/cvtheque/statistiques')
+    assert.equal(statsHref('organisation'), '/recruiter/cvtheque/statistiques?perimetre=organisation')
+    assert.equal(statProfilesHref('organisation', { field: 'tous' }), '/recruiter/cvtheque/statistiques/profils?perimetre=organisation&champ=tous')
   })
 })

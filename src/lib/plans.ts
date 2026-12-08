@@ -42,7 +42,7 @@ const NOT_INCLUDED: Record<Feature, string> = {
 }
 
 /** Quotas du jour (UTC) d'une organisation ; les plafonds pour toutes les organisations restent dans chaque module. */
-export const DAILY_QUOTAS = ['mbcSearch', 'mbcReveal', 'mbcPhone', 'cvExport', 'aoSourcing', 'aoRewrite', 'aoRetry', 'vivierMatching', 'interviewAi'] as const
+export const DAILY_QUOTAS = ['mbcSearch', 'mbcReveal', 'mbcPhone', 'cvExport', 'aoSourcing', 'aoRewrite', 'aoRetry', 'vivierMatching', 'vivierImport', 'interviewAi'] as const
 export type DailyQuota = (typeof DAILY_QUOTAS)[number]
 
 /** Nom affiché de chaque quota du jour (offre sur mesure : page Abonnement, admin). */
@@ -55,6 +55,7 @@ export const DAILY_QUOTA_LABEL: Record<DailyQuota, string> = {
   aoRewrite: 'Rédactions d\'AO par l\'IA',
   aoRetry: 'Relances d\'e-mails AO',
   vivierMatching: 'CV du vivier comparés aux offres',
+  vivierImport: 'CV importés dans les viviers',
   interviewAi: 'Analyses IA (entretiens et screening)',
 }
 
@@ -73,9 +74,13 @@ export interface Entitlements {
  * `interviewAi` (appels à l'IA des entretiens et du screening manuel, interview-rules.ts) n'existait pas : ajouté par la
  * revue de sécurité du 2026-11-13, assez large pour un usage normal (une centaine de CV et une dizaine d'entretiens).
  * `mbcSearch` passé de 60 à 300 le 2026-11-16 : un besoin part en plusieurs requêtes (ADR 0037), qui comptent chacune.
+ * `vivierImport` (2026-12-08, ADR 0067) : chaque CV importé dans un vivier coûte au moins deux appels d'IA (profil,
+ * classification), créés en arrière-plan par la file ; sans borne, une inscription libre pourrait en faire traiter des
+ * milliers aux frais de la plateforme.
  */
 export const STANDARD_DAILY_QUOTAS: Readonly<Record<DailyQuota, number>> = {
-  mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, vivierMatching: 200, interviewAi: 500,
+  mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, vivierMatching: 200, vivierImport: 300,
+  interviewAi: 500,
 }
 
 /**

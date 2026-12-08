@@ -196,7 +196,7 @@ export const ALERTS_SHOWN = 100
 /**
  * Alertes du recruteur connecté, les plus récentes d'abord, avec le nom de la personne et l'intitulé de l'offre relus
  * maintenant (rien de personnel n'est copié dans l'alerte). Offre : seulement si elle l'ouvre encore (réaffectée depuis :
- * « Offre non accessible ») ; CV du vivier : seulement ceux qu'il a importés.
+ * « Offre non accessible ») ; CV du vivier : ceux de son organisation (viviers partagés, ADR 0066).
  */
 export async function listRecruiterAlerts(user: Pick<UserProfile, '$id' | 'userId' | 'tenantId'>): Promise<AlertRow[]> {
   const profileId = user.$id
@@ -215,7 +215,7 @@ export async function listRecruiterAlerts(user: Pick<UserProfile, '$id' | 'userI
     listAllByValues(databases, DB_ID, COLLECTIONS.USERS, '$id', ids(a => (a.source === 'vivier' ? '' : str(a.doc.candidateId))),
       [Query.select(['$id', 'firstName', 'lastName', 'role'])]),
     listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', ids(a => (a.source === 'vivier' ? str(a.doc.subjectId) : '')),
-      [Query.select(['$id', 'candidateName', 'fileName', 'recruiterId'])]),
+      [Query.select(['$id', 'candidateName', 'fileName', 'tenantId'])]),
     COLLECTIONS.SAVED_SEARCHES && searchIds.length > 0
       ? listAllByValues(databases, DB_ID, COLLECTIONS.SAVED_SEARCHES, '$id', searchIds, [Query.select(['$id', 'name', 'ownerId'])])
       : Promise.resolve([]),
@@ -224,7 +224,8 @@ export async function listRecruiterAlerts(user: Pick<UserProfile, '$id' | 'userI
   const viewer = await loadOfferViewer(user)
   const jobTitle = new Map(jobs.map(j => [j.$id, viewerCanOpenJob({ tenantId: j.tenantId, recruiterId: j.recruiterId }, viewer) ? str(j.title) || 'Sans intitulé' : null]))
   const personName = new Map(candidates.filter(u => u.role === 'candidate').map(u => [u.$id, fullName(u) || 'Candidat']))
-  const cvName = new Map(cvs.filter(cv => cv.recruiterId === profileId).map(cv => [cv.$id, str(cv.candidateName) || str(cv.fileName) || 'CV importé']))
+  // Viviers partagés par l'organisation (ADR 0066) : CV de tous ses recruteurs, jamais d'une autre organisation.
+  const cvName = new Map(cvs.filter(cv => !!user.tenantId && cv.tenantId === user.tenantId).map(cv => [cv.$id, str(cv.candidateName) || str(cv.fileName) || 'CV importé']))
 
   return alerts.map(({ doc, source }) => {
     const subjectId = str(doc.subjectId)

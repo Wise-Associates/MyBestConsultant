@@ -7,7 +7,8 @@ import { EDUCATION_LEVELS, JOB_FAMILIES, SECTORS } from '@/lib/cv-classification
 export const STAT_FACETS = ['kind', 'jobFamily', 'skills', 'seniority', 'sectors', 'languages', 'city', 'educationLevel', 'yearsOfExperience', 'dailyRate', 'cvMonth'] as const
 
 /**
- * Périmètre : la base candidats (la même pour tous les recruteurs), ou le vivier personnel du recruteur ; pour l'admin
+ * Périmètre : la base candidats (la même pour tous les recruteurs), les CV importés par le recruteur (« Mon vivier »), ou
+ * les viviers de son organisation (« tenant », viviers partagés, ADR 0066) ; pour l'admin
  * de la plateforme seulement (page /admin/cvtheque/statistiques) : toute la plateforme, les profils des chasseurs, les
  * viviers de toutes les organisations.
  */
