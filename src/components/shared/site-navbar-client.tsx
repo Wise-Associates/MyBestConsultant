@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, Menu, X, ChevronDown, Briefcase, LayoutDashboard, Settings, CalendarDays, LifeBuoy, UserRound, KeyRound } from 'lucide-react'
+import { LogOut, Menu, X, ChevronDown, Briefcase, LayoutDashboard, Settings, CalendarDays, LifeBuoy, UserRound } from 'lucide-react'
 import { logoutAction } from '@/app/(auth)/actions'
 import { clearRecruiterTrail } from '@/components/recruiter/back-link'
 import { CALENDLY_URL } from '@/lib/site-links'
@@ -55,11 +55,11 @@ const PROFILE_LINKS: Record<UserRole, { label: string; href: string; icon: React
     { label: 'Mon compte', href: '/candidate/dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
     { label: 'Voir les offres',  href: '/jobs',                icon: <Briefcase       className="h-4 w-4" /> },
   ],
-  // Le compte seulement (demande du 2026-12-08) : tableau de bord, publication, processus et offres sont dans le menu
-  // latéral de l'espace recruteur (recruiter-nav.ts) et « Offres » dans la barre.
+  // Le compte seulement (demandes du 2026-12-08) : tableau de bord, publication, processus et offres sont dans le menu
+  // latéral de l'espace recruteur (recruiter-nav.ts) et « Offres » dans la barre ; le mot de passe se change sur la page
+  // « Mon profil ».
   recruiter: [
-    { label: 'Modifier mon profil',     href: '/recruiter/profil',              icon: <UserRound className="h-4 w-4" /> },
-    { label: 'Changer le mot de passe', href: '/recruiter/profil#mot-de-passe', icon: <KeyRound  className="h-4 w-4" /> },
+    { label: 'Modifier mon profil', href: '/recruiter/profil', icon: <UserRound className="h-4 w-4" /> },
   ],
   admin: [
     { label: 'Administration',  href: '/admin/dashboard',     icon: <Settings        className="h-4 w-4" /> },
