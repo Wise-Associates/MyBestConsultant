@@ -268,7 +268,7 @@ const defaultAoCriteria = (offer: AoOffer, names: string[][]) => defaultCriteria
 /**
  * Critères de matching proposés par l'IA de la notation (« Matching IA » de Config IA) à partir de l'AO aux noms du client
  * remplacés (ADR 0061) ; sinon les critères par défaut et la raison, affichée à la relecture. `tenantId` : organisation
- * de la boîte de l'AO (journal de consommation de l'IA, ADR 0064).
+ * de la boîte de l'AO (journal de consommation de l'IA, ADR 0070).
  */
 async function proposeCriteria(offer: AoOffer, names: string[][], tenantId: string): Promise<{ set: OfferCriteriaSet; notice: string }> {
   const fallback = defaultAoCriteria(offer, names)
@@ -286,7 +286,7 @@ async function proposeCriteria(offer: AoOffer, names: string[][], tenantId: stri
 
 /**
  * Version rédigée par l'IA, ou la raison pour laquelle elle n'a pas pu l'être (affichée à la relecture). `tenantId` :
- * organisation de la boîte de l'AO (journal de consommation de l'IA, ADR 0064).
+ * organisation de la boîte de l'AO (journal de consommation de l'IA, ADR 0070).
  */
 async function rewriteForPublication(offer: AoOffer, clients: string[], names: string[][], tenantId: string): Promise<PublicationCopy | string> {
   // L'IA reçoit l'offre déjà nettoyée : coordonnées et références retirées, clients connus remplacés.

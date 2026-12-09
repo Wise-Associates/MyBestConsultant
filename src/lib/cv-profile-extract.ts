@@ -24,7 +24,7 @@ async function extractCVText(cvFileId: string, bucketId: string): Promise<string
 
 /**
  * Profil tiré du CV par l'IA ; null si le texte est trop court ou l'IA en échec. `tenantId` : organisation du vivier
- * (« admin » pour la plateforme), vide pour un candidat ou un chasseur (journal de consommation de l'IA, ADR 0064).
+ * (« admin » pour la plateforme), vide pour un candidat ou un chasseur (journal de consommation de l'IA, ADR 0070).
  * `timeoutMs` : délai de la réponse de l'IA (traitement par lots, npm run cv:profiles) ; sans lui, celui de callLLM.
  */
 export async function extractCvProfile(cvFileId: string, bucketId: string = BUCKETS.CVS, tenantId = '', options: { timeoutMs?: number } = {}): Promise<CvProfile | null> {

@@ -327,7 +327,7 @@ export interface CallLLMOptions {
   providerModels?: Partial<Record<string, string>>
   /** Effort de réflexion de Claude (`output_config.effort`) ; ignoré par les autres fournisseurs. */
   effort?: 'low' | 'medium' | 'high'
-  /** Fonction de l'application et organisation de l'appel, pour le journal de consommation de l'IA (ADR 0064). */
+  /** Fonction de l'application et organisation de l'appel, pour le journal de consommation de l'IA (ADR 0070). */
   usage?: UsageContext
 }
 

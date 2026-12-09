@@ -1,5 +1,5 @@
 // Prix des modèles appelés par MyBestConsultant, pour estimer le coût de chaque appel d'IA (journal « Consommation IA »,
-// ADR 0064). Dollars US par million de jetons, tarifs publics relevés le 2026-11-26 (Anthropic : référence des modèles ;
+// ADR 0070). Dollars US par million de jetons, tarifs publics relevés le 2026-11-26 (Anthropic : référence des modèles ;
 // OpenAI : page des prix). Les prix changent : un modèle absent d'ici n'a **pas** de coût (null), jamais un coût deviné.
 // Modèles open source de Config IA : leurs prix saisis dans Config IA (`openSourcePrice`).
 

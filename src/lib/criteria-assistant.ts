@@ -47,7 +47,7 @@ export function readRevisionInput(input: unknown): { input: RevisionInput } | { 
 /**
  * Critères modifiés par l'IA de la notation (« Matching IA » de Config IA) selon la demande du recruteur, pour `offer`
  * (texte que voient ceux qui ouvrent l'offre : AO aux noms du client remplacés). Rien n'est enregistré. `tenantId` :
- * organisation du recruteur, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0064).
+ * organisation du recruteur, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0070).
  */
 export async function reviseCriteria(offer: AoForCriteria, input: RevisionInput, offerId: string, tenantId: string): Promise<RevisionResult> {
   try {

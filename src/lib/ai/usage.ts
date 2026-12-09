@@ -1,6 +1,6 @@
 import { builtinPrice, costUsd, type Price, type TokenCounts } from './prices'
 
-// Journal de consommation de l'IA (ADR 0064) : une ligne par essai d'un modèle (le modèle choisi, puis chaque repli),
+// Journal de consommation de l'IA (ADR 0070) : une ligne par essai d'un modèle (le modèle choisi, puis chaque repli),
 // écrite dans les journaux du serveur et dans la collection `llm_usage`. Règles pures, testées : jamais le texte de la
 // demande ou de la réponse, ni un identifiant de personne, ni un message d'erreur (il peut citer la demande).
 

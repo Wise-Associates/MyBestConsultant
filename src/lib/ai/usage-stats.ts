@@ -1,6 +1,6 @@
 import type { LlmUsageRecord } from './usage'
 
-// Totaux de la page admin « Consommation IA » (ADR 0064), calculés sur les lignes de `llm_usage` de la période. Règles
+// Totaux de la page admin « Consommation IA » (ADR 0070), calculés sur les lignes de `llm_usage` de la période. Règles
 // pures, testées : une ligne = un essai d'un modèle ; une requête de l'application = son essai 0 (les replis en plus).
 
 /** Document de `llm_usage` : la ligne du journal, coût en millionièmes de dollar (entier exact, pas de nombre flottant). */

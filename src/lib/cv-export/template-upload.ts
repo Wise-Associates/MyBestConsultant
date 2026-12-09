@@ -31,7 +31,7 @@ function storageError(err: unknown, action: string): string {
 const askExportModel = (tenantId: string): AskModel => async (system, user) => {
   const { content } = await callLLM([{ role: 'user', content: user }], system, {
     module: 'cvExport', moduleDefault: 'claude', strict: true, maxTokens: 8000, timeoutMs: 120_000,
-    // Organisation qui dépose le modèle (journal de consommation de l'IA, ADR 0064).
+    // Organisation qui dépose le modèle (journal de consommation de l'IA, ADR 0070).
     usage: { feature: 'cv-template-mapping', tenantId },
   })
   return content

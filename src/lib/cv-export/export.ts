@@ -48,7 +48,7 @@ export class CvExportError extends Error {
 export interface CvExportOptions {
   langs: CvLang[]
   mode: AnonymizationMode
-  /** Organisation qui exporte, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0064). */
+  /** Organisation qui exporte, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0070). */
   tenantId?: string
 }
 

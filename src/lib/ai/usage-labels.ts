@@ -1,4 +1,4 @@
-// Libellés en français des fonctions du journal de consommation de l'IA (ADR 0064), pour la page « Consommation IA ».
+// Libellés en français des fonctions du journal de consommation de l'IA (ADR 0070), pour la page « Consommation IA ».
 // Une fonction absente d'ici s'affiche sous son identifiant : ajouter son libellé quand un appel d'IA est ajouté.
 
 const FEATURE_LABELS: Record<string, string> = {

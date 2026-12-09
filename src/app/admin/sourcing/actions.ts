@@ -43,7 +43,7 @@ export async function getJobsForSourcing(): Promise<SourcingJob[]> {
 
 export async function findMatchingCandidates(jobId: string): Promise<{ matches: CandidateMatch[]; scanned: number; error?: string }> {
   await requireAdmin()
-  // Recherche lancée par un admin : comptée pour la plateforme (journal de consommation de l'IA, ADR 0064).
+  // Recherche lancée par un admin : comptée pour la plateforme (journal de consommation de l'IA, ADR 0070).
   return matchCandidatesForJob(jobId, { tenantId: 'admin' })
 }
 

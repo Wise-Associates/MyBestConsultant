@@ -262,7 +262,7 @@ export function jobToLite(job: Job, company: string, about = ''): JobLite {
 
 /**
  * L'IA reformule l'offre en accroche + puces ; en cas d'échec, repli automatique (la publication ne dépend jamais de l'IA).
- * `tenantId` : organisation de l'offre, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0064).
+ * `tenantId` : organisation de l'offre, « admin » pour la plateforme (journal de consommation de l'IA, ADR 0070).
  */
 export async function generateCopy(job: JobLite, tenantId: string): Promise<CopyDraft> {
   if (process.env.SOCIAL_COPY_AI === 'off') return fallbackCopy(job) // coupe-circuit (tests / recette)

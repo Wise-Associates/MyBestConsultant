@@ -97,7 +97,7 @@ export async function testProvider(
     }
   }
   const start = Date.now()
-  // Journal de consommation (ADR 0064) : un test fait depuis Config IA compte pour la plateforme.
+  // Journal de consommation (ADR 0070) : un test fait depuis Config IA compte pour la plateforme.
   const usage = { feature: 'llm-config-test', tenantId: 'admin' }
   let direct: { model: string } | null = null
   try {

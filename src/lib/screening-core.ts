@@ -118,7 +118,7 @@ export interface ApplicationToScreen {
   jobSourceContext?: string
   /** CV joint à la candidature ; sans CV lisible, pas de score (jamais une note sur un texte d'erreur). */
   cvFileId?: string
-  /** Organisation pour qui la notation est faite (journal de consommation de l'IA, ADR 0064). */
+  /** Organisation pour qui la notation est faite (journal de consommation de l'IA, ADR 0070). */
   tenantId?: string
 }
 

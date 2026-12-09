@@ -2,8 +2,8 @@
 
 - Statut : accepté
 - Date : 2026-12-02
-- Note : les numéros 0062 à 0064 sont pris par des changements pas encore fusionnés (dont 0064, journal de consommation
-  de l'IA) ; 0057 et 0058 sont déjà doublés.
+- Note : les numéros 0062 à 0064 sont pris par des changements pas encore fusionnés (dont le journal de consommation
+  de l'IA, renuméroté 0070 le 2026-12-09) ; 0057 et 0058 sont déjà doublés.
 
 ## Contexte
 

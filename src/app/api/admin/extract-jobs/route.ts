@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const llmCfg = await getLLMConfig()
     const chosenProvider = (provider as 'claude' | 'teckia' | undefined) ?? llmCfg.activeProvider as 'claude' | 'teckia'
 
-    // Journal de consommation (ADR 0064) : import fait par un admin, pour la plateforme.
+    // Journal de consommation (ADR 0070) : import fait par un admin, pour la plateforme.
     const usage = { feature: 'admin-job-import', tenantId: 'admin' }
     let result: { content: string; provider: string }
     if (chosenProvider === 'claude') {
