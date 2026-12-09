@@ -1,7 +1,7 @@
 # Mise en production sur le VPS (ADR 0025 et 0027, docs/deploiement-vps.md).
 #
 # Lancée à la main seulement : onglet Actions → « Déployer en production » → Run workflow, branche main.
-# - Champ vide : met en production le dernier commit de main. Vérification du code, construction de l'image, prod
+# - Champ vide : met en production le dernier commit de main. Vérification du code, construction des images, prod
 #   placée sur ce commit (avance rapide, ou remplacement contrôlé : voir « Commit à déployer »), envoi au serveur,
 #   bascule sans coupure (deploy/mbc-deploy.sh). Si main n'a pas changé depuis la dernière fois, redéploie la même
 #   version.
@@ -140,7 +140,7 @@ jobs:
           ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
 
-      - name: Image
+      - name: Images
         env:
           COMMIT: ${{ needs.verify.outputs.commit }}
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
@@ -148,17 +148,21 @@ jobs:
           NEXT_PUBLIC_APPWRITE_ENDPOINT: ${{ vars.NEXT_PUBLIC_APPWRITE_ENDPOINT }}
           NEXT_PUBLIC_APPWRITE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_APPWRITE_PROJECT_ID }}
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
-        # --build-arg sans valeur : reprise de la variable d'environnement du même nom.
+        # Deux images du même commit (ADR 0068) : app (espaces) et web (site public). L'étape de build les construit toutes
+        # les deux ; la seconde la reprend du cache. --build-arg sans valeur : reprise de la variable d'environnement.
         run: |
-          docker build --tag "mybestconsultant:$COMMIT" \
-            --build-arg NEXT_PUBLIC_APP_URL \
-            --build-arg NEXT_PUBLIC_WEB_URL \
-            --build-arg NEXT_PUBLIC_APPWRITE_ENDPOINT \
-            --build-arg NEXT_PUBLIC_APPWRITE_PROJECT_ID \
-            --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY \
-            .
+          for target in app web; do
+            if [[ $target == app ]]; then tag="mybestconsultant:$COMMIT"; else tag="mybestconsultant-web:$COMMIT"; fi
+            docker build --target "$target" --tag "$tag" \
+              --build-arg NEXT_PUBLIC_APP_URL \
+              --build-arg NEXT_PUBLIC_WEB_URL \
+              --build-arg NEXT_PUBLIC_APPWRITE_ENDPOINT \
+              --build-arg NEXT_PUBLIC_APPWRITE_PROJECT_ID \
+              --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY \
+              .
+          done
 
-      # Après l'image (une image qui ne se construit pas ne touche pas prod), avant l'envoi (le serveur n'accepte qu'un
+      # Après les images (une image qui ne se construit pas ne touche pas prod), avant l'envoi (le serveur n'accepte qu'un
       # commit de prod). --force-with-lease : GitHub ne modifie prod que si elle est encore sur le commit contrôlé par
       # verify ; un commit arrivé sur prod entre-temps n'est jamais écrasé. Jeton dédié : GITHUB_TOKEN ne peut jamais
       # faire avancer une branche sur un commit qui modifie .github/workflows (ADR 0025).
@@ -193,6 +197,6 @@ jobs:
           install -m 700 -d ~/.ssh
           (umask 077 && printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key)
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          docker save "mybestconsultant:$COMMIT" | gzip -1 |
+          docker save "mybestconsultant:$COMMIT" "mybestconsultant-web:$COMMIT" | gzip -1 |
             ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
               "deploy@$VPS_HOST" deploy "$COMMIT"

@@ -1,6 +1,6 @@
 # 0068 — Monorepo : deux applications, « web » (www) et « app » (app.)
 
-- Statut : accepté ; phases 1 à 4 faites, phases 5 et 6 à venir
+- Statut : accepté ; phases 1 à 5 faites (mise en ligne à faire par un humain), phase 6 à venir
 - Date : 2026-12-08
 
 ## Contexte
@@ -38,8 +38,8 @@ En six phases, le site restant en état de marche après chacune :
    ci-dessous).
 4. Session et adresses : cookie d'identité signé pour www, adresse de chaque lien absolu (offre → www, espace → app),
    app non indexée, offres canoniques vers www (faite, ci-dessous).
-5. Déploiement : deux images, Caddy (`www` → web, `app` → app, bleu / vert pour chacune), cron vers app ; à faire à la
-   main : DNS d'`app.`, plateforme Web d'Appwrite pour `app.mybestconsultant.fr`, adresses de retour OAuth (Google,
+5. Déploiement (faite, ci-dessous) : deux images, Caddy (`www` → web, `app` → app, bleu / vert pour chacune), cron
+   vers app ; à faire à la main : DNS d'`app.`, plateforme Web d'Appwrite pour `app.mybestconsultant.fr`, adresses de retour OAuth (Google,
    LinkedIn), webhook Stripe, previews Vercel ; `IDENTITY_COOKIE_SECRET` et `IDENTITY_COOKIE_DOMAIN` identiques dans
    les deux conteneurs ; fermer toutes les sessions Appwrite de production à la mise en ligne (anciens cookies de www)
    et régler la durée des sessions Appwrite à 30 jours ; relever les sous-domaines de `mybestconsultant.fr` (aucun
@@ -213,3 +213,28 @@ mise en ligne). Conséquence : **les phases 3 à 5 partent en production ensembl
   ouverts** : formulaire de contact sans limite d'envois (chaque envoi écrit à tous les administrateurs : il faut un
   compteur partagé par les deux applications) ; retour OAuth qui met le texte brut d'une erreur dans l'adresse (`reason`)
   et un diagnostic temporaire (`_enrich`).
+
+## Phase 5 (2026-12-08)
+
+- **Images** : le `Dockerfile` construit les deux applications dans la même étape (avec le contrôle des pages générées
+  au build pour chacune), puis deux cibles sur une base commune (utilisateur `node`, contrôle de santé sur `/logo.png`)
+  : `app` → `mybestconsultant:<commit>`, `web` → `mybestconsultant-web:<commit>`. Le workflow les construit (la
+  seconde reprend l'étape de build du cache) et les envoie ensemble.
+- **Une version, deux conteneurs** : `deploy/compose.app.yml` décrit `app` et `web` de la même couleur, mêmes
+  protections (ancre YAML) ; web : 1 Go, 60 s pour s'arrêter, `web.env` (sous-ensemble d'`app.env` : ni clé d'IA, ni
+  Stripe, ni SMTP, ni `CRON_SECRET`, et si possible une clé Appwrite aux droits réduits). Le serveur doit avoir 6 Go.
+- **Caddy** : `www` → `upstream-web.caddy` (envois limités à 1 Mo : seul le formulaire de contact), `app.` →
+  `upstream-app.caddy` (12 Mo, `/api/upload`). Configuration vérifiée par `caddy validate`.
+- **`mbc-deploy`** : charge et contrôle les deux images (flux refusé s'il contient autre chose), démarre les deux
+  conteneurs (attend leur santé), écrit les deux entrées de Caddy et les remet si Caddy refuse, arrête l'ancienne
+  version (ses deux conteneurs, ou le seul d'avant la séparation), garde 5 images de chaque. Un retour arrière vers un
+  commit d'avant la séparation est refusé (procédure manuelle dans le guide). À réinstaller sur le serveur avant le
+  premier déploiement de la séparation.
+- **Tâches planifiées** : `mbc-cron.sh` appelle `app.mybestconsultant.fr` (nom d'hôte épinglé sur le Caddy local tiré de
+  l'adresse).
+- **Fermeture des sessions à la mise en ligne** : `npm run sessions:close-all` (simulation par défaut, `--apply`,
+  `--prod` avec l'identifiant du projet à taper ; n'affiche que des nombres), essayé en simulation sur DEV.
+- **Guide** : `docs/deploiement-vps.md`, partie 11 (veille, jour même, ensuite, retour arrière) et 3.9 bis (`web.env`).
+- **Vérifié** : `docker compose config` (deux services, protections communes), `caddy validate`, syntaxe des scripts
+  (`bash -n`), YAML du workflow, build des deux applications. **Non vérifié** : construction des images (disque de Docker
+  plein sur le poste) et déploiement réel ; le premier aura lieu le jour de la mise en ligne.

@@ -7,7 +7,8 @@
 set -euo pipefail
 
 ENV_FILE=${MBC_ENV_FILE:-/etc/mybestconsultant/app.env}
-SITE_URL=${MBC_SITE_URL:-https://www.mybestconsultant.fr}
+# Les routes /api/cron/* sont dans app (ADR 0068) : app.mybestconsultant.fr.
+SITE_URL=${MBC_SITE_URL:-https://app.mybestconsultant.fr}
 job=${1:-}
 
 log() { logger --stderr --tag mbc-cron -- "$*"; }
@@ -33,6 +34,14 @@ if [[ ${#secret} -lt 16 ]]; then
   exit 1
 fi
 
+# Nom d'hôte de SITE_URL (https://<hôte>[/…]), épinglé sur le Caddy de ce serveur ci-dessous.
+site_host=${SITE_URL#https://}
+site_host=${site_host%%/*}
+if [[ -z $site_host || $SITE_URL != https://* ]]; then
+  log "$job : MBC_SITE_URL doit être une adresse https (reçu : $SITE_URL)"
+  exit 2
+fi
+
 start=$SECONDS
 # En-tête passé par l'entrée standard : le secret n'apparaît pas dans la liste des processus du serveur.
 # 330 s : les routes s'arrêtent d'elles-mêmes avant (ao-inbox : budget de 240 s).
@@ -40,7 +49,7 @@ start=$SECONDS
 # y tournerait deux fois). Avant la bascule, l'appel échoue faute de certificat : c'est attendu.
 if ! status=$(printf 'Authorization: Bearer %s\n' "$secret" |
   curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 330 \
-    --resolve www.mybestconsultant.fr:443:127.0.0.1 --header @- "$SITE_URL/api/cron/$job" 2>&1); then
+    --resolve "$site_host:443:127.0.0.1" --header @- "$SITE_URL/api/cron/$job" 2>&1); then
   log "$job : appel impossible après $((SECONDS - start)) s : ${status//$'\n'/ }"
   exit 1
 fi
