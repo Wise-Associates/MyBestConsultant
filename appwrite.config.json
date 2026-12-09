@@ -5610,6 +5610,26 @@
                 }
             ],
             "indexes": []
+        },
+        {
+            "$id": "tenant_details",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "tenant details",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "siret",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 14,
+                    "default": null,
+                    "encrypt": false
+                }
+            ],
+            "indexes": []
         }
     ],
     "buckets": [

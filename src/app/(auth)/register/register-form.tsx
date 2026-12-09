@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Loader2, Mail, Lock, User, Building2, Phone } from 'lucide-react'
+import { Loader2, Mail, Lock, User, Building2, Phone, Hash } from 'lucide-react'
 import { registerAction } from '../actions'
 import { offerReturnPath } from '@/lib/dashboard-routes'
 import { GoogleIcon, LinkedInIcon } from '@/components/shared/oauth-icons'
@@ -11,9 +11,11 @@ import { GoogleIcon, LinkedInIcon } from '@/components/shared/oauth-icons'
 interface Props {
   googleUrl: string
   linkedinUrl: string
+  /** SIRET demandé au recruteur (facultatif) : seulement si sa collection est configurée (ADR 0072). */
+  siretEnabled: boolean
 }
 
-export function RegisterForm({ googleUrl, linkedinUrl }: Props) {
+export function RegisterForm({ googleUrl, linkedinUrl, siretEnabled }: Props) {
   const searchParams = useSearchParams()
   const roleParam = searchParams.get('role')
   const defaultRole = (roleParam === 'recruiter' || roleParam === 'hunter' ? roleParam : 'candidate') as 'candidate' | 'recruiter' | 'hunter'
@@ -136,14 +138,21 @@ export function RegisterForm({ googleUrl, linkedinUrl }: Props) {
               </div>
             )}
 
-            {/* Company + Phone (recruiter only) */}
+            {/* Organisation (nom obligatoire, SIRET facultatif) + téléphone : recruteur seulement */}
             {role === 'recruiter' && (
               <>
                 <div className="relative">
                   <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: 'var(--color-text-muted)' }} />
-                  <input name="companyName" required placeholder="Nom de l'entreprise"
-                    className={inp} style={inpStyle} />
+                  <input name="companyName" required minLength={2} maxLength={200} placeholder="Nom de l'organisation"
+                    aria-label="Nom de l'organisation" autoComplete="organization" className={inp} style={inpStyle} />
                 </div>
+                {siretEnabled && (
+                  <div className="relative">
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: 'var(--color-text-muted)' }} />
+                    <input name="siret" inputMode="numeric" maxLength={20} placeholder="SIRET (facultatif, 14 chiffres)"
+                      aria-label="SIRET de l'organisation (facultatif)" autoComplete="off" className={inp} style={inpStyle} />
+                  </div>
+                )}
                 <div className="relative">
                   <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: 'var(--color-text-muted)' }} />
                   <input name="phone" type="tel" required placeholder="+33 6 12 34 56 78"

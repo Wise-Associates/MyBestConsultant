@@ -51,6 +51,9 @@ export const COLLECTIONS = {
   LLM_USAGE: process.env.APPWRITE_COLLECTION_LLM_USAGE ?? '',
   // Classifications des CV (ADR 0044) ; vide : pas de classification (rien d'autre ne change).
   CV_CLASSIFICATIONS: process.env.APPWRITE_COLLECTION_CV_CLASSIFICATIONS ?? '',
+  // Données légales des organisations (SIRET), une par organisation (ADR 0072 : `tenants` est à 16 attributs sur 16) ;
+  // vide : le SIRET n'est pas demandé à l'inscription.
+  TENANT_DETAILS: process.env.APPWRITE_COLLECTION_TENANT_DETAILS ?? '',
   // Alertes « profil idéal » des recruteurs (ADR 0045) ; vide : aucune alerte ni e-mail, la page « Alertes » le dit.
   RECRUITER_ALERTS: process.env.APPWRITE_COLLECTION_RECRUITER_ALERTS ?? '',
   SAVED_SEARCHES: process.env.APPWRITE_COLLECTION_SAVED_SEARCHES ?? '',
