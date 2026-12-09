@@ -1,33 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MyBestConsultant
 
-## Getting Started
+Plateforme de recrutement de consultants et de suivi des appels d'offres, multi-organisations (Next.js 16, Appwrite
+auto-hébergé). Deux applications dans un même dépôt ([ADR 0068](docs/adr/0068-monorepo-web-et-app.md)) :
 
-First, run the development server:
+- **www** (`apps/web`) : le site public (accueil, offres, blog, entreprises, formules, contact) ;
+- **app** (`apps/app`) : les espaces candidat, chasseur et recruteur, le back-office, la connexion, l'API et les offres.
+
+Le code utilisé par les deux est dans `packages/core` et `packages/ui`. Chaque dossier a son README ; les règles de
+travail détaillées sont dans [AGENTS.md](AGENTS.md).
+
+## Démarrer
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env        # puis remplir les valeurs (projet Appwrite DEV, clés) : voir les commentaires
+npm run dev                 # app sur http://localhost:3000
+npm run dev:web             # www sur http://localhost:3001 (second terminal)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Obligatoires dans `.env` : `NEXT_PUBLIC_APP_URL=http://localhost:3000` et `NEXT_PUBLIC_WEB_URL=http://localhost:3001`
+(sinon les applications refusent de démarrer), et pour voir sur www qui est connecté sur app,
+`IDENTITY_COOKIE_SECRET` (32 caractères aléatoires). Réseau sans IPv6 ou serveur Appwrite lointain (« fetch failed ») :
+`npm run dev:local` et `npm run dev:web:local`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Vérifications avant un commit : `npm run typecheck`, `npm test`, `npm run lint` (tous les espaces de travail).
 
 ## Structure du dépôt (monorepo, ADR 0068)
 
