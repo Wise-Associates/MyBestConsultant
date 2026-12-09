@@ -11,9 +11,10 @@ const inflateAsync = promisify(inflate) as (data: Buffer, options: { maxOutputLe
 
 /**
  * 64 Mo par flux, 192 Mo pour tout le document (un PDF de texte en fait quelques Mo ; une page scannée en couleur à
- * 300 dpi, environ 25 Mo) ; 4 couches de compression au plus.
+ * 300 dpi, environ 25 Mo) ; 2 couches de compression au plus (revue de sécurité du 2026-12-09 : chaque couche est gardée
+ * en mémoire pendant la mesure de la suivante, 4 couches de 60 Mo prenaient plus de 200 Mo par fichier).
  */
-export const PDF_INFLATE_LIMITS = { perStreamBytes: 64 << 20, totalBytes: 192 << 20, nesting: 4 } as const
+export const PDF_INFLATE_LIMITS = { perStreamBytes: 64 << 20, totalBytes: 192 << 20, nesting: 2 } as const
 
 /** PDF refusé avant sa lecture : trop lourd une fois décompressé, ou dans un format qui ne peut pas être contrôlé. */
 export class PdfRefusedError extends Error {}
@@ -34,7 +35,7 @@ function streamDictionary(buffer: Buffer, streamAt: number): string {
   return objectAt >= 0 ? before.slice(objectAt) : before
 }
 
-/** Taille décompressée de `data` (0 si ce n'est pas du Deflate, ex. une image JPEG), couches successives comprises. */
+/** Taille décompressée de `data` (0 si ce n'est pas du Deflate, ex. une image JPEG), somme des couches successives. */
 async function inflatedSize(data: Buffer, cap: number, layersLeft: number): Promise<number> {
   if (!isZlib(data)) return 0
   if (layersLeft === 0) throw new PdfRefusedError('PDF refusé : trop de couches de compression.')
@@ -46,8 +47,9 @@ async function inflatedSize(data: Buffer, cap: number, layersLeft: number): Prom
     // Flux abîmé ou tronqué : pdf.js le refusera ou l'ignorera lui-même.
     return 0
   }
-  // Flux compressé deux fois (/Filter [/FlateDecode /FlateDecode]) : la sortie est encore du Deflate.
-  return Math.max(out.length, await inflatedSize(out, cap, layersLeft - 1))
+  // Flux compressé deux fois (/Filter [/FlateDecode /FlateDecode]) : la sortie est encore du Deflate. Chaque couche compte
+  // dans le total (pdf.js les garde toutes en mémoire en décodant).
+  return out.length + await inflatedSize(out, cap, layersLeft - 1)
 }
 
 /**

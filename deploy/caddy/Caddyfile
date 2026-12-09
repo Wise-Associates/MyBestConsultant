@@ -11,8 +11,8 @@ mybestconsultant.fr {
 }
 
 www.mybestconsultant.fr {
-	# Plus gros envoi qui passe par le serveur : 10 Mo (/api/upload). Les enregistrements d'entretien et les CV du
-	# vivier vont directement du navigateur à Appwrite. Vercel refusait déjà tout envoi de plus de 4,5 Mo.
+	# Plus gros envoi qui passe par le serveur : 10 Mo (/api/upload). Tous les envois passent par le serveur (ADR 0074) ;
+	# les enregistrements d'entretien par morceaux de 5 Mo. Vercel refusait déjà tout envoi de plus de 4,5 Mo.
 	# Une limite plus haute laisserait n'importe qui remplir la mémoire du serveur avec de gros envois.
 	request_body {
 		max_size 12MB

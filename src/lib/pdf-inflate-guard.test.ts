@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { constants, deflateSync } from 'node:zlib'
-import { PdfRefusedError, assertPdfInflateBounded } from './pdf-inflate-guard'
+import { PDF_INFLATE_LIMITS, PdfRefusedError, assertPdfInflateBounded } from './pdf-inflate-guard'
 
 // PDF réduit à ce que lit le contrôle : des objets avec leur dictionnaire et leur flux.
 function pdf(...objects: { dict: string; data: Buffer }[]): Buffer {
@@ -65,3 +65,18 @@ describe('PDF refusé avant pdf.js s\'il se décompresse trop (revue de sécurit
   })
 })
 
+
+describe('Couches de compression (revue de sécurité du 2026-12-09)', () => {
+  it('limites par défaut : 2 couches acceptées, 3 refusées', async () => {
+    const twice = deflateSync(flate(1000))
+    await assertPdfInflateBounded(pdf({ dict: '/Filter [/FlateDecode /FlateDecode]', data: twice }))
+    await assert.rejects(assertPdfInflateBounded(pdf({ dict: '/Filter [/FlateDecode /FlateDecode /FlateDecode]', data: deflateSync(twice) })), PdfRefusedError)
+    assert.equal(PDF_INFLATE_LIMITS.nesting, 2)
+  })
+
+  it('chaque couche compte dans le total (couches peu compressées qui se décompressent presque à l\'identique)', async () => {
+    // Deux couches de 800 000 octets chacune : la plus grande seule passerait sous 1 000 000, leur somme non.
+    const stored = deflateSync(deflateSync(Buffer.alloc(800_000, 0x20), { level: 0 }), { level: 0 })
+    await assert.rejects(assertPdfInflateBounded(pdf({ dict: '/Filter [/FlateDecode /FlateDecode]', data: stored }), { perStreamBytes: 2_000_000, totalBytes: 1_000_000, nesting: 2 }), PdfRefusedError)
+  })
+})

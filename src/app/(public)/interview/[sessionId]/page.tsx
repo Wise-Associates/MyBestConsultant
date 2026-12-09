@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { InterviewRoomCandidate } from './interview-room-candidate'
 
 export default async function CandidateInterviewPage({
@@ -48,7 +48,6 @@ export default async function CandidateInterviewPage({
       jobTitle={session.jobTitle as string}
       questions={questions}
       mediaMode={mediaMode}
-      recordingsBucketId={BUCKETS.RECORDINGS}
     />
   )
 }

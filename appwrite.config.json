@@ -5792,9 +5792,7 @@
         },
         {
             "$id": "recordings",
-            "$permissions": [
-                "create(\"any\")"
-            ],
+            "$permissions": [],
             "fileSecurity": false,
             "name": "Recordings",
             "enabled": true,
@@ -5813,9 +5811,7 @@
         },
         {
             "$id": "vivier_cvs",
-            "$permissions": [
-                "create(\"any\")"
-            ],
+            "$permissions": [],
             "fileSecurity": false,
             "name": "Vivier CVs",
             "enabled": true,

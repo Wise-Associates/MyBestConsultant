@@ -2,11 +2,10 @@
 
 import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ID } from 'appwrite'
 import {
   AlertCircle, Brain, CheckCircle2, ExternalLink, FileDown, FileText, FolderOpen, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
 } from 'lucide-react'
-import { getBrowserStorage } from '@/lib/appwrite/browser-client'
+import { postFormWithProgress } from '@/lib/upload-client'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { secondaryButton } from '@/app/admin/candidats/labels'
 import { CandidateAvatar } from '@/components/shared/candidate-avatar'
@@ -58,9 +57,8 @@ function displayedMatch(cv: VivierCv, offerFilter: string, openIds: Set<string>)
 }
 
 /** Vivier d'une offre (`jobId`), ou vivier général (`jobId` null) : CV comparés aux `openOffers` de l'organisation. */
-export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, ownerNames, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
+export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
   jobId: string | null
-  bucketId: string
   initialCvs: VivierCv[]
   loadError?: string
   /** Recruteur connecté et ses droits sur les CV partagés de l'organisation (ADR 0066) ; revérifiés par le serveur. */
@@ -103,8 +101,18 @@ export function VivierClient({ jobId, bucketId, initialCvs, loadError, viewer, o
   async function importOne(file: File, key: string): Promise<string | null | 'stop'> {
     if (file.size > MAX_SIZE) { patchUpload(key, { status: 'error', error: 'Fichier trop volumineux (10 Mo maximum)' }); return null }
     try {
-      const uploaded = await getBrowserStorage().createFile(bucketId, ID.unique(), file, undefined, p => patchUpload(key, { pct: Math.round(p.progress) }))
-      const res = await registerVivierCv(jobId, uploaded.$id, file.name)
+      // Par le serveur (ADR 0074) : le bucket n'accepte plus d'envoi direct du navigateur.
+      const form = new FormData()
+      form.append('file', file)
+      form.append('bucket', 'vivier')
+      const sent = await postFormWithProgress('/api/upload', form, pct => patchUpload(key, { pct }))
+      const fileId = sent.data.fileId
+      if (!sent.ok || typeof fileId !== 'string') {
+        patchUpload(key, { status: 'error', error: typeof sent.data.error === 'string' ? sent.data.error : 'Envoi impossible' })
+        // Refus de l'envoi lui-même (adresse non vérifiée, quota) : les fichiers suivants le seraient aussi.
+        return sent.status === 403 || sent.status === 429 ? 'stop' : null
+      }
+      const res = await registerVivierCv(jobId, fileId, file.name)
       const cv = res.cv
       if (!cv) { patchUpload(key, { status: 'error', error: res.error ?? 'Import impossible' }); return res.stop ? 'stop' : null }
       setUploads(u => u.filter(x => x.key !== key))

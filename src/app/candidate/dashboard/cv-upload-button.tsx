@@ -26,7 +26,8 @@ export function CvUploadButton({ currentFileId }: { currentFileId?: string }) {
       }
       const { fileId } = await res.json()
       startTransition(async () => {
-        await saveCvFileId(fileId)
+        const saved = await saveCvFileId(fileId)
+        if (saved.error) { alert(saved.error); return }
         setDone(true)
       })
     } finally {

@@ -1,5 +1,7 @@
 'use server'
 
+import { recordingFile } from '@/lib/recording-upload-store'
+import { candidateRecordingName } from '@/lib/recording-upload'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
 import { callLLMForModule } from '@/lib/ai/llm-router'
@@ -120,6 +122,10 @@ export async function attachRecordingToInterview(
     if (typeof fileId !== 'string' || !/^[\w-]{1,36}$/.test(fileId) || (mediaType !== 'audio' && mediaType !== 'video')) return { error: 'Enregistrement invalide' }
     const doc = await roomSession(sessionId, 'after')
     if (!doc) return { error: 'Entretien introuvable ou terminé depuis trop longtemps' }
+    // Fichier envoyé pour cet entretien par la route des morceaux (nommé par le serveur, ADR 0074) et complet :
+    // avant, n'importe quel identifiant de fichier était rattaché, celui d'un autre entretien compris.
+    const file = await recordingFile(fileId)
+    if (!file || file.name !== candidateRecordingName(doc.$id) || !file.complete) return { error: 'Enregistrement introuvable : renvoyez-le.' }
     if (!(await takeRoomSlot(doc, false))) return { error: 'Trop de demandes pour cet entretien' }
     const { databases } = createAdminClient()
     let recordings: InterviewRecording[] = []
@@ -130,7 +136,9 @@ export async function attachRecordingToInterview(
     await databases.updateDocument(DB_ID, COLLECTIONS.INTERVIEWS, doc.$id, { recordings: JSON.stringify(recordings) })
     return {}
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Erreur rattachement enregistrement' }
+    // Texte d'Appwrite gardé dans les journaux du serveur, jamais renvoyé au navigateur du candidat.
+    console.error('[interview] rattachement de l\'enregistrement en échec', e instanceof Error ? e.message : String(e))
+    return { error: 'Rattachement de l’enregistrement impossible pour le moment.' }
   }
 }
 

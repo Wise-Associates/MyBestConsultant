@@ -6,12 +6,38 @@ import { after } from 'next/server'
 import { classifySourceInBackground } from '@/lib/cv-classify'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { AppwriteException } from 'node-appwrite'
+import { isDocumentId } from '@/lib/ao/access'
+import { CV_PROFILE_DAILY_LIMIT, LINKEDIN_PAGE_MAX_BYTES, UPLOAD_DAILY_LIMITS, UPLOAD_FRESH_MS, UPLOAD_MAX_BYTES, detectedExtension, isAllowedLinkedinUrl, sentBy } from '@/lib/upload-rules'
+import { assertCvBounded } from '@/lib/cv-file-guard'
+import { takeDailySlot } from '@/lib/ao/state'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 
-export async function saveCvFileId(fileId: string): Promise<void> {
+/**
+ * CV du candidat, envoyé juste avant par /api/upload. Le fichier doit porter la marque de ce compte (posée à l'envoi) :
+ * sinon n'importe quel compte rattachait à son profil le CV d'un autre, puis en lisait le contenu par l'extraction.
+ */
+export async function saveCvFileId(fileId: unknown): Promise<{ error?: string }> {
   const user = await getCurrentUser()
-  if (!user) return
+  if (!user || user.role !== 'candidate') return { error: 'Session expirée : reconnectez-vous.' }
+  if (!isDocumentId(fileId)) return { error: 'Fichier introuvable : renvoyez votre CV.' }
+  // Le même fichier de nouveau : rien à refaire (chaque enregistrement fait extraire le profil par l'IA).
+  if (fileId === user.cvFileId) return {}
+  try {
+    const file = await createAdminClient().storage.getFile(BUCKETS.CVS, fileId)
+    // Envoyé par ce compte, il y a peu (un fichier gardé ne sert pas à relancer l'extraction à volonté).
+    if (!sentBy(file.$permissions, user.userId) || Date.now() - new Date(file.$createdAt).getTime() > UPLOAD_FRESH_MS) {
+      return { error: 'Fichier introuvable : renvoyez votre CV.' }
+    }
+    if (!(await takeDailySlot('cvProfileUser', user.userId, new Date(), CV_PROFILE_DAILY_LIMIT))) {
+      return { error: 'Trop de CV enregistrés aujourd’hui : réessayez demain.' }
+    }
+  } catch (err) {
+    if (err instanceof AppwriteException && err.type === 'storage_file_not_found') return { error: 'Fichier introuvable : renvoyez votre CV.' }
+    console.error('[cv] fichier du CV illisible', err instanceof Error ? err.message : String(err))
+    return { error: 'Enregistrement impossible pour le moment : réessayez.' }
+  }
 
   const { databases } = createAdminClient()
   // Premier CV : le candidat entre dans la CV Thèque, il est « nouveau » pour les recherches enregistrées. Un CV remplacé
@@ -53,6 +79,7 @@ export async function saveCvFileId(fileId: string): Promise<void> {
     if (await queueAutoMatching(user.$id)) after(() => runAutoMatching(user.$id).then(() => undefined))
   }
   revalidatePath('/candidate/dashboard')
+  return {}
 }
 
 export async function updateCandidateProfile(input: ProfileInput): Promise<{ ok?: boolean; error?: string; field?: ProfileField }> {
@@ -101,41 +128,74 @@ export async function updateCandidateProfile(input: ProfileInput): Promise<{ ok?
 // pages for link-unfurling (Slack, WhatsApp, etc. all rely on this). We reuse that same
 // public, unauthenticated signal — never scraping the logged-in profile — so it can fail
 // silently (private profile, rate limit, layout change) without breaking the form.
-export async function fetchLinkedinPhoto(linkedinUrl: string): Promise<{ photoUrl?: string; error?: string }> {
+export async function fetchLinkedinPhoto(linkedinUrl: unknown): Promise<{ photoUrl?: string; error?: string }> {
+  // Server Action = point d'entrée public : candidat connecté seulement (avant le 2026-12-09, n'importe qui l'appelait).
+  const user = await getCurrentUser()
+  if (!user || user.role !== 'candidate') return { error: 'Session expirée : reconnectez-vous.' }
+  if (typeof linkedinUrl !== 'string' || !isAllowedLinkedinUrl(linkedinUrl, 'page')) return { error: 'URL LinkedIn invalide' }
   try {
-    const url = new URL(linkedinUrl)
-    if (!url.hostname.includes('linkedin.com')) return { error: 'URL LinkedIn invalide' }
-
+    const now = new Date()
+    if (!(await takeDailySlot('uploadUser', user.userId, now, UPLOAD_DAILY_LIMITS.user)) || !(await takeDailySlot('uploadAll', 'platform', now, UPLOAD_DAILY_LIMITS.all))) {
+      return { error: 'Trop d’essais aujourd’hui : réessayez demain.' }
+    }
+    // Pas de redirection suivie : elle pourrait mener hors des hôtes vérifiés.
     const res = await fetch(linkedinUrl, {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MyBestConsultantBot/1.0; +https://mybestconsultant.fr)' },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(8000), redirect: 'error',
     })
     if (!res.ok) return { error: 'Profil introuvable ou privé' }
 
-    const html = await res.text()
+    const html = new TextDecoder().decode(await readAtMost(res, LINKEDIN_PAGE_MAX_BYTES))
     const match = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)
       ?? html.match(/<meta\s+content="([^"]+)"\s+property="og:image"/i)
     if (!match) return { error: 'Aucune photo publique trouvée sur ce profil' }
+    const imageUrl = match[1].replaceAll('&amp;', '&')
+    if (!isAllowedLinkedinUrl(imageUrl, 'image')) return { error: 'Photo introuvable sur ce profil' }
 
     // LinkedIn's CDN URL can expire or block hotlinking — copy it into our own storage.
-    const imgRes = await fetch(match[1], { signal: AbortSignal.timeout(8000) })
+    const imgRes = await fetch(imageUrl, { signal: AbortSignal.timeout(8000), redirect: 'error' })
     if (!imgRes.ok) return { error: 'Photo trouvée mais impossible à télécharger' }
-    const buffer = Buffer.from(await imgRes.arrayBuffer())
+    const bytes = await readAtMost(imgRes, UPLOAD_MAX_BYTES.image)
+    const ext = detectedExtension(bytes, 'image')
+    if (!ext) return { error: 'Photo trouvée mais dans un format non reconnu' }
 
     const { storage } = createAdminClient()
     const { InputFile } = await import('node-appwrite/file')
     const { ID } = await import('node-appwrite')
-    const { BUCKETS } = await import('@/lib/appwrite/config')
-    const file = await storage.createFile(BUCKETS.LOGOS, ID.unique(), InputFile.fromBuffer(buffer, 'linkedin-photo.jpg'))
+    const file = await storage.createFile(BUCKETS.LOGOS, ID.unique(), InputFile.fromBuffer(Buffer.from(bytes), `linkedin-photo.${ext}`))
 
     const endpoint = process.env.APPWRITE_ENDPOINT!
     const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID!
     const photoUrl = `${endpoint}/storage/buckets/${BUCKETS.LOGOS}/files/${file.$id}/view?project=${projectId}`
 
     return { photoUrl }
-  } catch {
+  } catch (err) {
+    console.error('[photo] récupération depuis LinkedIn en échec', err instanceof Error ? err.message : String(err))
     return { error: 'Récupération impossible — ajoutez votre photo manuellement' }
   }
+}
+
+/** Corps d'une réponse, `max` octets au plus : au-delà, la lecture s'arrête et la réponse est refusée. */
+async function readAtMost(res: Response, max: number): Promise<Uint8Array> {
+  if (Number(res.headers.get('content-length') ?? 0) > max) throw new Error('réponse trop grande')
+  const reader = res.body?.getReader()
+  if (!reader) return new Uint8Array()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > max) {
+      await reader.cancel()
+      throw new Error('réponse trop grande')
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) { out.set(c, at); at += c.byteLength }
+  return out
 }
 
 // Best-effort: extract an embedded photo directly from the candidate's own CV
@@ -143,18 +203,23 @@ export async function fetchLinkedinPhoto(linkedinUrl: string): Promise<{ photoUr
 // headshot" — small icons/logos/dividers are typically far smaller. Never
 // breaks the form if extraction fails or the CV has no embedded image.
 export async function fetchPhotoFromCV(): Promise<{ photoUrl?: string; error?: string }> {
+  // Candidat connecté, quota d'envoi, CV à décompression bornée, image vérifiée par ses octets (revue de sécurité du
+  // 2026-12-09 : n'importe quel contenu d'un .docx finissait dans le bucket public des logos, sans limite).
   const user = await getCurrentUser()
-  if (!user) return { error: 'Non connecté' }
+  if (!user || user.role !== 'candidate') return { error: 'Session expirée : reconnectez-vous.' }
 
   try {
     const { databases, storage } = createAdminClient()
     const doc = await databases.getDocument(DB_ID, COLLECTIONS.USERS, user.$id)
     const cvFileId = doc.cvFileId as string | undefined
     if (!cvFileId) return { error: 'Aucun CV sur votre profil' }
+    const now = new Date()
+    if (!(await takeDailySlot('uploadUser', user.userId, now, UPLOAD_DAILY_LIMITS.user)) || !(await takeDailySlot('uploadAll', 'platform', now, UPLOAD_DAILY_LIMITS.all))) {
+      return { error: 'Trop d’essais aujourd’hui : réessayez demain.' }
+    }
 
-    const { BUCKETS } = await import('@/lib/appwrite/config')
-    const bytes = await storage.getFileDownload(BUCKETS.CVS, cvFileId)
-    const buffer = Buffer.from(bytes)
+    const buffer = Buffer.from(await storage.getFileDownload(BUCKETS.CVS, cvFileId))
+    await assertCvBounded(buffer)
 
     const { parseOffice } = await import('officeparser')
     const ast = await parseOffice(buffer, { extractAttachments: true })
@@ -163,10 +228,12 @@ export async function fetchPhotoFromCV(): Promise<{ photoUrl?: string; error?: s
 
     const largest = images.reduce((a, b) => (b.data.length > a.data.length ? b : a))
     const imgBuffer = Buffer.from(largest.data, 'base64')
+    const ext = imgBuffer.length <= UPLOAD_MAX_BYTES.image ? detectedExtension(imgBuffer, 'image') : null
+    if (!ext) return { error: 'Aucune photo exploitable dans ce CV' }
 
     const { InputFile } = await import('node-appwrite/file')
     const { ID } = await import('node-appwrite')
-    const file = await storage.createFile(BUCKETS.LOGOS, ID.unique(), InputFile.fromBuffer(imgBuffer, `cv-photo.${largest.extension || 'jpg'}`))
+    const file = await storage.createFile(BUCKETS.LOGOS, ID.unique(), InputFile.fromBuffer(imgBuffer, `cv-photo.${ext}`))
 
     const endpoint = process.env.APPWRITE_ENDPOINT!
     const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID!
@@ -174,6 +241,7 @@ export async function fetchPhotoFromCV(): Promise<{ photoUrl?: string; error?: s
 
     return { photoUrl }
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Extraction impossible — ajoutez votre photo manuellement' }
+    console.error('[photo] extraction depuis le CV en échec', e instanceof Error ? e.message : String(e))
+    return { error: 'Extraction impossible — ajoutez votre photo manuellement' }
   }
 }

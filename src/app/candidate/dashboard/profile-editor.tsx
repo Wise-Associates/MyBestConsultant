@@ -215,8 +215,9 @@ export function ProfileEditor({
       fd.append('file', compressed)
       fd.append('bucket', 'logos')
       const res = await fetch('/api/upload', { method: 'POST', body: fd })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       if (res.ok) setPhotoUrl(data.url)
+      else alert(data.error ?? 'Envoi de la photo impossible : réessayez.')
     } finally {
       setUploading(false)
     }
