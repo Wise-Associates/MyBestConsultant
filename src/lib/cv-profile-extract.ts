@@ -73,7 +73,8 @@ async function extractCVText(cvFileId: string, bucketId: string): Promise<string
   }
 }
 
-export async function extractCvProfile(cvFileId: string, bucketId: string = BUCKETS.CVS): Promise<CvProfile | null> {
+/** `timeoutMs` : délai de la réponse de l'IA (traitement par lots, npm run cv:profiles) ; sans lui, celui de callLLM. */
+export async function extractCvProfile(cvFileId: string, bucketId: string = BUCKETS.CVS, options: { timeoutMs?: number } = {}): Promise<CvProfile | null> {
   const text = await extractCVText(cvFileId, bucketId)
   if (text.length < 30) return null
 
@@ -96,7 +97,7 @@ export async function extractCvProfile(cvFileId: string, bucketId: string = BUCK
 - "yearsOfExperience" : entier arrondi (ex: 7), calculé à partir de l'étendue réelle des dates de postes occupés — null si le CV ne permet pas de le déduire`
 
   try {
-    const { content } = await callLLM([{ role: 'user', content: text }], SYSTEM)
+    const { content } = await callLLM([{ role: 'user', content: text }], SYSTEM, options.timeoutMs ? { timeoutMs: options.timeoutMs } : undefined)
     const jsonMatch = content.match(/\{[\s\S]*\}/)
     if (!jsonMatch) return null
     const parsed = parseModelJson(jsonMatch[0]) as Record<string, unknown>

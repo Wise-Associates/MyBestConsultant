@@ -319,6 +319,49 @@ Core principles for production-quality frontend decisions on this project.
 
 ---
 
+# API RAG des CV (ADR 0069)
+
+- **`GET /api/rag/cvs`** (demande du 2026-12-09) : CV prêts pour un matching par recherche sémantique, lus par un système
+  de Wise Associates avec `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre à cette route). Pages
+  `?curseur=<nextCursor>&limite=1..100` (50 par défaut), dans l'ordre des classifications ; une page peut avoir moins de
+  CV que `limite`, suivre `nextCursor` jusqu'à null ; 409 : curseur dont le CV a été supprimé (recommencer) ; 503 / 500 :
+  ne pas vider l'index (configuration, aucune classification, lecture impossible, plus de la moitié d'une page en
+  anomalie). MBC ne calcule pas de vecteurs.
+- **Deux secrets** : `RAG_API_TOKEN` (donné au lecteur) et `RAG_ID_KEY` (gardé dans MBC : identifiants `ragDocumentId`,
+  HMAC, et curseurs chiffrés ; sans elle, l'identifiant d'une classification — empreinte sans clé de l'identifiant du
+  compte, visible des recruteurs — rendrait leur nom aux CV). Distincts l'un de l'autre et des autres secrets de
+  l'application (liste dans la route), sinon 503.
+- **Périmètre** (`ragExclusion`, `src/lib/rag/cv-rag.ts`, testé ; choix de l'utilisateur) : candidats **inscrits par
+  eux-mêmes** (compte de connexion du profil avec un mot de passe : `registeredCandidateIds`,
+  `src/lib/rag/registered-candidates.ts` — un profil créé par « Ajouter dans le funnel » depuis le vivier d'une
+  organisation a un compte sans mot de passe) qui acceptent d'être contactés, et CV du vivier de la plateforme
+  (`tenantId` « admin » sur la classification **et** le CV). **Jamais les viviers des organisations clientes** : écartés
+  avant toute lecture de leur source (`src/lib/rag/cv-rag-store.ts`). Écartés aussi : profils de chasseurs,
+  classifications par les règles, faites pour un CV remplacé, vides, illisibles.
+- **Sans identité** : chaque chaîne renvoyée (textes et métadonnées) passe par le nettoyage de `buildCvRagDocument`
+  (e-mails, téléphones, liens — y compris sans « http » —, nom connu de la personne). Tout nouveau champ renvoyé passe
+  par lui et par son test d'identité ; ne jamais y ajouter d'identifiant interne (compte, fichier, classification,
+  organisation), nom, e-mail, téléphone, photo ni lien. Employeurs et clients gardés.
+- **Document** (`buildCvRagDocument`) : métadonnées de filtrage, un texte « profil » et un texte par expérience
+  (expériences de `cvProfileJson`, périodes lues par `parsePeriod`, compétences par `skillKey` / `skillsInText`),
+  empreintes par texte et par document. **Ne dépend que des données** : un poste en cours n'a pas de durée (le lecteur
+  la calcule depuis `start` / `ongoingSince`) ; ne pas y introduire la date du jour. `RAG_FORMAT_VERSION` change quand un
+  champ change de sens. `readClassification` rend « illisible » (journalisé) une classification d'une forme inconnue
+  plutôt que de la vider.
+- **Synchronisation du lecteur** : parcours complet ; un CV absent du parcours est à retirer de son index (suppressions
+  RGPD, refus de contact). Empreinte de document changée : relire ses métadonnées et revectoriser les textes dont
+  l'empreinte a changé.
+- **Profils manquants** : `npm run cv:profiles -- <env> [--apply] [--prod] [--limit N]` (`scripts/cv-profiles.mts`,
+  règles `src/lib/cv-profile-backfill.ts`, testées) : extraction habituelle (`extractCvProfile`, 90 s) pour les CV du
+  périmètre jamais extraits ; compétences et résumé du candidat gardés tels quels ; document relu avant l'extraction et
+  avant l'écriture (CV remplacé : ignoré) ; écritures journalisées ; sortie 1 sur tout échec ; identifiant du projet
+  demandé en production. Production : un humain, après une sauvegarde, par lots (alertes des recherches enregistrées).
+- **Mise en place** : `RAG_API_TOKEN` et `RAG_ID_KEY` (fichier local, `/etc/mybestconsultant/app.env` sur le serveur),
+  déploiement, puis `cv:profiles` (simulation, puis `--apply`). Aucune structure Appwrite à pousser.
+- Tests : `src/lib/rag/cv-rag.test.ts`, `src/lib/cv-profile-backfill.test.ts`.
+
+---
+
 # Publication sur les réseaux (Buffer en direct, ou Make + Buffer)
 
 - **LinkedIn par l'API de Buffer, sans Make** (ADR 0056, 2026-11-22 : compte Make sans crédits, plus aucune publication) : avec `BUFFER_API_KEY` (clé personnelle, Buffer → Settings → API) et `BUFFER_LINKEDIN_CHANNEL_ID` (identifiant de l'adresse `publish.buffer.com/channels/<id>/…`), `deliverSocialPost` appelle Buffer lui-même (`deliverViaBuffer`, client `src/lib/buffer.ts` : même mutation `createPost` que l'ancien module Make, `shareNow`, affiche en image, 15 s) puis enregistre le résultat par `handleCallback`, comme un rappel de Make ; **Make n'est alors plus appelé**, même configuré (`isBufferConfigured`, prioritaire ; `isDiffusionConfigured` = Buffer ou Make, utilisé partout où l'on demandait `isMakeConfigured`). LinkedIn seulement : les autres réseaux activés sont notés « sautés » avec la raison. « Publiée » = post créé chez Buffer (pas de lien LinkedIn à la création). Délai dépassé : échec dont le message demande de vérifier sur Buffer avant de relancer ; erreur après l'envoi : reste « envoyée » (jamais un échec qui pousserait à republier). « Envoyer un test » lit le canal (`channel`) sans rien publier (`testDiffusion`). Retour à Make : retirer les deux variables. Règles de lecture des réponses testées (`src/lib/buffer.test.ts`). Ce qui suit décrit aussi l'ancien circuit Make, gardé tel quel.
