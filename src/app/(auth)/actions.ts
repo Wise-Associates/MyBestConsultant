@@ -13,6 +13,8 @@ import {
   getOrCreateUserProfile,
 } from '@/lib/appwrite/auth'
 import { afterAuthPath } from '@/lib/dashboard-routes'
+import { isTenantDetailsConfigured } from '@/lib/appwrite/tenant-details'
+import { parseRecruiterOrganisation, roleHasOrganisation } from '@/lib/signup-organisation'
 import type { UserRole } from '@/types'
 
 // ── Schemas ──────────────────────────────────────────────────────
@@ -28,7 +30,9 @@ const registerSchema = z.object({
   email: z.string().email('Email invalide'),
   password: z.string().min(8, 'Minimum 8 caractères'),
   role: z.enum(['candidate', 'recruiter', 'hunter']),
-  companyName: z.string().optional(),
+  // Bornes larges ici, règles exactes dans parseRecruiterOrganisation (nom 2 à 200 caractères, SIRET de 14 chiffres).
+  companyName: z.string().max(1000).optional(),
+  siret: z.string().max(40).optional(),
   phone: z.string().optional(),
 })
 
@@ -75,6 +79,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     password: formData.get('password') as string,
     role: formData.get('role') as string,
     companyName: (formData.get('companyName') as string) || undefined,
+    siret: (formData.get('siret') as string) || undefined,
     phone: (formData.get('phone') as string) || undefined,
   }
 
@@ -83,8 +88,13 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     return { error: parsed.error.issues[0].message }
   }
 
-  if (parsed.data.role === 'recruiter' && !parsed.data.companyName) {
-    return { error: "Le nom de l'entreprise est requis pour un recruteur" }
+  // Organisation du recruteur (ADR 0072) : nom obligatoire, SIRET facultatif, lu seulement si sa collection est configurée
+  // (le formulaire ne le demande pas sinon). Candidats et chasseurs n'ont pas d'organisation : rien n'en est transmis.
+  let organisation: { name: string; siret: string } | null = null
+  if (roleHasOrganisation(parsed.data.role)) {
+    const org = parseRecruiterOrganisation({ companyName: parsed.data.companyName, siret: isTenantDetailsConfigured() ? parsed.data.siret : '' })
+    if ('error' in org) return { error: org.error }
+    organisation = org
   }
   if (parsed.data.role === 'hunter' && !parsed.data.phone) {
     return { error: 'Le numéro de téléphone est requis pour un chasseur' }
@@ -102,7 +112,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
   } catch { /* vérification best-effort : la création remontera l'erreur le cas échéant */ }
 
   try {
-    const { session, role } = await registerUser(parsed.data)
+    const { session, role } = await registerUser({ ...parsed.data, companyName: organisation?.name, siret: organisation?.siret || undefined })
     await setSessionCookies(session.secret, role)
   } catch (err: unknown) {
     // Message français clair, jamais l'erreur brute du serveur (voir lib/appwrite/auth-errors).

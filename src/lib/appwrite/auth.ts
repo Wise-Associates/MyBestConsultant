@@ -4,6 +4,8 @@ import { DB_ID, COLLECTIONS } from './config'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
 import type { UserProfile, UserRole } from '@/types'
 import { READABLE_SLUG_ATTEMPTS, slugCandidate } from '@/lib/tenant-slug'
+import { roleHasOrganisation } from '@/lib/signup-organisation'
+import { createTenantSiret, deleteTenantDetails, isTenantDetailsConfigured } from './tenant-details'
 
 const SESSION_COOKIE = 'mbc-session'
 const ROLE_COOKIE = 'mbc-role'
@@ -60,8 +62,11 @@ export async function getSessionToken(): Promise<string | null> {
  * Creates a NEW organisation owned by `recruiterId`. A name typed at sign-up never joins an existing organisation
  * (anyone could otherwise enter a company by typing its name and see its data): colleagues join through invitations
  * (src/lib/team.ts). `slug` has a unique index, so a taken slug is retried with a suffix (src/lib/tenant-slug.ts).
+ * Refusée pour tout autre rôle que recruteur (roleHasOrganisation, ADR 0072) : un nouveau chemin d'inscription ne peut pas
+ * en créer une par erreur pour un candidat ou un chasseur.
  */
-async function createTenantForRecruiter(recruiterId: string, companyNameHint: string): Promise<string> {
+async function createTenantForRecruiter(recruiterId: string, companyNameHint: string, role: string): Promise<string> {
+  if (!roleHasOrganisation(role)) throw new Error(`Organisation refusée pour le rôle « ${role} » : seul un recruteur en a une`)
   const { databases } = createAdminClient()
   const companyName = companyNameHint.trim() || 'Entreprise'
   for (let attempt = 0; ; attempt++) {
@@ -97,8 +102,8 @@ export async function getOrCreateUserProfile(authUserId: string): Promise<Models
 
   if (result.documents.length > 0) {
     const doc = result.documents[0]
-    if (doc.role === 'recruiter' && !doc.tenantId) {
-      const tenantId = await createTenantForRecruiter(authUserId, `${doc.firstName ?? ''} ${doc.lastName ?? ''}`)
+    if (roleHasOrganisation(String(doc.role)) && !doc.tenantId) {
+      const tenantId = await createTenantForRecruiter(authUserId, `${doc.firstName ?? ''} ${doc.lastName ?? ''}`, String(doc.role))
       return databases.updateDocument(DB_ID, COLLECTIONS.USERS, doc.$id, { tenantId })
     }
     return doc
@@ -108,7 +113,7 @@ export async function getOrCreateUserProfile(authUserId: string): Promise<Models
   const authRecord = await users.get(authUserId)
   const role = (authRecord.labels[0] as UserRole) ?? 'candidate'
   const [firstName, ...rest] = authRecord.name.split(' ')
-  const tenantId = role === 'recruiter' ? await createTenantForRecruiter(authUserId, authRecord.name) : null
+  const tenantId = roleHasOrganisation(role) ? await createTenantForRecruiter(authUserId, authRecord.name, role) : null
 
   return databases.createDocument(DB_ID, COLLECTIONS.USERS, ID.unique(), {
     userId: authUserId,
@@ -174,6 +179,8 @@ export async function createUserAccountAndProfile(params: {
   lastName: string
   role: UserRole
   companyName?: string
+  /** SIRET de l'organisation, déjà validé (parseSiret) ; recruteur seulement, collection tenant_details configurée. */
+  siret?: string
   phone?: string
 }): Promise<{ authUserId: string; tenantId?: string }> {
   const { account, databases, users } = createAdminClient()
@@ -189,16 +196,22 @@ export async function createUserAccountAndProfile(params: {
   // Steps 2-4 must all succeed, or the auth account becomes an orphan (exists in
   // Appwrite Auth but has no USERS profile document, so the person can never log
   // in again yet can't re-register either since the email is taken). If anything
-  // fails here, roll back by deleting the auth account so the email is free again.
+  // fails here, roll back by deleting the auth account so the email is free again — and the organisation created
+  // for it, which would otherwise stay without owner.
+  let tenantId: string | undefined
   try {
     // 2. Add role label via Users admin API
     await users.updateLabels(authUser.$id, [params.role])
 
     // 3. A recruiter always gets their own new organisation (see createTenantForRecruiter): colleagues of an
     // existing one join through an invitation, never by typing the same company name.
-    let tenantId: string | undefined
-    if (params.role === 'recruiter' && params.companyName) {
-      tenantId = await createTenantForRecruiter(authUser.$id, params.companyName)
+    if (roleHasOrganisation(params.role) && params.companyName) {
+      tenantId = await createTenantForRecruiter(authUser.$id, params.companyName, params.role)
+      // SIRET facultatif (ADR 0072), à côté de l'organisation : son écriture impossible annule l'inscription.
+      if (params.siret) {
+        if (!isTenantDetailsConfigured()) throw new Error('SIRET reçu alors que APPWRITE_COLLECTION_TENANT_DETAILS est absente')
+        await createTenantSiret(tenantId, params.siret)
+      }
     }
 
     // 4. Create user profile document
@@ -214,6 +227,11 @@ export async function createUserAccountAndProfile(params: {
 
     return { authUserId: authUser.$id, tenantId }
   } catch (err) {
+    if (tenantId) {
+      const created = tenantId
+      await deleteTenantDetails(created).catch(e => console.error('[auth] données de l’organisation non retirées après une inscription en échec', created, e instanceof Error ? e.message : e))
+      await databases.deleteDocument(DB_ID, COLLECTIONS.TENANTS, created).catch(e => console.error('[auth] organisation non retirée après une inscription en échec', created, e instanceof Error ? e.message : e))
+    }
     try { await users.delete(authUser.$id) } catch { /* best effort rollback */ }
     throw err
   }
@@ -226,6 +244,7 @@ export async function registerUser(params: {
   lastName: string
   role: UserRole
   companyName?: string
+  siret?: string
   phone?: string
 }) {
   await createUserAccountAndProfile(params)

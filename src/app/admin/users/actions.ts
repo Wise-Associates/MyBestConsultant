@@ -16,6 +16,7 @@ import { cvExportErrorName, deleteCvExportsForCandidate, isCvExportStorageConfig
 import { revalidatePath } from 'next/cache'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import type { UserRole } from '@/types'
+import { parseRecruiterOrganisation, roleHasOrganisation } from '@/lib/signup-organisation'
 
 async function requireAdmin() {
   const user = await getCurrentUser()
@@ -91,7 +92,18 @@ export async function createUserManually(params: {
     if (!params.email.trim() || !params.password || params.password.length < 8) {
       return { error: 'Email requis et mot de passe d\'au moins 8 caractères' }
     }
-    await createUserAccountAndProfile(params)
+    // Nom d'organisation facultatif ici (sans lui, l'organisation est créée au nom de la personne à sa première connexion),
+    // mais validé comme à l'inscription quand il est donné (ADR 0072).
+    let companyName: string | undefined
+    if (roleHasOrganisation(params.role) && params.companyName?.trim()) {
+      const org = parseRecruiterOrganisation({ companyName: params.companyName, siret: '' })
+      if ('error' in org) return { error: org.error }
+      companyName = org.name
+    }
+    // Champs explicites : l'argument d'une Server Action arrive tel que le client l'envoie (aucun SIRET par ce chemin).
+    await createUserAccountAndProfile({
+      email: params.email, password: params.password, firstName: params.firstName, lastName: params.lastName, role: params.role, companyName,
+    })
     revalidatePath('/admin/users')
     return { ok: true }
   } catch (e) {
