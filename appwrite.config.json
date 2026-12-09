@@ -5612,6 +5612,81 @@
             "indexes": []
         },
         {
+            "$id": "admin_audit",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "admin audit",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "action",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 40,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "entityType",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 20,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "entityId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "adminId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 20,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "details",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 5000,
+                    "default": null,
+                    "encrypt": false
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "entityId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "entityId"
+                    ],
+                    "orders": []
+                }
+            ]
+        },
+        {
             "$id": "tenant_details",
             "$permissions": [],
             "databaseId": "bestconsultant-dev",
@@ -5625,6 +5700,32 @@
                     "required": false,
                     "array": false,
                     "size": 14,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "suspendedAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                },
+                {
+                    "key": "statusBeforeSuspension",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 20,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "suspendedAuthIds",
+                    "type": "string",
+                    "required": false,
+                    "array": true,
+                    "size": 36,
                     "default": null,
                     "encrypt": false
                 }

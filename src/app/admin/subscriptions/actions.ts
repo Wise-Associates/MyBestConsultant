@@ -5,6 +5,8 @@ import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { getCurrentUser } from '@/lib/appwrite/auth'
+import { readTenantDetails } from '@/lib/appwrite/tenant-details'
+import { isDocumentId } from '@/lib/ao/access'
 import { revalidatePath } from 'next/cache'
 import { adminEditDenial, offerDocument, offerPriceText, offerState, type OfferInput, type OfferState, type PlanOffer } from '@/lib/plan-offers'
 import { isPlanOffersConfigured, loadOffer, loadOffers, withdrawOffer, writeOffer } from '@/lib/plan-offers-store'
@@ -128,6 +130,16 @@ const subscriptionSchema = z.object({
 })
 const tenantIdSchema = z.string().regex(/^[\w-]{1,36}$/)
 
+const SUSPENDED_FROM_PAGE = 'Organisation suspendue depuis sa fiche (Entreprises) : réactivez-la là, ce qui remet aussi ses comptes.'
+
+/**
+ * Organisation suspendue depuis sa fiche (ADR 0073) : son statut d'abonnement se change là, avec ses comptes ; changé ici,
+ * le statut et les comptes désactivés divergeraient (lecture des boîtes AO relancée pendant la suspension…).
+ */
+async function suspendedFromItsPage(tenantId: string): Promise<boolean> {
+  return isDocumentId(tenantId) && (await readTenantDetails(tenantId)).suspendedAt !== null
+}
+
 export async function updateSubscription(tenantId: string, input: {
   plan: string | null
   status: SubStatus | null
@@ -139,6 +151,7 @@ export async function updateSubscription(tenantId: string, input: {
     const parsed = subscriptionSchema.safeParse(input)
     if (!parsed.success || !tenantIdSchema.safeParse(tenantId).success) return { error: 'Formule, statut, période ou montant (entier) invalide.' }
     const data = parsed.data
+    if (await suspendedFromItsPage(tenantId)) return { error: SUSPENDED_FROM_PAGE }
     const { databases } = createAdminClient()
     const payload: Record<string, unknown> = {
       plan: data.plan,
@@ -162,6 +175,7 @@ export async function updateSubscription(tenantId: string, input: {
 export async function setSubscriptionStatus(tenantId: string, status: SubStatus): Promise<{ ok?: boolean; error?: string }> {
   try {
     await requireAdmin()
+    if (await suspendedFromItsPage(tenantId)) return { error: SUSPENDED_FROM_PAGE }
     const { databases } = createAdminClient()
     await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, tenantId, { subscriptionStatus: status })
     revalidatePath('/admin/subscriptions')

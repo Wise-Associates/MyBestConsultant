@@ -2,6 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto'
 import { ID, Query } from 'node-appwrite'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
+import { listAllDocuments } from '@/lib/appwrite/list-all'
+import { readTenantDetails } from '@/lib/appwrite/tenant-details'
 import { wrapEmailHtml } from '@/lib/email-template'
 import { deleteAssistantTurnsForUser, isAssistantStorageConfigured } from '@/lib/assistant/host'
 import { deleteMbcSearchesForUser } from '@/lib/mbc-search/history-store'
@@ -67,6 +69,13 @@ async function assertActiveAccount(userId: string): Promise<void> {
 /** Refus prévu (compte d'une autre organisation, propriétaire) : son message est montré tel quel. */
 class TeamRefusal extends Error {}
 
+const SUSPENDED_MESSAGE = 'Organisation suspendue par la plateforme : contactez le support.'
+
+/** Organisation suspendue depuis l'admin (ADR 0073) : aucun compte ne s'y ouvre ni ne s'y réactive. */
+async function isSuspended(tenantId: string): Promise<boolean> {
+  return (await readTenantDetails(tenantId)).suspendedAt !== null
+}
+
 /** Échec d'une opération sur l'équipe : refus prévu tel quel ; autre erreur journalisée, message générique au navigateur. */
 function teamError(what: string, e: unknown): { error: string } {
   if (e instanceof TeamRefusal) return { error: e.message }
@@ -90,10 +99,11 @@ export async function loadTeam(tenantId: string): Promise<{ members: TeamMember[
   const { databases, users } = createAdminClient()
   const [tenant, profiles] = await Promise.all([
     databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId).then(d => d as unknown as Record<string, unknown>),
-    databases.listDocuments(DB_ID, COLLECTIONS.USERS, [Query.equal('tenantId', tenantId), Query.limit(100)]),
+    // Toutes les fiches (une offre sur mesure va jusqu'à 500 comptes) : la suspension désactive les comptes lus ici.
+    listAllDocuments(databases, DB_ID, COLLECTIONS.USERS, [Query.equal('tenantId', tenantId)]),
   ])
 
-  const members = await Promise.all(profiles.documents.filter(p => p.role === 'recruiter').map(async (p): Promise<TeamMember> => {
+  const members = await Promise.all(profiles.filter(p => p.role === 'recruiter').map(async (p): Promise<TeamMember> => {
     const userId = p.userId as string
     let status: TeamStatus = 'active'
     let inviteExpiresAt: string | undefined
@@ -164,6 +174,7 @@ export async function inviteMember(params: {
   if (!firstName || !lastName) return { error: 'Prénom et nom requis.' }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'Adresse email invalide.' }
 
+  if (await isSuspended(params.tenantId)) return { error: SUSPENDED_MESSAGE }
   const { databases, users } = createAdminClient()
   // Nombre de comptes de la formule de l'organisation (plans.ts), invitations en attente et comptes désactivés compris.
   const [team, access] = await Promise.all([listTeam(params.tenantId), loadTenantAccess(params.tenantId)])
@@ -259,6 +270,7 @@ export async function removeMember(params: { tenantId: string; userId: string })
 export async function setMemberActive(params: { tenantId: string; userId: string; active: boolean }): Promise<{ error?: string }> {
   try {
     await requireMemberOfTenant(params.tenantId, params.userId)
+    if (params.active && await isSuspended(params.tenantId)) throw new TeamRefusal(SUSPENDED_MESSAGE)
     const { users } = createAdminClient()
     await users.updateStatus(params.userId, params.active)
     if (!params.active) {
@@ -341,6 +353,7 @@ export async function getInviteInfo(token: string): Promise<{ firstName: string;
 export async function acceptInvite(token: string, password: string): Promise<{ email?: string; error?: string }> {
   const v = await verifyInvite(token)
   if (!v) return { error: 'Ce lien d’invitation est invalide ou a expiré. Demandez-en un nouveau à votre responsable.' }
+  if (await isSuspended(v.inv.tenantId)) return { error: SUSPENDED_MESSAGE }
   const { users } = createAdminClient()
   await users.updatePassword(v.auth.$id, password)
   await users.updateEmailVerification(v.auth.$id, true)

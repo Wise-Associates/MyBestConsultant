@@ -1,20 +1,16 @@
 'use server'
 
-import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
-import { deleteSavedSearchesOf } from '@/lib/saved-searches-store'
-import { deleteJobMatchesOfCandidate } from '@/lib/ai-matches-store'
-import { deleteAlertsAboutCandidate } from '@/lib/recruiter-alerts-store'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { getCurrentUser, createUserAccountAndProfile } from '@/lib/appwrite/auth'
-import { deleteAssistantTurnsForUser, isAssistantStorageConfigured } from '@/lib/assistant/host'
-import { deleteMbcSearchesForUser } from '@/lib/mbc-search/history-store'
-import { deleteSavedPeopleForUser } from '@/lib/mbc-search/saved-store'
-import { deleteWeightsOfUser } from '@/lib/scoring-weights-store'
-import { cvExportErrorName, deleteCvExportsForCandidate, isCvExportStorageConfigured, isCvExportStorageMissing } from '@/lib/cv-export/store'
+import { isDocumentId } from '@/lib/ao/access'
+import { accountDeletionFacts, suspendedOrganisationOf, updateAccount } from '@/lib/admin/account-admin'
+import { deleteAccountCascade } from '@/lib/admin/account-deletion'
+import { closeAudit, isAdminAuditConfigured, writeAudit } from '@/lib/admin/audit-store'
+import { confirmationMatches } from '@/lib/admin/confirmation'
+import { userDeletionBlockers } from '@/lib/admin/deletion-guards'
 import { revalidatePath } from 'next/cache'
-import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import type { UserRole } from '@/types'
 import { parseRecruiterOrganisation, roleHasOrganisation } from '@/lib/signup-organisation'
 
@@ -30,6 +26,7 @@ export interface AdminUserRow {
   firstName: string
   lastName: string
   email: string
+  phone: string
   role: UserRole
   tenantId: string | null
   companyName: string | null
@@ -63,6 +60,7 @@ export async function listAllUsers(): Promise<{ users: AdminUserRow[]; tenants: 
         firstName: (profile?.firstName as string) ?? nameFirst ?? '',
         lastName: (profile?.lastName as string) ?? nameRest.join(' '),
         email: (profile?.email as string) || u.email,
+        phone: (profile?.phone as string) || '',
         role,
         tenantId,
         companyName: (profile?.companyName as string) || (tenantId ? tenants[tenantId] ?? null : null),
@@ -114,7 +112,12 @@ export async function createUserManually(params: {
 export async function toggleUserStatus(authId: string, active: boolean): Promise<{ ok?: boolean; error?: string }> {
   try {
     const admin = await requireAdmin()
+    if (!isDocumentId(authId)) return { error: 'Compte introuvable.' }
     if (admin.userId === authId) return { error: 'Vous ne pouvez pas désactiver votre propre compte' }
+    if (active) {
+      const suspended = await suspendedOrganisationOf(authId)
+      if (suspended) return { error: `L’organisation « ${suspended} » est suspendue : réactivez-la (elle réactive ses comptes).` }
+    }
     const { users } = createAdminClient()
     await users.updateStatus(authId, active)
     revalidatePath('/admin/users')
@@ -124,106 +127,70 @@ export async function toggleUserStatus(authId: string, active: boolean): Promise
   }
 }
 
-export async function deleteUserAccount(authId: string, listedProfileId: string | null): Promise<{ ok?: boolean; error?: string }> {
+const AUDIT_MISSING = 'Journal des suppressions non configuré (APPWRITE_COLLECTION_ADMIN_AUDIT) : aucune suppression définitive sans lui.'
+
+/** Raisons qui empêchent de supprimer ce compte (vide : il peut l'être), lues avant d'ouvrir la confirmation. */
+export async function checkUserDeletion(authId: string): Promise<{ blockers?: string[]; email?: string; error?: string }> {
   try {
     const admin = await requireAdmin()
-    if (admin.userId === authId) return { error: 'Vous ne pouvez pas supprimer votre propre compte' }
-    const { users, databases } = createAdminClient()
-    // Fiche profil retrouvée côté serveur : la liste de l'admin n'en charge que 500, au-delà elle arrive vide et ses
-    // données (exports de CV compris) resteraient. Celle de la liste ne sert que pour une fiche sans lien vers le compte.
-    const linked = await databases.listDocuments(DB_ID, COLLECTIONS.USERS, [Query.equal('userId', authId), Query.limit(1)])
-    const profileId = linked.documents[0]?.$id ?? listedProfileId
-    // Conversations avec l'assistant IA (RGPD), avant le compte : si leur suppression échoue, le compte n'est pas
-    // supprimé et l'admin peut recommencer.
-    if (isAssistantStorageConfigured()) {
-      try {
-        await deleteAssistantTurnsForUser(authId)
-      } catch (e) {
-        console.error('[assistant] suppression des conversations en échec', e instanceof Error ? e.message : String(e))
-        return { error: 'Compte non supprimé : la suppression de ses conversations avec l’assistant IA a échoué. Réessayez.' }
-      }
-    }
-    // Historique des recherches MBC Search d'un recruteur (RGPD), même règle : avant le compte.
-    try {
-      await deleteMbcSearchesForUser(authId)
-    } catch (e) {
-      console.error('[mbc-search] suppression de l\'historique en échec', e instanceof Error ? e.message : String(e))
-      return { error: 'Compte non supprimé : la suppression de son historique de recherches MBC Search a échoué. Réessayez.' }
-    }
-    // Personnes enregistrées dans MBC Search (profils de tiers gardés sans limite de durée : RGPD), même règle.
-    try {
-      await deleteSavedPeopleForUser(authId)
-    } catch (e) {
-      console.error('[mbc-search] suppression des personnes enregistrées en échec', e instanceof Error ? e.message : String(e))
-      return { error: 'Compte non supprimé : la suppression de ses personnes enregistrées dans MBC Search a échoué. Réessayez.' }
-    }
-    await deleteWeightsOfUser(authId) // poids du matching par offre (ne lève jamais)
-    // Recherches enregistrées de la CV Thèque (ADR 0045), même règle : avant le compte.
-    if (profileId) {
-      try {
-        await deleteSavedSearchesOf(profileId)
-      } catch (e) {
-        console.error('[recherches] suppression des recherches enregistrées en échec', e instanceof Error ? e.message : String(e))
-        return { error: 'Compte non supprimé : la suppression de ses recherches enregistrées a échoué. Réessayez.' }
-      }
-      // Correspondances d'un candidat avec les offres (job_matches : citent son CV ; ADR 0047) et alertes des recruteurs
-      // qui le concernent (recruiter_alerts : son identifiant et son score), même règle.
-      try {
-        await deleteJobMatchesOfCandidate(profileId)
-        await deleteAlertsAboutCandidate(profileId)
-      } catch (e) {
-        console.error('[correspondances IA] suppression des correspondances en échec', e instanceof Error ? e.message : String(e))
-        return { error: 'Compte non supprimé : la suppression de ses correspondances avec les offres ou des alertes qui le concernent a échoué. Réessayez.' }
-      }
-    }
-    // CV au format ESN enregistrés pour ce candidat (RGPD), même règle : avant le compte.
-    const hasCvExports = isCvExportStorageConfigured()
-    if (profileId && hasCvExports) {
-      try {
-        await deleteCvExportsForCandidate(profileId)
-      } catch (e) {
-        console.error('[cv-export] suppression des exports en échec', profileId, cvExportErrorName(e))
-        return {
-          error: isCvExportStorageMissing(e)
-            ? 'Compte non supprimé : stockage des CV format cabinet introuvable. Vérifiez APPWRITE_COLLECTION_CV_EXPORTS et APPWRITE_STORAGE_CV_EXPORTS (npm run cv-export:setup).'
-            : 'Compte non supprimé : la suppression de ses CV format cabinet a échoué. Réessayez.',
-        }
-      }
-    }
-    await users.delete(authId)
-    // Second passage, sessions désormais révoquées : un message envoyé pendant la suppression a pu être enregistré.
-    // Un échec ici est journalisé ; la purge quotidienne (ASSISTANT_RETENTION_DAYS) supprimera ce reste.
-    if (isAssistantStorageConfigured()) {
-      await deleteAssistantTurnsForUser(authId).catch(e => console.error('[assistant] second passage de suppression en échec', e instanceof Error ? e.message : String(e)))
-    }
-    // Même raison pour une personne enregistrée dans MBC Search pendant la suppression (gardée sans limite de durée :
-    // un échec ici laisse des documents mbc_saved_people de ce compte, à supprimer à la main).
-    await deleteSavedPeopleForUser(authId).catch(e => console.error('[mbc-search] second passage de suppression des personnes enregistrées en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)))
-    // Même raison pour une recherche enregistrée pendant la suppression (un échec laisse des documents saved_searches de ce
-    // profil, à supprimer à la main ; sans auteur, elle n'envoie plus rien).
-    if (profileId) {
-      await deleteSavedSearchesOf(profileId).catch(e => console.error('[recherches] second passage de suppression en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)))
-    }
-    if (profileId) {
-      try {
-        await databases.deleteDocument(DB_ID, COLLECTIONS.USERS, profileId)
-      } catch { /* profile doc may already be gone */ }
-      await deleteClassification('candidate', profileId) // classification du CV (ADR 0044) ; ne lève jamais
-      await deleteJudgementsOfCandidate(`p:${profileId}`) // jugements sur des critères propres (ADR 0061) ; ne lève jamais
-      // Second passage après la fiche : une analyse du candidat en cours (correspondances IA, ADR 0047) relit la fiche
-      // après ses écritures et retire ses associations si elle a disparu ; ce passage couvre ce qu'elle a pu écrire avant.
-      await deleteJobMatchesOfCandidate(profileId).catch(e => console.error('[correspondances IA] second passage de suppression en échec, lignes job_matches de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)))
-      await deleteAlertsAboutCandidate(profileId).catch(e => console.error('[alertes] second passage de suppression en échec, alertes de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)))
-      // Second passage : un export terminé pendant la suppression a pu être enregistré entre-temps (saveCvExports
-      // revérifie l'existence du candidat après avoir écrit). Un échec ici est journalisé : fichiers
-      // « <profileId>_*.docx » du bucket et documents de ce candidat dans cv_exports, à supprimer à la main.
-      if (hasCvExports) {
-        await deleteCvExportsForCandidate(profileId).catch(e => console.error('[cv-export] second passage de suppression en échec, à supprimer à la main', profileId, cvExportErrorName(e)))
-      }
-    }
+    if (!isDocumentId(authId)) return { error: 'Compte introuvable.' }
+    const facts = await accountDeletionFacts(admin.userId, authId)
+    if (!facts) return { error: 'Compte introuvable.' }
+    const blockers = userDeletionBlockers(facts)
+    if (!isAdminAuditConfigured()) blockers.push(AUDIT_MISSING)
+    return { blockers, email: facts.email }
+  } catch (e) {
+    console.error('[admin comptes] vérification de la suppression en échec', e instanceof Error ? e.message : String(e))
+    return { error: 'Vérification impossible. Réessayez.' }
+  }
+}
+
+/**
+ * Suppression définitive d'un compte (second temps, ADR 0073) : compte désactivé d'abord, ni le sien, ni le dernier admin
+ * actif, ni le propriétaire d'une organisation ; e-mail du compte tapé pour confirmer ; journal « en cours » puis
+ * « terminée » / « échec ». La fiche est retrouvée par le serveur (jamais un identifiant envoyé par le navigateur).
+ */
+export async function deleteUserAccount(authId: string, confirmation: string): Promise<{ ok?: boolean; warning?: string; error?: string }> {
+  let auditId: string | null = null
+  try {
+    const admin = await requireAdmin()
+    if (!isDocumentId(authId) || typeof confirmation !== 'string') return { error: 'Compte introuvable.' }
+    if (!isAdminAuditConfigured()) return { error: AUDIT_MISSING }
+    const facts = await accountDeletionFacts(admin.userId, authId)
+    if (!facts) return { error: 'Compte introuvable.' }
+    const blockers = userDeletionBlockers(facts)
+    if (blockers.length) return { error: blockers.join(' ') }
+    if (!confirmationMatches(confirmation, facts.email)) return { error: 'Tapez l’adresse e-mail du compte pour confirmer.' }
+    const details = { role: facts.role }
+    // Écrite avant toute suppression, et obligatoire : sans elle, rien n'est supprimé.
+    auditId = await writeAudit({ action: 'compte.supprimer', entityType: 'compte', entityId: authId, adminId: admin.userId, status: 'en cours', details })
+    const res = await deleteAccountCascade(authId, facts.profileId, facts.tenantId)
+    // Clôture jamais bloquante : un compte supprimé ne doit pas être annoncé comme non supprimé. Des restes : « échec »,
+    // l'entrée ne prouve pas un effacement complet.
+    await closeAudit(auditId, res.error || res.leftovers.length ? 'échec' : 'terminée', { ...details, restes: res.leftovers })
+    revalidatePath('/admin/users')
+    if (res.error) return { error: res.error }
+    return res.leftovers.length
+      ? { ok: true, warning: `Compte supprimé, mais des données restent (${res.leftovers.join(', ')}) : à supprimer à la main, voir les journaux du serveur.` }
+      : { ok: true }
+  } catch (e) {
+    console.error('[admin comptes] suppression en échec', e instanceof Error ? e.message : String(e))
+    await closeAudit(auditId, 'échec', { etape: 'inattendue' })
+    return { error: 'Suppression interrompue par une erreur. Rechargez la page avant de réessayer.' }
+  }
+}
+
+/** Nom, téléphone et e-mail d'un compte (account-admin.ts). */
+export async function updateUserAccount(authId: string, input: unknown): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    const admin = await requireAdmin()
+    if (!isDocumentId(authId)) return { error: 'Compte introuvable.' }
+    const res = await updateAccount(admin.userId, authId, input)
+    if (res.error) return res
     revalidatePath('/admin/users')
     return { ok: true }
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Erreur inconnue' }
+    console.error('[admin comptes] modification en échec', e instanceof Error ? e.message : String(e))
+    return { error: 'Modification impossible. Réessayez.' }
   }
 }

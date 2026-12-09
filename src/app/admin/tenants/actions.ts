@@ -1,69 +1,41 @@
 'use server'
 
-import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
-import { ID, Query } from 'node-appwrite'
+import { AppwriteException } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
-import { requireAdmin } from '@/lib/appwrite/auth'
+import { createUserAccountAndProfile, requireAdmin } from '@/lib/appwrite/auth'
+import { isTenantDetailsConfigured } from '@/lib/appwrite/tenant-details'
+import { parseRecruiterOrganisation } from '@/lib/signup-organisation'
 
-function slugify(str: string) {
-  return str.toLowerCase().trim()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+const field = (formData: FormData, key: string) => {
+  const v = formData.get(key)
+  return typeof v === 'string' ? v.trim() : ''
 }
 
+/**
+ * Organisation et compte de son propriétaire, créés par l'admin. Même chemin que l'inscription d'un recruteur (ADR 0072) :
+ * nom validé, SIRET facultatif, slug unique, rôle posé sur le compte, tout retiré si une étape échoue. (Avant le
+ * 2026-12-09 : slug refusé s'il était pris, compte sans rôle et fiche écrite avec un attribut inconnu, qui échouait après
+ * la création de l'organisation.)
+ */
 export async function createTenant(formData: FormData): Promise<{ error?: string }> {
   await requireAdmin()
-  const name = (formData.get('name') as string ?? '').trim()
-  const email = (formData.get('email') as string ?? '').trim()
-  const firstName = (formData.get('firstName') as string ?? '').trim()
-  const lastName = (formData.get('lastName') as string ?? '').trim()
-  const password = (formData.get('password') as string ?? '').trim()
-
-  if (!name || !email || !firstName || !lastName || !password)
-    return { error: 'Tous les champs sont requis.' }
-  if (password.length < 8)
-    return { error: 'Le mot de passe doit faire au moins 8 caractères.' }
-
-  const { databases, users: usersClient } = createAdminClient()
-
-  // Check slug uniqueness
-  const slug = slugify(name)
-  const existing = await databases.listDocuments(DB_ID, COLLECTIONS.TENANTS, [Query.equal('slug', slug), Query.limit(1)])
-  if (existing.documents.length > 0)
-    return { error: `Le slug "${slug}" est déjà pris. Choisissez un autre nom.` }
-
-  // Create Appwrite auth account for recruiter
-  let authUser
+  const email = field(formData, 'email')
+  const firstName = field(formData, 'firstName')
+  const lastName = field(formData, 'lastName')
+  const password = field(formData, 'password')
+  if (!email || !firstName || !lastName || !password) return { error: 'Tous les champs sont requis (SIRET excepté).' }
+  if (password.length < 8) return { error: 'Le mot de passe doit faire au moins 8 caractères.' }
+  const org = parseRecruiterOrganisation({ companyName: field(formData, 'name'), siret: field(formData, 'siret') })
+  if ('error' in org) return { error: org.error }
+  if (org.siret && !isTenantDetailsConfigured()) return { error: 'SIRET indisponible : APPWRITE_COLLECTION_TENANT_DETAILS n’est pas configurée. Laissez le champ vide.' }
   try {
-    authUser = await usersClient.create(ID.unique(), email, undefined, password, `${firstName} ${lastName}`)
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : ''
-    if (msg.includes('already exists') || msg.includes('conflict'))
-      return { error: `L'email ${email} est déjà utilisé.` }
-    return { error: `Erreur création compte : ${msg}` }
+    await createUserAccountAndProfile({ email, password, firstName, lastName, role: 'recruiter', companyName: org.name, siret: org.siret || undefined })
+    revalidatePath('/admin/tenants')
+    return {}
+  } catch (e) {
+    if (e instanceof AppwriteException && e.code === 409) return { error: `L'email ${email} est déjà utilisé.` }
+    if (e instanceof AppwriteException && e.code === 400) return { error: e.message }
+    console.error('[admin organisations] création en échec', e instanceof Error ? e.message : String(e))
+    return { error: 'Création impossible. Réessayez.' }
   }
-
-  // Create tenant doc
-  const tenantId = ID.unique()
-  await databases.createDocument(DB_ID, COLLECTIONS.TENANTS, tenantId, {
-    name,
-    slug,
-    recruiterId: authUser.$id,
-  })
-
-  // Create user profile doc
-  await databases.createDocument(DB_ID, COLLECTIONS.USERS, ID.unique(), {
-    userId: authUser.$id,
-    role: 'recruiter',
-    tenantId,
-    firstName,
-    lastName,
-    email,
-    companyName: name,
-  })
-
-  revalidatePath('/admin/tenants')
-  return {}
 }
