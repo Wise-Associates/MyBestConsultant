@@ -1,10 +1,11 @@
 import 'server-only'
-import { AppwriteException, Query, type Models } from 'node-appwrite'
+import { Query, type Models } from 'node-appwrite'
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { listAllByValues } from '@/lib/appwrite/list-all'
 import { sourceKeyOf } from '@/lib/cv-classify'
+import { RagNothingToServe, assertFewAnomalies, listRagPage } from './rag-page'
 import { registeredCandidateIds } from './registered-candidates'
 import {
   RAG_ANOMALIES, buildCvRagDocument, encodeRagCursor, ragExclusion, readClassification,
@@ -17,10 +18,6 @@ import {
 // Le lecteur retire de son index tout CV absent d'un parcours : une page qui écarterait des CV par erreur (format des
 // données changé, base vide) est une erreur HTTP, jamais une page vide.
 
-/** Le curseur reçu désigne une classification supprimée depuis la page précédente : la synchronisation doit repartir du début. */
-export class RagCursorExpired extends Error {}
-/** Aucune classification du tout (collection vide ou mauvais projet) : le lecteur ne doit pas vider son index. */
-export class RagNothingToServe extends Error {}
 
 export interface CvRagPage {
   documents: CvRagDocument[]
@@ -31,9 +28,6 @@ export interface CvRagPage {
   /** « raison:classification » des CV écartés pour une donnée en défaut (journal seulement). */
   anomalies: string[]
 }
-
-/** Au-delà de la moitié d'une page en anomalie (10 lignes au moins), la page est refusée : défaut général, pas d'un CV. */
-const MASS_ANOMALY_MIN_ROWS = 10
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const latest = (...dates: string[]) => dates.filter(Boolean).sort().at(-1) ?? ''
@@ -46,24 +40,8 @@ export async function loadCvRagPage(
     Query.limit(limit), Query.orderAsc('$id'),
     Query.select(['$id', '$updatedAt', 'kind', 'sourceId', 'tenantId', 'sourceKey', 'model', 'data']),
   ]
-  if (cursor) queries.push(Query.cursorAfter(cursor))
-  let page: Models.DocumentList<Models.Document>
-  try {
-    page = await databases.listDocuments(DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, queries)
-  } catch (err) {
-    // Appwrite refuse un curseur dont le document n'existe plus ; on le vérifie avant de répondre « recommencez ».
-    if (cursor && err instanceof AppwriteException && (err.code === 400 || err.code === 404)) {
-      let gone: boolean
-      try {
-        gone = !(await classificationExists(cursor))
-      } catch (checkErr) {
-        throw new Error(`classifications illisibles (vérification du curseur impossible : ${checkErr instanceof Error ? checkErr.message : checkErr})`, { cause: err })
-      }
-      if (gone) throw new RagCursorExpired('curseur expiré', { cause: err })
-    }
-    throw err
-  }
-  const rows = page.documents
+  // Curseur dont la classification a été supprimée : RagCursorExpired (rag-page.ts), la route répond 409.
+  const rows = await listRagPage(COLLECTIONS.CV_CLASSIFICATIONS, queries, cursor)
   if (!cursor && rows.length === 0) throw new RagNothingToServe('aucune classification de CV dans ce projet')
 
   const candidateIds = rows.filter(r => r.kind === 'candidate').map(r => str(r.sourceId))
@@ -123,9 +101,7 @@ export async function loadCvRagPage(
       throw new Error(`document de la classification ${row.$id} : ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
   }
-  if (rows.length >= MASS_ANOMALY_MIN_ROWS && anomalies.length * 2 > rows.length) {
-    throw new Error(`${anomalies.length} CV sur ${rows.length} en anomalie dans la page (${anomalies.slice(0, 5).join(' ')}…) : page refusée plutôt que de les faire retirer de l'index`)
-  }
+  assertFewAnomalies(rows.length, anomalies, 'CV')
   return { documents, nextCursor: rows.length === limit ? encodeRagCursor(rows[rows.length - 1].$id, secret) : null, excluded, anomalies }
 }
 
@@ -141,15 +117,4 @@ function parseProfile(doc: Models.Document, classificationId: string): { candida
   }
   console.warn('[rag] profil du CV illisible : exposé sans expériences', classificationId)
   return null
-}
-
-async function classificationExists(id: string): Promise<boolean> {
-  try {
-    await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, id, [Query.select(['$id'])])
-    return true
-  } catch (err) {
-    // Seul un document absent dit « supprimée » ; une collection ou une base introuvable est une erreur de configuration.
-    if (err instanceof AppwriteException && err.type === 'document_not_found') return false
-    throw err
-  }
 }
