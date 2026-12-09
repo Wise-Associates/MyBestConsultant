@@ -5,6 +5,7 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { acquireSyncLock, releaseSyncLock } from '@/lib/ao/state'
 import { mapLimit } from '@/lib/concurrency'
 import { createVivierCvProfile } from '@/lib/vivier-profile'
+import { listSuspendedTenantIds } from '@/lib/appwrite/tenant-details'
 import {
   PROCESSING_STALE_MS, QUEUE_CONCURRENCY, RUN_BUDGET_MS, afterAttempt, canStartAnother, claimDecision, claimPatch, parseAttempts,
   parseProfileStatus,
@@ -147,7 +148,22 @@ async function tenantsWithWork(): Promise<string[]> {
     Query.equal('profileStatus', ['pending', 'processing']), order, Query.select(['$id', 'tenantId']), Query.limit(TENANT_SCAN),
   ])
   const [oldest, newest] = await Promise.all([read(Query.orderAsc('$createdAt')), read(Query.orderDesc('$createdAt'))])
-  return [...new Set([...oldest.documents, ...newest.documents].map(d => String(d.tenantId ?? '')).filter(Boolean))]
+  const tenants = [...new Set([...oldest.documents, ...newest.documents].map(d => String(d.tenantId ?? '')).filter(Boolean))]
+  const suspended = await suspendedTenants()
+  return tenants.filter(t => !suspended.has(t))
+}
+
+/**
+ * Organisations suspendues depuis l'admin (ADR 0073) : leur file attend (IA aux frais de la plateforme, organisation peut-
+ * être en cours de suppression). Liste illisible : signalée, et la file passe sur toutes (comportement d'avant).
+ */
+async function suspendedTenants(): Promise<Set<string>> {
+  try {
+    return await listSuspendedTenantIds()
+  } catch (err) {
+    console.error('[vivier] organisations suspendues illisibles, file passée sur toutes', err instanceof Error ? err.message : String(err))
+    return new Set()
+  }
 }
 
 /**
@@ -170,6 +186,7 @@ export async function runVivierProfileQueue(tenantId: string | null, holder: str
   }
   try {
     if (tenantId) {
+      if ((await suspendedTenants()).has(tenantId)) return run
       while (canStartAnother(new Date(), deadline)) {
         const batch = await nextBatch(tenantId, new Date(), seen)
         if (batch.length === 0) break

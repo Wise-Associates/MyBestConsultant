@@ -18,7 +18,7 @@ const ROLE_LABEL = { owner: 'Propriétaire', admin: 'Administrateur', member: 'M
 const STATUS_LABEL = { active: 'Actif', pending: 'Invitation envoyée', disabled: 'Désactivé' } as const
 const ACTION_LABEL: Record<string, string> = {
   'organisation.modifier': 'Modification', 'organisation.transferer': 'Transfert de propriété', 'organisation.suspendre': 'Suspension',
-  'organisation.reactiver': 'Réactivation',
+  'organisation.reactiver': 'Réactivation', 'organisation.supprimer': 'Suppression définitive',
 }
 
 function Button({ children, onClick, pending, tone = 'neutral', disabled }: { children: ReactNode; onClick: () => void; pending?: boolean; tone?: 'neutral' | 'primary' | 'danger'; disabled?: boolean }) {
@@ -225,7 +225,7 @@ function AuditCard({ audit, auditError }: { audit: AuditEntry[] | null; auditErr
   )
 }
 
-export function OrgDetail({ view, audit, auditError }: { view: OrgAdminView; audit: AuditEntry[] | null; auditError: string }) {
+export function OrgDetail({ view, audit, auditError, deletion }: { view: OrgAdminView; audit: AuditEntry[] | null; auditError: string; deletion: ReactNode }) {
   return (
     <div className="min-h-full p-8 space-y-6" style={{ color: 'rgba(255,255,255,0.87)' }}>
       <AdminPageHeader title={view.name || 'Organisation'}
@@ -242,6 +242,7 @@ export function OrgDetail({ view, audit, auditError }: { view: OrgAdminView; aud
       <InfoCard key={`${view.name}|${view.details.siret}`} view={view} />
       <MembersCard view={view} />
       <SuspensionCard view={view} />
+      {deletion}
       <AuditCard audit={audit} auditError={auditError} />
     </div>
   )

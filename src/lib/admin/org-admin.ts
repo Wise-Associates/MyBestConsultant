@@ -7,8 +7,9 @@ import { adminWriteTenantDetails, isTenantDetailsConfigured, readTenantDetails, 
 import { parseRecruiterOrganisation } from '@/lib/signup-organisation'
 import { loadTeam, transferOwnership, type TeamMember } from '@/lib/team'
 import { recordedSubscription } from '@/lib/stripe-subscription'
-import { closeAudit, recordAudit } from './audit-store'
+import { closeAudit, pendingOrgDeletion, recordAudit } from './audit-store'
 import { ownershipTransferRefusal, statusAfterSuspension } from './deletion-guards'
+import { withOrgAdminLock } from './org-deletion'
 
 // Organisations vues par l'admin (ADR 0073) : fiche, modification (nom, SIRET), transfert de propriété, suspension et
 // réactivation (premier temps de la suppression). Chaque fonction reçoit l'admin déjà vérifié (requireAdmin) par
@@ -147,9 +148,15 @@ export async function suspendOrganisation(adminId: string, tenantId: string): Pr
  * statut d'abonnement d'avant remis, corrigé d'après Stripe (`statusAfterSuspension`).
  */
 export async function reactivateOrganisation(adminId: string, tenantId: string): Promise<{ error?: string }> {
+  // Même verrou que le lancement d'une suppression : jamais les deux à la fois.
+  return withOrgAdminLock(tenantId, { error: 'Une autre action sur cette organisation est en cours : réessayez dans quelques instants.' }, () => reactivate(adminId, tenantId))
+}
+
+async function reactivate(adminId: string, tenantId: string): Promise<{ error?: string }> {
   const view = await loadOrgAdminView(tenantId)
   if (!view) return { error: 'Organisation introuvable.' }
   if (view.details.suspendedAt === null) return { error: 'Cette organisation n\'est pas suspendue.' }
+  if (await pendingOrgDeletion(tenantId)) return { error: 'Suppression définitive commencée : reprenez-la, l\'organisation ne peut plus être réactivée.' }
   const { databases, users } = createAdminClient()
   // Statut d'avant, corrigé d'après Stripe s'il a changé pendant la suspension (le webhook n'a rien écrit entre-temps) ;
   // lu avant toute écriture : Stripe injoignable, rien n'est réactivé.

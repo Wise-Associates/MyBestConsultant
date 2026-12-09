@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { confirmationMatches } from './confirmation'
-import { orgDeletionBlockers, statusAfterSuspension, ownershipTransferRefusal, userDeletionBlockers, type OrgDeletionFacts, type UserDeletionFacts } from './deletion-guards'
+import { isLiveStripeStatus, logoFileIdsIn, orgDeletionBlockers, statusAfterSuspension, ownershipTransferRefusal, userDeletionBlockers, type OrgDeletionFacts, type UserDeletionFacts } from './deletion-guards'
 
 const ORG: OrgDeletionFacts = {
   tenantId: 'org1',
@@ -98,5 +98,33 @@ describe('statusAfterSuspension', () => {
     assert.equal(statusAfterSuspension('refunded', 'canceled'), 'refunded')
     assert.equal(statusAfterSuspension('suspended', 'active'), 'suspended')
     assert.equal(statusAfterSuspension('active', 'incomplete'), 'active')
+  })
+})
+
+describe('isLiveStripeStatus', () => {
+  it('compte tout abonnement non terminé, impayé ou en pause compris', () => {
+    for (const s of ['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete']) assert.equal(isLiveStripeStatus(s), true, s)
+    assert.equal(isLiveStripeStatus('canceled'), false)
+    assert.equal(isLiveStripeStatus('incomplete_expired'), false)
+  })
+})
+
+describe('logoFileIdsIn', () => {
+  const url = (id: string) => `https://appwrite.example.test/v1/storage/buckets/logos/files/${id}/view?project=demo`
+  it('relève les fichiers du bucket des logos, sans doublon', () => {
+    const brand = JSON.stringify({ cover: url('cover1'), gallery: [url('img-2'), url('cover1')] })
+    assert.deepEqual(logoFileIdsIn(`${url('logo_9')} ${brand}`, 'logos'), ['logo_9', 'cover1', 'img-2'])
+  })
+  it('ignore les autres buckets, les identifiants trop longs et un texte sans lien', () => {
+    assert.deepEqual(logoFileIdsIn('https://x.test/v1/storage/buckets/cvs/files/abc/view', 'logos'), [])
+    assert.deepEqual(logoFileIdsIn(url('a'.repeat(37)), 'logos'), [])
+    assert.deepEqual(logoFileIdsIn('', 'logos'), [])
+    assert.deepEqual(logoFileIdsIn(url('abc'), ''), [])
+  })
+  it('reste linéaire sur un texte hostile', () => {
+    const hostile = '/storage/buckets/logos/files/'.repeat(5000) + 'a'.repeat(60000)
+    const t = Date.now()
+    logoFileIdsIn(hostile, 'logos')
+    assert.ok(Date.now() - t < 500)
   })
 })

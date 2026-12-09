@@ -1,15 +1,17 @@
 import { notFound } from 'next/navigation'
 import { isDocumentId } from '@/lib/ao/access'
 import { requireAdmin } from '@/lib/appwrite/auth'
-import { isAdminAuditConfigured, listAudit, type AuditEntry } from '@/lib/admin/audit-store'
+import { isAdminAuditConfigured, listAudit, pendingOrgDeletion, type AuditEntry } from '@/lib/admin/audit-store'
 import { loadOrgAdminView } from '@/lib/admin/org-admin'
+import { orgDeletionPreview, type OrgDeletionPreview } from '@/lib/admin/org-deletion'
+import { DeletionPanel } from './deletion-panel'
 import { OrgDetail } from './org-detail'
 
-// Fiche d'une organisation dans l'admin (ADR 0073) : informations, membres, suspension, journal.
+// Fiche d'une organisation dans l'admin (ADR 0073) : informations, membres, suspension, suppression définitive, journal.
 export const dynamic = 'force-dynamic'
 
 export default async function AdminTenantPage({ params }: { params: Promise<{ tenantId: string }> }) {
-  await requireAdmin()
+  const admin = await requireAdmin()
   const { tenantId } = await params
   if (!isDocumentId(tenantId)) notFound()
   const view = await loadOrgAdminView(tenantId)
@@ -24,5 +26,18 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ te
       auditError = 'Journal illisible pour le moment.'
     }
   }
-  return <OrgDetail view={view} audit={audit} auditError={auditError} />
+  // Aperçu de la suppression (une trentaine de comptages, Stripe) seulement une fois l'organisation suspendue ou la
+  // suppression commencée : il n'a pas d'usage avant.
+  let preview: OrgDeletionPreview | null = null
+  let previewError = ''
+  try {
+    if (view.details.suspendedAt !== null || await pendingOrgDeletion(tenantId)) preview = await orgDeletionPreview(admin.userId, tenantId)
+  } catch (err) {
+    console.error('[admin] aperçu de la suppression illisible', tenantId, err instanceof Error ? err.message : String(err))
+    previewError = 'Aperçu de la suppression illisible pour le moment (base ou Stripe injoignable) : rechargez la page.'
+  }
+  return (
+    <OrgDetail view={view} audit={audit} auditError={auditError}
+      deletion={<DeletionPanel tenantId={tenantId} suspended={view.details.suspendedAt !== null} preview={preview} previewError={previewError} />} />
+  )
 }
