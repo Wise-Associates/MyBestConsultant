@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { isDocumentId } from '@/lib/ao/access'
 import { requireAdmin } from '@/lib/appwrite/auth'
 import { reactivateOrganisation, suspendOrganisation, transferOrganisation, updateOrganisation } from '@/lib/admin/org-admin'
+import { runOrgDeletion, type OrgDeletionResult } from '@/lib/admin/org-deletion'
 
 // Actions de la fiche d'une organisation (ADR 0073). Une Server Action est un point d'entrée POST public : chacune
 // vérifie l'admin elle-même et la forme des identifiants reçus avant d'appeler le module.
@@ -39,4 +40,31 @@ export async function suspendOrganisationAction(tenantId: unknown): Promise<Resu
 
 export async function reactivateOrganisationAction(tenantId: unknown): Promise<Result> {
   return run(tenantId, reactivateOrganisation)
+}
+
+/**
+ * Lance (`start`) ou reprend la suppression définitive (org-deletion.ts). Un appel travaille environ 40 s : la page le
+ * relance tant que `done` est faux.
+ */
+export async function deleteOrganisationAction(tenantId: unknown, start: { selectedMemberIds: unknown; confirmation: unknown } | null): Promise<OrgDeletionResult> {
+  const admin = await requireAdmin()
+  if (!isDocumentId(tenantId)) return { error: 'Organisation introuvable.' }
+  let parsedStart: { selectedMemberIds: string[]; confirmation: string } | null = null
+  if (start !== null) {
+    const ids = Array.isArray(start?.selectedMemberIds) ? start.selectedMemberIds : null
+    if (!ids || ids.length > 1000 || !ids.every(isDocumentId) || typeof start.confirmation !== 'string' || start.confirmation.length > 300) {
+      return { error: 'Sélection ou confirmation invalide : rechargez la page.' }
+    }
+    parsedStart = { selectedMemberIds: ids, confirmation: start.confirmation }
+  }
+  try {
+    const res = await runOrgDeletion(admin.userId, tenantId, parsedStart)
+    revalidatePath('/admin/tenants')
+    revalidatePath('/admin/users')
+    if ('done' in res && res.done) revalidatePath('/jobs')
+    return res
+  } catch (err) {
+    console.error('[admin] suppression d\'une organisation en échec', tenantId, err instanceof Error ? err.message : String(err))
+    return { error: 'Suppression impossible pour le moment. Réessayez ; si cela persiste, le journal du serveur en donne la cause.' }
+  }
 }

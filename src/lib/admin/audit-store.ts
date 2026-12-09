@@ -8,7 +8,7 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 // suppression qu'il prouve (demande d'effacement RGPD). Aucune permission client.
 
 export type AuditAction =
-  | 'organisation.modifier' | 'organisation.transferer' | 'organisation.suspendre' | 'organisation.reactiver'
+  | 'organisation.modifier' | 'organisation.transferer' | 'organisation.suspendre' | 'organisation.reactiver' | 'organisation.supprimer'
   | 'compte.modifier' | 'compte.supprimer'
 export type AuditStatus = 'en cours' | 'terminée' | 'échec'
 
@@ -86,4 +86,20 @@ export async function listAudit({ entityId, limit = 50 }: { entityId?: string; l
       adminId: String(d.adminId), status: d.status as AuditStatus, details, createdAt: d.$createdAt, updatedAt: d.$updatedAt,
     }
   })
+}
+
+/** Suppression définitive de l'organisation commencée et pas finie (entrée « en cours ») ; null : aucune. */
+export async function pendingOrgDeletion(tenantId: string): Promise<AuditEntry | null> {
+  if (!isAdminAuditConfigured()) return null
+  const res = await createAdminClient().databases.listDocuments(DB_ID, COLLECTIONS.ADMIN_AUDIT, [
+    Query.equal('entityId', tenantId), Query.equal('action', 'organisation.supprimer'), Query.equal('status', 'en cours'), Query.orderDesc('$createdAt'), Query.limit(1),
+  ])
+  const d = res.documents[0]
+  if (!d) return null
+  let details: Record<string, unknown> = {}
+  try { details = JSON.parse(String(d.details ?? '{}')) } catch { details = { illisible: true } } // entrée abîmée : reprise quand même
+  return {
+    id: d.$id, action: 'organisation.supprimer', entityType: 'organisation', entityId: tenantId, adminId: String(d.adminId),
+    status: 'en cours', details, createdAt: d.$createdAt, updatedAt: d.$updatedAt,
+  }
 }

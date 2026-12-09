@@ -100,7 +100,8 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
       }
     }
   }
-  await users.delete(authId)
+  // Compte déjà supprimé (reprise d'une suppression interrompue après lui) : on continue le nettoyage.
+  await users.delete(authId).catch((e: unknown) => { if (!(e instanceof AppwriteException && e.code === 404)) throw e })
   // Second passage, sessions désormais révoquées : un message envoyé pendant la suppression a pu être enregistré.
   // Un échec ici est journalisé ; la purge quotidienne (ASSISTANT_RETENTION_DAYS) supprimera ce reste.
   if (isAssistantStorageConfigured()) {

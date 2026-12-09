@@ -1,6 +1,6 @@
 # 0073 — Admin : organisations et comptes, suppression en deux temps
 
-- Statut : accepté (phase 1 livrée ; phase 2, suppression définitive d'une organisation, à venir)
+- Statut : accepté (phases 1 et 2 livrées ; phase 3, suppression complète d'un compte, à venir)
 - Date : 2026-12-09
 
 ## Contexte
@@ -65,14 +65,54 @@ un chasseur et leurs fichiers, recommandations, demandes au support.
 5. **Création d'une organisation** par l'admin : même chemin que l'inscription d'un recruteur (`createUserAccountAndProfile`
    : slug unique, rôle, SIRET facultatif, tout retiré en cas d'échec).
 
-## Phase 2 (à venir) : suppression définitive d'une organisation
+## Phase 2 : suppression définitive d'une organisation
 
-Une trentaine de collections, cinq buckets, Meilisearch et Stripe sont concernés (offres et candidatures avec ce qui en
-dépend, viviers et leurs fichiers, AO, recherches MBC Search, exports de CV, publications sociales, état de
-synchronisation…). Elle sera faite en une fonction d'aperçu (nombres, utilisée par l'aperçu et par la suppression),
-une détection des opérations en cours (verrou AO, profils du vivier en création, diffusions, entretiens), une
-suppression reprenable dans un ordre fixé, l'organisation en dernier, et les comptes cochés supprimés par
-`deleteAccountCascade`. Le journal de consommation de l'IA (90 jours) et les factures Stripe restent.
+`src/lib/admin/org-deletion.ts`, panneau « Suppression définitive » de la fiche (`deletion-panel.tsx`), action
+`deleteOrganisationAction`.
+
+- **Aperçu** (`orgDeletionPreview`, affiché une fois l'organisation suspendue) : nombre de documents par étape (« non
+  configurée » quand la variable de la collection est vide), comptes de l'organisation (toutes les fiches de
+  `tenantId`, quel que soit le rôle), refus : pas suspendue, compte encore actif, abonnement Stripe encore actif sur son
+  client ou enregistré sur elle (offre sur mesure comprise ; Stripe injoignable ou non configuré : invérifiable, donc
+  refus), opération en cours (verrou des boîtes AO ou de la file du vivier non expiré ; profil du vivier en création,
+  diffusion, entretien IA en cours modifiés depuis moins de 15 min — plus anciens, abandonnés), journal non configuré,
+  compte de l'admin dans l'organisation.
+- **Lancement** : tous les refus revérifiés, chaque compte coché (et seulement eux), nom de l'organisation tapé ; entrée
+  « organisation.supprimer » « en cours » écrite avant toute suppression, sous un verrou partagé avec la réactivation
+  (`withOrgAdminLock` : jamais les deux à la fois). L'entrée marque la suppression commencée : la page ne propose plus
+  que « Reprendre », la réactivation est refusée.
+- **Étapes** (`STEPS`, dans cet ordre) : **offres fermées aux candidatures** d'abord, publications (et photos), entretiens
+  (enregistrements de la liste et ceux envoyés sans y être rattachés), screenings, e-mails aux candidats, candidatures
+  (historique du funnel, pièces jointes, CV que ni une fiche ni une autre candidature ne cite — copie d'un CV du vivier),
+  correspondances IA et du vivier général, clients, alertes, offres (groupes LinkedIn, pondérations, jugements), CV des
+  viviers (versions « Format ESN », correspondances, fichier s'il n'est cité par aucune autre organisation,
+  classification et index de recherche, jugements), classifications restantes, CV format cabinet (et fichiers), modèle
+  CV (fichier puis document), commentaires, e-mails AO (chaque offre après ses détails et sa ligne d'index), index et
+  boîtes AO, pipelines, recherches enregistrées, MBC Search, demandes au support (messages, pièces jointes), **comptes**
+  (`deleteAccountCascade`), offre sur mesure, données légales. Un enfant est toujours supprimé avec son parent, avant
+  lui : un échec ne laisse jamais un enfant sans le parent qui permet de le retrouver, et chaque appel progresse.
+- **Vérification** : avant l'organisation, chaque étape est recomptée ; une donnée arrivée pendant la suppression fait
+  reprendre. Puis l'organisation (document) en dernier.
+- **Images du logo et de la marque employeur gardées** (revue de sécurité du 2026-12-09) : le bucket des logos est
+  partagé (logo du site, autres organisations, photos de candidats) et n'importe quelle adresse se colle dans la marque
+  employeur ; supprimer les fichiers cités par l'organisation pouvait supprimer ceux d'autrui. Leurs identifiants sont
+  notés dans l'entrée du journal (`imagesGardees`) pour un examen à la main. Correction durable à faire : nommer les
+  fichiers envoyés d'après l'organisation, et ne supprimer que ceux-là.
+- **Restes** : ce qu'un compte laisse après sa suppression est noté dans l'entrée (`restes`, gardés d'un appel à
+  l'autre) ; la fin est alors « échec » au lieu de « terminée ».
+- **Pendant la suspension**, la file des profils du vivier ne passe plus sur l'organisation (IA aux frais de la
+  plateforme, données écrites pendant la suppression).
+- **Reprise** : un appel travaille environ 40 s ; la page relance jusqu'à la fin (90 appels au plus), et s'arrête si
+  l'admin la quitte. Interrompue, l'entrée reste « en cours » et la page propose « Reprendre la suppression ».
+- **Gardés** : journal de consommation de l'IA (90 jours), client et factures Stripe, état technique des boîtes AO sans
+  donnée personnelle (points de reprise ; compteurs purgés après 7 jours), comptes des candidats inscrits qui ont postulé
+  et le CV de leur profil, images du bucket des logos (ci-dessus).
+- **Pas couvert, à décider** : comptes de candidats créés par « Ajouter dans le funnel » depuis le vivier de
+  l'organisation (compte sans mot de passe, fiche et copie du CV, sans trace de l'organisation qui l'a créé : rien ne
+  permet de les retrouver aujourd'hui) ; collection `consultant_journeys` (code sur une autre branche, pas dans `STEPS`) ;
+  copies déjà envoyées hors de nos systèmes (publications, e-mails).
+- Vérifié sur DEV : aperçu de 5 organisations (toutes les requêtes valides) ; organisation fictive créée, suspendue puis
+  supprimée par la vraie cascade (refus sans compte coché et avec un mauvais nom, puis aucun reste, entrée « terminée »).
 
 ## Conséquences
 

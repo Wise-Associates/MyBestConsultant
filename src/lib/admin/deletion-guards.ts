@@ -103,3 +103,25 @@ export function statusAfterSuspension(before: string, stripeStatus: string | nul
   if (stripeStatus === null || stripeStatus === 'canceled' || stripeStatus === 'incomplete_expired') return 'cancelled'
   return before // incomplete : premier paiement encore attendu, l'état d'avant tient
 }
+
+/** Abonnement Stripe encore actif : tout état sauf résilié (`canceled`) et premier paiement expiré (`incomplete_expired`). */
+export function isLiveStripeStatus(status: string): boolean {
+  return status !== 'canceled' && status !== 'incomplete_expired'
+}
+
+/**
+ * Identifiants des fichiers du bucket des logos cités dans `text` (logo, JSON de la marque employeur), sans doublon :
+ * supprimés avec l'organisation. Parcours par indexOf (temps linéaire, texte enregistré par l'organisation).
+ */
+export function logoFileIdsIn(text: string, bucketId: string): string[] {
+  if (!bucketId) return []
+  const marker = `/storage/buckets/${bucketId}/files/`
+  const ids = new Set<string>()
+  for (let at = text.indexOf(marker); at !== -1; at = text.indexOf(marker, at + marker.length)) {
+    const start = at + marker.length
+    let end = start
+    while (end < text.length && end - start <= 36 && /[\w-]/.test(text[end])) end++
+    if (end > start && end - start <= 36 && text[end] === '/') ids.add(text.slice(start, end))
+  }
+  return [...ids]
+}
