@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import type { InterviewQuestion } from '@/app/recruiter/interviews/actions'
 import { VoiceInterviewRoom } from './voice-interview-room'
 
@@ -56,7 +56,6 @@ export default async function VoiceInterviewPage({
       jobTitle={session.jobTitle as string}
       questions={questions}
       mediaMode={mediaMode}
-      recordingsBucketId={BUCKETS.RECORDINGS}
     />
   )
 }

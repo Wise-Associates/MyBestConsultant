@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ID } from 'appwrite'
 import { CheckCircle2, Loader2, Mic, Video, AlertTriangle } from 'lucide-react'
 import {
   attachRecordingToInterview, reportRecordingFailure, saveInterviewProgress,
 } from '../actions'
 import { interviewCompleted, transcribeInterviewAnswer } from './actions'
-import { getBrowserStorage } from '@/lib/appwrite/browser-client'
+import { uploadRecording } from '@/lib/upload-client'
 import { TURN_RULES, fallbackVoiceIndex, feedLevel, lineText, startTurn, type SpeechLine } from '@/lib/voice-turn'
 import type { InterviewQuestion, TranscriptEntry } from '@/app/recruiter/interviews/actions'
 
@@ -55,7 +54,6 @@ interface Props {
   jobTitle: string
   questions: InterviewQuestion[]
   mediaMode: 'audio' | 'video'
-  recordingsBucketId: string
 }
 
 function rms(samples: Float32Array<ArrayBuffer>): number {
@@ -121,7 +119,7 @@ function deviceErrorMessage(err: unknown): string {
   return 'Le micro n’a pas pu être activé. Réessayez, ou utilisez Google Chrome, Microsoft Edge, Firefox ou Safari à jour.'
 }
 
-export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questions, mediaMode, recordingsBucketId }: Props) {
+export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questions, mediaMode }: Props) {
   const [stage, setStage] = useState<Stage>('setup')
   const [activity, setActivity] = useState<Activity>('speaking')
   const [deviceError, setDeviceError] = useState<string | null>(null)
@@ -630,14 +628,14 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
       }
       setUpload('uploading')
       setUploadPct(0)
-      const file = new File([blob], `interview-${sessionId}-candidat-complet.webm`, { type: blob.type })
-      getBrowserStorage().createFile(recordingsBucketId, ID.unique(), file, undefined, p => setUploadPct(Math.round(p.progress)))
-        .then(async uploaded => {
+      // Par le serveur, en morceaux (ADR 0074) : le bucket n'accepte plus d'envoi direct du navigateur.
+      uploadRecording(sessionId, blob, setUploadPct)
+        .then(async fileId => {
           // Fichier envoyé : reste à le rattacher à l'entretien (appel léger, réessayé comme dans la salle actuelle).
           let lastError = ''
           for (let attempt = 0; attempt < 4; attempt++) {
             try {
-              const res = await attachRecordingToInterview(sessionId, uploaded.$id, isVideo ? 'video' : 'audio')
+              const res = await attachRecordingToInterview(sessionId, fileId, isVideo ? 'video' : 'audio')
               if (!res.error) { setUpload('done'); return }
               lastError = res.error
             } catch (err) {

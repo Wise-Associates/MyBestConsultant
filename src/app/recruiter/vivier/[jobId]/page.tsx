@@ -8,7 +8,6 @@ import { loadOfferViewer } from '@/lib/offer-viewer'
 import { getVivierForJob } from '../actions'
 import { FolderOpen, Brain } from 'lucide-react'
 import { VivierClient } from '../vivier-client'
-import { BUCKETS } from '@/lib/appwrite/config'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
 import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
 import { after } from 'next/server'
@@ -58,7 +57,7 @@ export default async function VivierPage({ params }: { params: Promise<{ jobId: 
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-10">
-        <VivierClient jobId={jobId} bucketId={BUCKETS.VIVIER_CVS} initialCvs={cvs} loadError={error} viewer={viewer} ownerNames={ownerNames}
+        <VivierClient jobId={jobId} initialCvs={cvs} loadError={error} viewer={viewer} ownerNames={ownerNames}
           cvExport={cvExport.access} cvExportError={cvExport.error} />
         {total > cvs.length && (
           <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>Les {cvs.length} CV les plus récents sont affichés, sur {total}.</p>

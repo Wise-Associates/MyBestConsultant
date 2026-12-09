@@ -31,6 +31,7 @@ import { listAllByValues, listAllDocuments } from '@/lib/appwrite/list-all'
 import { mapLimit } from '@/lib/concurrency'
 import { withCheckedTitles } from '@/lib/title-check'
 import { organisationOf, type UsageContext } from '@/lib/ai/usage'
+import { assertCvBounded } from '@/lib/cv-file-guard'
 
 export function wrapEmailHtml(title: string, bodyHtml: string): string {
   return `
@@ -77,6 +78,8 @@ async function cvFileText(cvFileId: string, maxChars: number, bucketId: string):
 
 /** Texte d'un CV déjà lu (PDF, DOCX ou texte) ; '' s'il n'en a pas (PDF scanné). Lève si le fichier est abîmé. */
 async function cvBufferText(buffer: Buffer, maxChars: number): Promise<string> {
+  // Décompression bornée avant pdf-parse / mammoth (un CV de 2 Mo pouvait en faire plusieurs Go, revue du 2026-12-09).
+  await assertCvBounded(buffer)
   const isPdf = buffer[0] === 0x25 && buffer[1] === 0x50
   const isDocx = buffer[0] === 0x50 && buffer[1] === 0x4B
 

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getJobsByTenant, getOpenJobsOfTenant } from '@/lib/appwrite/jobs'
 import { createAdminClient } from '@/lib/appwrite/client'
-import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
+import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { after } from 'next/server'
 import { resumeVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
@@ -57,7 +57,7 @@ export default async function VivierIndexPage({ searchParams }: { searchParams: 
           ? `Chaque CV est comparé par l’IA à vos ${openJobs.length} offre${openJobs.length > 1 ? 's' : ''} ouverte${openJobs.length > 1 ? 's' : ''} ; partagé avec les recruteurs de votre organisation.`
           : 'Aucune offre ouverte pour l’instant : les CV seront comparés à vos offres depuis « Sans offre correspondante » une fois publiées.'}
       </p>
-      <VivierClient jobId={null} bucketId={BUCKETS.VIVIER_CVS} initialCvs={general.cvs} loadError={general.error}
+      <VivierClient jobId={null} initialCvs={general.cvs} loadError={general.error}
         viewer={viewer} ownerNames={ownerNames} openOffers={openJobs.map(j => ({ $id: j.$id, title: j.title }))}
         cvExport={cvExport.access} cvExportError={cvExport.error} />
       {general.total > general.cvs.length && (

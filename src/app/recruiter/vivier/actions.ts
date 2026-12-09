@@ -1,6 +1,7 @@
 'use server'
 
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
+import { sentBy } from '@/lib/upload-rules'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@/lib/appwrite/config'
 import { ID, Query } from 'node-appwrite'
@@ -160,11 +161,12 @@ const attachInput = z.object({
 // obtenir le profil, puis à supprimer le fichier avec « Supprimer ».
 const UPLOAD_MAX_AGE_MS = 15 * 60_000
 
-async function assertFreshUpload(fileId: string): Promise<void> {
+async function assertFreshUpload(fileId: string, authId: string): Promise<void> {
   const { storage, databases } = createAdminClient()
   const file = await storage.getFile(BUCKETS.VIVIER_CVS, fileId).catch(err => { if (isNotFound(err)) return null; throw err })
   const attached = file ? (await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [Query.equal('cvFileId', fileId), Query.limit(1)])).total > 0 : false
-  if (!file || attached || Date.now() - new Date(file.$createdAt).getTime() > UPLOAD_MAX_AGE_MS) {
+  // Envoyé par ce compte (marque posée par /api/upload, ADR 0074), il y a peu, rattaché à aucun CV.
+  if (!file || !sentBy(file.$permissions, authId) || attached || Date.now() - new Date(file.$createdAt).getTime() > UPLOAD_MAX_AGE_MS) {
     throw new Refusal('Fichier introuvable : envoyez le CV à nouveau.')
   }
 }
@@ -209,7 +211,7 @@ export async function registerVivierCv(jobIdInput: string | null, fileIdInput: s
     if (!input.success) throw new Refusal('Import impossible : fichier non reconnu.')
     const { jobId, fileId, fileName } = input.data
     const { user, tenantId } = await requireVivierAccess(jobId)
-    await assertFreshUpload(fileId)
+    await assertFreshUpload(fileId, user.userId)
     const { databases, storage } = createAdminClient()
     const refusal = await takeVivierImportSlot(tenantId, !!user.emailVerification)
     if (refusal) {

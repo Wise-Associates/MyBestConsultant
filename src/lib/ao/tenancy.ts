@@ -82,6 +82,12 @@ const COUNTER_PREFIX = {
   vivierImportOrg: 'vi', vivierImportAll: 'vj',
   // Demandes à l'assistant des critères de matching (ADR 0062) : par organisation, pour toutes.
   criteriaChatOrg: 'kc', criteriaChatAll: 'kd',
+  // Fichiers envoyés par /api/upload (upload-rules.ts) : par compte, pour toute la plateforme.
+  uploadUser: 'ul', uploadAll: 'um', vivierUploadUser: 'vu', vivierUploadAll: 'vw',
+  // CV de profil enregistrés par un candidat (extraction du profil par l'IA, upload-rules.ts).
+  cvProfileUser: 'cx',
+  // Enregistrements d'entretien commencés (recording-upload.ts) : par organisation, pour toute la plateforme.
+  recordingOrg: 'rk', recordingAll: 'rl',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 

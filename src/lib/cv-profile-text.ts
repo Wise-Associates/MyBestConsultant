@@ -3,6 +3,8 @@
 // premiers octets du fichier, jamais dans son nom. Lecture propre à cette extraction, distincte d'extractTextFromFile
 // (import-file-extract.ts : autres bornes, copies superposées des PDF retirées).
 
+import { assertCvBounded } from './cv-file-guard'
+
 /** Au-delà, le texte du CV n'est pas envoyé à l'IA. */
 export const CV_PROFILE_MAX_CHARS = 8000
 
@@ -13,6 +15,8 @@ export const CV_PROFILE_MAX_CHARS = 8000
  * ou mammoth ne lisent pas le fichier : extractCvProfile n'a alors pas de profil.
  */
 export async function cvProfileTextFromBuffer(buffer: Buffer): Promise<string> {
+  // Décompression bornée avant pdf-parse / mammoth (un CV de 2 Mo pouvait en faire plusieurs Go, revue du 2026-12-09).
+  await assertCvBounded(buffer)
   const isPdf = buffer[0] === 0x25 && buffer[1] === 0x50
   const isDocx = buffer[0] === 0x50 && buffer[1] === 0x4B
 

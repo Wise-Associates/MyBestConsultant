@@ -1,11 +1,10 @@
 'use client'
 
-import { useState, useTransition, useEffect, useRef, useCallback } from 'react'
+import { useState, useTransition, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import { Mic, MicOff, Send, CheckCircle2, Loader2, ChevronRight, Volume2, VolumeX, MessageSquare, RotateCcw } from 'lucide-react'
 import Image from 'next/image'
-import { ID } from 'appwrite'
 import { getCandidateAIFollowUp, answerClosingQuestion, saveInterviewProgress, attachRecordingToInterview, generateInterviewSpeech, reportRecordingFailure } from './actions'
-import { getBrowserStorage } from '@/lib/appwrite/browser-client'
+import { uploadRecording } from '@/lib/upload-client'
 import type { InterviewQuestion, TranscriptEntry } from '@/app/recruiter/interviews/actions'
 
 const CAT_LABELS: Record<string, string> = {
@@ -23,7 +22,6 @@ interface Props {
   jobTitle: string
   questions: InterviewQuestion[]
   mediaMode?: 'audio' | 'video'
-  recordingsBucketId: string
 }
 
 // ── Photo / Avatar du recruteur ───────────────────────────────────
@@ -121,7 +119,11 @@ function SoundBars({ active }: { active: boolean }) {
 }
 
 // ── Main ──────────────────────────────────────────────────────────
-export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, questions, mediaMode = 'audio', recordingsBucketId }: Props) {
+const noSubscription = () => () => {}
+const speechRecognitionAvailable = () =>
+  !!(window.SpeechRecognition || (window as typeof window & { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition)
+
+export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, questions, mediaMode = 'audio' }: Props) {
   const [phase, setPhase] = useState<'intro' | 'interview' | 'done'>('intro')
   const [qIndex, setQIndex] = useState(0)
   const [answer, setAnswer] = useState('')
@@ -144,7 +146,8 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
   const [voiceEnabled, setVoiceEnabled] = useState(true)
   const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice')
   const [liveTranscript, setLiveTranscript] = useState('')
-  const [speechSupported, setSpeechSupported] = useState(false)
+  // Reconnaissance vocale du navigateur : lue sans effet (false au rendu serveur, puis la vraie valeur).
+  const speechSupported = useSyncExternalStore(noSubscription, speechRecognitionAvailable, () => false)
   const [micError, setMicError] = useState(false)
 
   const recognitionRef = useRef<SpeechRecognition | null>(null)
@@ -176,11 +179,7 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
   const canSubmit = fullAnswer.trim().length > 0 && !isListening && !isThinking && !isPending && !isSpeaking
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      synthRef.current = window.speechSynthesis
-      const SR = window.SpeechRecognition || (window as typeof window & { webkitSpeechRecognition?: typeof SpeechRecognition }).webkitSpeechRecognition
-      setSpeechSupported(!!SR)
-    }
+    synthRef.current = window.speechSynthesis
   }, [])
 
   // Fallback : voix native du navigateur (utilisée seulement si la génération de voix
@@ -395,14 +394,8 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
         setRecordingUpload('uploading')
         setRecordingUploadPct(0)
         const mediaType = isVideo ? 'video' : 'audio'
-        const file = new File([blob], `interview-${sessionId}-candidat-complet.webm`, { type: blob.type })
-        getBrowserStorage().createFile(
-          recordingsBucketId,
-          ID.unique(),
-          file,
-          undefined,
-          p => setRecordingUploadPct(Math.round(p.progress)),
-        ).then(async uploaded => {
+        // Par le serveur, en morceaux (ADR 0074) : le bucket n'accepte plus d'envoi direct du navigateur.
+        uploadRecording(sessionId, blob, setRecordingUploadPct).then(async fileId => {
           // Le fichier lourd est déjà bien envoyé à ce stade — il ne reste qu'à
           // enregistrer sa référence en base, un appel léger. Un "Server Error" isolé
           // ici est presque toujours une contention passagère côté serveur Appwrite
@@ -411,7 +404,7 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
           let lastError = ''
           for (let attempt = 0; attempt < 4; attempt++) {
             try {
-              const res = await attachRecordingToInterview(sessionId, uploaded.$id, mediaType)
+              const res = await attachRecordingToInterview(sessionId, fileId, mediaType)
               if (!res.error) return res
               lastError = res.error
             } catch (e) {
@@ -431,7 +424,7 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
         }).catch(e => {
           const msg = e instanceof Error ? e.message : String(e)
           console.error("Échec de l'upload de l'enregistrement :", e)
-          reportRecordingFailure(sessionId, `upload direct a levé une exception : ${msg}`).catch(() => {})
+          reportRecordingFailure(sessionId, `envoi de l'enregistrement impossible : ${msg}`).catch(() => {})
           setRecordingUpload('error')
         })
       } else {
@@ -446,7 +439,7 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
     }
     mr.stop()
     fullRecorderRef.current = null
-  }, [sessionId, recordingsBucketId])
+  }, [sessionId])
 
   // STT — démarrer l'écoute
   const startListening = useCallback(async () => {
