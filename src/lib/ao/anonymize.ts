@@ -11,15 +11,19 @@ import type { SocialEdits } from '@/lib/social-content'
 
 export const DEFAULT_CLIENT_LABEL = 'Client confidentiel'
 
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g
+// E-mails, en clair ou déguisés : ancrés au début d'une suite de caractères d'adresse (mêmes correspondances, temps
+// linéaire ; revue de sécurité du 2026-12-09 : une longue suite de lettres figeait le serveur).
+const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(\.[\w-]+)+/g
 // Adresses déguisées : « jean.dupont [at] esn [dot] fr », « contact(arobase)esn.fr ».
-const OBFUSCATED_EMAIL = /[\w.+-]+\s*[[({]\s*(?:at|arobase)\s*[\])}]\s*[\w-]+(?:\s*(?:[[({]\s*(?:dot|point)\s*[\])}]|\.)\s*[\w-]+)+/gi
+export const OBFUSCATED_EMAIL = /(?<![\w.+-])[\w.+-]+\s*[[({]\s*(?:at|arobase)\s*[\])}]\s*[\w-]+(?:\s*(?:[[({]\s*(?:dot|point)\s*[\])}]|\.)\s*[\w-]+)+/gi
 const URL = /\b(?:https?:\/\/|www\.)[^\s)>\]]+/gi
 // Numéros français (01 23 45 67 89, +33 6 12 34 56 78, 0612345678) et internationaux (+44 20 7946 0958).
 const PHONE = /(?:(?:\+|00)33\s?\(?0?\)?\s?|\b0)[1-9](?:[\s.-]?\d{2}){4}\b|(?:\+|00)\d{2,3}(?:[\s.-]?\d{2,4}){3,5}/g
 // Lignes de contact typiques des appels d'offres : « Contact : Marie Dupont », « Tél. : … », « Réf. interne … ».
 // Préfixe « ### » admis : les tableaux joints donnent une section titrée par colonne (spreadsheet.ts).
-const CONTACT_LINE = /^\s*(?:#{1,6}\s*)?[-*•]?\s*\**\s*(contact|interlocut\w*|responsable du recrutement|recruteur|t[ée]l(?:[ée]phone)?\.?|mobile|portable|e-?mail|courriel|mail|r[ée]f(?:[ée]rence)?\.?\s*interne)\b.*$/gim
+// Espaces de la même ligne seulement ([ \t], pas \s) : `^\s*` traversait les lignes vides suivantes depuis chaque début de
+// ligne, en temps quadratique (revue de sécurité du 2026-12-09).
+const CONTACT_LINE = /^[ \t]*(?:#{1,6}[ \t]*)?[-*•]?[ \t]*\**[ \t]*(contact|interlocut\w*|responsable du recrutement|recruteur|t[ée]l(?:[ée]phone)?\.?|mobile|portable|e-?mail|courriel|mail|r[ée]f(?:[ée]rence)?\.?\s*interne)\b.*$/gim
 // Libellé d'une référence d'appel d'offres : « Référence BOAMP », « Réf. AO », « N° de l'avis », « Numéro de l'avis »,
 // « Avis BOAMP n° », « N° TED ». Espaces insécables admis (« n° 26-105130 » s'écrit souvent ainsi). Les espaces de ces
 // expressions ne se suivent jamais sans un caractère obligatoire entre eux : une longue suite d'espaces ou d'étoiles ne
@@ -43,7 +47,8 @@ const REFERENCE_HEADING = new RegExp(
   'gim',
 )
 // Restes d'une référence retirée : « (DH038970) » vide, « BNPP - RFC00094023 - Analyste » aux séparateurs doublés.
-const EMPTY_BRACKETS = /[ \t]*(?:\([ \t]*\)|\[[ \t]*\])/g
+// Ancrée au début d'une suite d'espaces : sinon relue depuis chacun de ses espaces (temps quadratique).
+const EMPTY_BRACKETS = /(?<![ \t])[ \t]*(?:\([ \t]*\)|\[[ \t]*\])/g
 const DOUBLED_SEPARATOR = /[ \t]+([-–—|])(?:[ \t]+[-–—|])+[ \t]+/g
 const TITLE_EDGES = /^[\s\-–—|:,]+|[\s\-–—|:,]+$/g
 
@@ -99,7 +104,7 @@ export function scrubContacts(text: string, names: string[][], label = DEFAULT_C
   const labels = `(?:${escapeRegExp(label)}|${escapeRegExp(GENERIC_CLIENT)})`
   return masked
     .replace(new RegExp(`(${labels})[ \\t]*\\([ \\t]*(?:(?:le|du|au|un|ce)[ \\t]+)?${labels}[ \\t]*\\)`, 'gi'), '$1')
-    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -202,7 +207,7 @@ export function removePersonalContacts(text: string): string {
     .replace(PHONE, '')
     .replace(EMPTY_BRACKETS, '')
     .replace(/(\S)[ \t]{2,}(?=\S)/g, '$1 ')
-    .replace(/[ \t]+\n/g, '\n')
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
