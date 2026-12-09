@@ -332,10 +332,10 @@ Core principles for production-quality frontend decisions on this project.
 
 ---
 
-# API RAG des CV (ADR 0069)
+# API RAG : CV, appels d'offres et offres (ADR 0069, 0071)
 
 - **`GET /api/rag/cvs`** (demande du 2026-12-09) : CV prêts pour un matching par recherche sémantique, lus par un système
-  de Wise Associates avec `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre à cette route). Pages
+  de Wise Associates avec `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre aux routes /api/rag : CV, AO, offres). Pages
   `?curseur=<nextCursor>&limite=1..100` (50 par défaut), dans l'ordre des classifications ; une page peut avoir moins de
   CV que `limite`, suivre `nextCursor` jusqu'à null ; 409 : curseur dont le CV a été supprimé (recommencer) ; 503 / 500 :
   ne pas vider l'index (configuration, aucune classification, lecture impossible, plus de la moitié d'une page en
@@ -371,7 +371,21 @@ Core principles for production-quality frontend decisions on this project.
   demandé en production. Production : un humain, après une sauvegarde, par lots (alertes des recherches enregistrées).
 - **Mise en place** : `RAG_API_TOKEN` et `RAG_ID_KEY` (fichier local, `/etc/mybestconsultant/app.env` sur le serveur),
   déploiement, puis `cv:profiles` (simulation, puis `--apply`). Aucune structure Appwrite à pousser.
-- Tests : `src/lib/rag/cv-rag.test.ts`, `src/lib/cv-profile-backfill.test.ts`.
+- **AO et offres** (ADR 0071) : `GET /api/rag/appels-offres` (AO de **toutes les organisations**, `organisationId` sur
+  chacun — le lecteur ne montre à une organisation que ses AO —, client nommé, tous les statuts avec `status`,
+  `deadline`, `deadlineDate` lue par `parseOfferDate`) et `GET /api/rag/offres` (ce que montre `/jobs` : offres actives,
+  non expirées, `isPublicJob`, sans critères ni champs internes), même jeton, mêmes pages (`curseur` = identifiant du
+  dernier document). **Personnes et coordonnées** : noms des expéditeurs et de l'interlocuteur retirés (`personNames` :
+  deux ordres, mots d'au moins 4 lettres d'un nom de personne, jamais le client ni une boîte générique), e-mails (même
+  déguisés), téléphones et liens (même sans « http ») masqués, lignes de contact de la description retirées
+  (`removePersonalContacts`). Règles `src/lib/rag/offer-rag.ts` (testées, dont un test de temps sur des textes hostiles),
+  lecture `src/lib/rag/offer-rag-store.ts` ; un AO sans e-mail ou sans boîte est écarté (organisation inconnue) ; aucun AO
+  du tout : 503 ; plus de la moitié d'une page en anomalie : 500. Accès et pages partagés par les trois routes :
+  `ragAccessRefusal` (`rag-auth.ts`), `listRagPage`, `RagNothingToServe`, `assertFewAnomalies` (`rag-page.ts`).
+- **Expressions régulières sur du texte venu de l'extérieur** (revue de sécurité du 2026-12-09 : une offre de 65 535
+  caractères figeait le serveur) : ancrées au début de leur suite (`(?<![\w.+-])[\w.+-]+@…`) ou bornées, jamais une
+  répétition non ancrée suivie d'un caractère qui peut manquer ; tester sur un texte hostile de 65 000 caractères.
+- Tests : `src/lib/rag/cv-rag.test.ts`, `src/lib/rag/offer-rag.test.ts`, `src/lib/cv-profile-backfill.test.ts`.
 
 ---
 

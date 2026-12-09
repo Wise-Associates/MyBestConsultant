@@ -1,43 +1,23 @@
 import { AppwriteException } from 'node-appwrite'
-import { NextRequest, NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { isCvClassificationsConfigured } from '@/lib/appwrite/cv-classifications'
-import { hasBearerSecret } from '@/lib/cron-auth'
 import { RAG_FORMAT_VERSION, parseRagPageParams } from '@/lib/rag/cv-rag'
-import { RagCursorExpired, RagNothingToServe, loadCvRagPage } from '@/lib/rag/cv-rag-store'
+import { loadCvRagPage } from '@/lib/rag/cv-rag-store'
+import { ragAccessRefusal, ragJson as json } from '@/lib/rag/rag-auth'
+import { RagCursorExpired, RagNothingToServe } from '@/lib/rag/rag-page'
 
 // CV prêts pour un matching par recherche sémantique (RAG), ADR 0069 : base candidats et vivier de la plateforme, sans
 // identité, par pages (`?curseur=<nextCursor>&limite=1..100`). Lu par un système de Wise Associates avec
-// `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre à cette route : il ne donne accès à rien
-// d'autre). Identifiants et curseurs dérivés de `RAG_ID_KEY`, que le lecteur n'a pas. Synchronisation complète :
+// `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre aux routes /api/rag : CV, AO et offres,
+// ADR 0071). Identifiants et curseurs dérivés de `RAG_ID_KEY`, que le lecteur n'a pas. Synchronisation complète :
 // parcourir toutes les pages ; un CV absent du parcours est à retirer de l'index (compte supprimé, refus d'être contacté,
 // CV remplacé pas encore reclassé).
 export const dynamic = 'force-dynamic'
 
-const NO_STORE = { 'Cache-Control': 'no-store' }
-const MIN_SECRET = 32
-let missingTokenLogged = false
-
-const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE })
-
 export async function GET(req: NextRequest) {
-  const token = process.env.RAG_API_TOKEN
-  const idKey = process.env.RAG_ID_KEY
-  if (!token || token.length < MIN_SECRET) {
-    // Variable absente : toute demande est refusée ; dit une fois dans le journal, sinon personne ne sait pourquoi.
-    if (!missingTokenLogged) console.error('[rag] RAG_API_TOKEN absent ou trop court (32 caractères au moins) : API refusée')
-    missingTokenLogged = true
-  }
-  if (!hasBearerSecret(req, token, MIN_SECRET)) return json({ error: 'Non autorisé' }, 401)
-  // Un jeton partagé avec une autre intégration (dont Make, qui garde l'en-tête du webhook social dans son historique)
-  // donnerait à celle-ci tous les CV ; la clé des identifiants doit rester inconnue du lecteur.
-  const others = [
-    process.env.CRON_SECRET, process.env.VEILLE_CONFIG_TOKEN, process.env.SCRAPER_STATUS_TOKEN, process.env.SOCIAL_WEBHOOK_SECRET,
-    process.env.STRIPE_WEBHOOK_SECRET, process.env.MEILI_API_KEY, process.env.APPWRITE_API_KEY,
-  ]
-  if (others.includes(token) || !idKey || idKey.length < MIN_SECRET || idKey === token || others.includes(idKey)) {
-    console.error('[rag] API refusée : RAG_ID_KEY absent ou trop court, ou un des deux secrets RAG identique à un autre (jeton, clé, l\'un l\'autre)')
-    return json({ error: 'API RAG mal configurée.' }, 503)
-  }
+  const refusal = ragAccessRefusal(req, { requireIdKey: true })
+  if (refusal) return refusal
+  const idKey = process.env.RAG_ID_KEY as string // vérifiée par ragAccessRefusal
   if (!isCvClassificationsConfigured()) {
     return json({ error: 'Classification des CV désactivée (APPWRITE_COLLECTION_CV_CLASSIFICATIONS).' }, 503)
   }
