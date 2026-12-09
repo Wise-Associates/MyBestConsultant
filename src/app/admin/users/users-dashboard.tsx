@@ -1,14 +1,16 @@
 'use client'
 
-import { useMemo, useState, useTransition, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ChangeEvent, type CSSProperties } from 'react'
+import Link from 'next/link'
 import {
   Users, ShieldCheck, Briefcase, User, Calendar, Building2, Search,
-  Plus, X, Loader2, AlertCircle, Power, PowerOff, Trash2, RefreshCcw, UserX,
+  Plus, X, Loader2, AlertCircle, Power, PowerOff, Trash2, RefreshCcw, UserX, Pencil,
 } from 'lucide-react'
 import type { UserRole } from '@/types'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { confirmationMatches } from '@/lib/admin/confirmation'
 import {
-  createUserManually, toggleUserStatus, deleteUserAccount, listAllUsers, type AdminUserRow,
+  createUserManually, toggleUserStatus, deleteUserAccount, listAllUsers, checkUserDeletion, updateUserAccount, type AdminUserRow,
 } from './actions'
 
 const ROLE_CONFIG: Record<UserRole, { label: string; accent: string; icon: typeof User }> = {
@@ -153,6 +155,174 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
   )
 }
 
+const overlay: CSSProperties = { position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(1,4,18,0.88)', backdropFilter: 'blur(8px)' }
+const labelStyle: CSSProperties = { ...fieldLabel, display: 'block' }
+
+function ErrorBox({ message }: { message: string }) {
+  return (
+    <div role="alert" style={{ display: 'flex', gap: 8, padding: '10px 14px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+      <AlertCircle size={15} color="#f87171" style={{ flexShrink: 0 }} />
+      <p style={{ fontSize: 12, color: '#f87171', margin: 0 }}>{message}</p>
+    </div>
+  )
+}
+
+// ── Edit user modal (ADR 0073) ────────────────────────────────────
+function EditUserModal({ user, onClose, onSaved }: { user: AdminUserRow; onClose: () => void; onSaved: () => void }) {
+  const [form, setForm] = useState({ firstName: user.firstName, lastName: user.lastName, email: user.email, phone: user.phone })
+  const [error, setError] = useState('')
+  const [isPending, startTransition] = useTransition()
+  const set = (key: keyof typeof form) => (e: ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [key]: e.target.value }))
+  const emailChanged = form.email.trim().toLowerCase() !== user.email.toLowerCase()
+
+  function submit() {
+    setError('')
+    startTransition(async () => {
+      const res = await updateUserAccount(user.authId, form)
+      if (res.error) { setError(res.error); return }
+      onSaved()
+    })
+  }
+
+  return (
+    <div style={overlay}>
+      <div role="dialog" aria-modal="true" aria-labelledby="edit-user-title" style={{ width: '90vw', maxWidth: 460, borderRadius: 20, overflow: 'hidden', background: '#0c0e14', border: '1px solid rgba(255,255,255,0.09)', boxShadow: '0 40px 120px rgba(0,0,0,0.8)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 20px', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+          <p id="edit-user-title" style={{ fontWeight: 700, fontSize: 14, color: '#fff', margin: 0 }}>Modifier le compte</p>
+          <div style={{ flex: 1 }} />
+          <button onClick={onClose} aria-label="Fermer" style={{ padding: 8, borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.4)', display: 'flex' }}>
+            <X size={16} />
+          </button>
+        </div>
+        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label htmlFor="edit-first" style={labelStyle}>Prénom</label>
+              <input id="edit-first" value={form.firstName} onChange={set('firstName')} style={inputStyle} />
+            </div>
+            <div>
+              <label htmlFor="edit-last" style={labelStyle}>Nom</label>
+              <input id="edit-last" value={form.lastName} onChange={set('lastName')} style={inputStyle} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="edit-email" style={labelStyle}>Email</label>
+            <input id="edit-email" type="email" value={form.email} onChange={set('email')} style={inputStyle} />
+            {emailChanged && (
+              <p style={{ fontSize: 11, color: '#f59e0b', marginTop: 5, lineHeight: 1.4 }}>
+                La nouvelle adresse ne sera pas vérifiée : la personne devra la confirmer.
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="edit-phone" style={labelStyle}>Téléphone</label>
+            <input id="edit-phone" type="tel" value={form.phone} onChange={set('phone')} style={inputStyle} />
+          </div>
+          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', margin: 0, lineHeight: 1.4 }}>
+            Le rôle ne se change pas : créez un nouveau compte pour un autre rôle.
+          </p>
+          {error && <ErrorBox message={error} />}
+        </div>
+        <div style={{ display: 'flex', gap: 8, padding: '14px 20px', borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+          <div style={{ flex: 1 }} />
+          <button onClick={onClose} style={{ padding: '10px 16px', borderRadius: 10, background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 13, cursor: 'pointer' }}>
+            Annuler
+          </button>
+          <button onClick={submit} disabled={isPending}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 10, background: 'linear-gradient(135deg, #0B1D51, #162466)', border: '1px solid rgba(184,134,11,0.35)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: isPending ? 'default' : 'pointer', opacity: isPending ? 0.6 : 1 }}>
+            {isPending && <Loader2 size={14} className="animate-spin" />}
+            Enregistrer
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Delete user modal (second temps de la suppression, ADR 0073) ──
+function DeleteUserModal({ user, onClose, onDeleted }: { user: AdminUserRow; onClose: () => void; onDeleted: (warning: string) => void }) {
+  const [check, setCheck] = useState<{ blockers: string[]; email: string } | null>(null)
+  const [error, setError] = useState('')
+  const [typed, setTyped] = useState('')
+  const [isPending, startTransition] = useTransition()
+
+  useEffect(() => {
+    let current = true
+    checkUserDeletion(user.authId).then(
+      res => {
+        if (!current) return
+        if (res.error) setError(res.error)
+        else setCheck({ blockers: res.blockers ?? [], email: res.email ?? '' })
+      },
+      () => { if (current) setError('Vérification impossible. Réessayez.') },
+    )
+    return () => { current = false }
+  }, [user.authId])
+
+  const ready = !!check && check.blockers.length === 0
+  const matches = ready && confirmationMatches(typed, check.email)
+
+  function submit() {
+    if (!check || !matches) return
+    setError('')
+    startTransition(async () => {
+      const res = await deleteUserAccount(user.authId, typed)
+      if (res.error) { setError(res.error); return }
+      onDeleted(res.warning ?? '')
+    })
+  }
+
+  return (
+    <div style={overlay}>
+      <div role="dialog" aria-modal="true" aria-labelledby="delete-user-title" style={{ width: '90vw', maxWidth: 440, borderRadius: 20, padding: 24, background: '#0c0e14', border: '1px solid rgba(239,68,68,0.25)', boxShadow: '0 40px 120px rgba(0,0,0,0.8)' }}>
+        <div className="flex items-center gap-3 mb-3">
+          <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(239,68,68,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Trash2 size={16} color="#f87171" />
+          </div>
+          <p id="delete-user-title" style={{ fontWeight: 700, fontSize: 15, color: '#fff', margin: 0 }}>Supprimer définitivement ce compte ?</p>
+        </div>
+        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 1.5, marginBottom: 16 }}>
+          <strong style={{ color: 'rgba(255,255,255,0.8)' }}>{user.firstName} {user.lastName}</strong> ({user.email}) et ses données (conversations, recherches, correspondances, CV format cabinet) seront supprimés. Cette action est irréversible.
+        </p>
+        {!check && !error && (
+          <p style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>
+            <Loader2 size={14} className="animate-spin" /> Vérification…
+          </p>
+        )}
+        {check && check.blockers.length > 0 && (
+          <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)', marginBottom: 12 }}>
+            <p style={{ fontSize: 12, fontWeight: 600, color: '#f59e0b', margin: '0 0 6px' }}>Suppression impossible pour l’instant</p>
+            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.5 }}>
+              {check.blockers.map(b => <li key={b}>{b}</li>)}
+            </ul>
+          </div>
+        )}
+        {ready && (
+          <div style={{ marginBottom: 12 }}>
+            <label htmlFor="delete-user-confirm" style={{ ...labelStyle, fontSize: 11, textTransform: 'none', letterSpacing: 0, color: 'rgba(255,255,255,0.55)' }}>
+              Tapez <strong style={{ color: '#fff' }}>{check.email}</strong> pour confirmer
+            </label>
+            <input id="delete-user-confirm" value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" spellCheck={false} style={inputStyle} />
+          </div>
+        )}
+        {error && <div style={{ marginBottom: 12 }}><ErrorBox message={error} /></div>}
+        <div className="flex items-center gap-2 justify-end">
+          <button onClick={onClose} disabled={isPending} style={{ padding: '9px 16px', borderRadius: 10, background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 13, cursor: isPending ? 'default' : 'pointer' }}>
+            {ready ? 'Annuler' : 'Fermer'}
+          </button>
+          {ready && (
+            <button onClick={submit} disabled={!matches || isPending}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', borderRadius: 10, background: '#dc2626', border: 'none', color: '#fff', fontWeight: 600, fontSize: 13, cursor: !matches || isPending ? 'default' : 'pointer', opacity: !matches || isPending ? 0.5 : 1 }}>
+              {isPending ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+              Supprimer définitivement
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Main dashboard ─────────────────────────────────────────────────
 export function UsersDashboard({
   initialUsers, loadError, currentUserId,
@@ -167,6 +337,7 @@ export function UsersDashboard({
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [showCreate, setShowCreate] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<AdminUserRow | null>(null)
+  const [editing, setEditing] = useState<AdminUserRow | null>(null)
   const [rowError, setRowError] = useState('')
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set())
   const [, startTransition] = useTransition()
@@ -211,21 +382,28 @@ export function UsersDashboard({
     })
   }
 
-  function handleDelete(u: AdminUserRow) {
-    withPending(u.authId, async () => {
-      const res = await deleteUserAccount(u.authId, u.profileId)
-      if (res.error) { setRowError(res.error); setConfirmDelete(null); return }
-      setUsers(prev => prev.filter(x => x.authId !== u.authId))
-      setConfirmDelete(null)
+  function handleDeleted(u: AdminUserRow, warning: string) {
+    setUsers(prev => prev.filter(x => x.authId !== u.authId))
+    setConfirmDelete(null)
+    if (warning) setRowError(warning)
+  }
+
+  function reload() {
+    startTransition(async () => {
+      const res = await listAllUsers()
+      if (res.error) setRowError(`Liste non rechargée : ${res.error}`)
+      else setUsers(res.users)
     })
   }
 
   function handleCreated() {
     setShowCreate(false)
-    startTransition(async () => {
-      const res = await listAllUsers()
-      if (!res.error) setUsers(res.users)
-    })
+    reload()
+  }
+
+  function handleEdited() {
+    setEditing(null)
+    reload()
   }
 
   return (
@@ -365,7 +543,12 @@ export function UsersDashboard({
                       </span>
                     </td>
                     <td className="px-4 py-4 hidden md:table-cell">
-                      {u.companyName ? (
+                      {u.companyName && u.tenantId ? (
+                        <Link href={`/admin/tenants/${u.tenantId}`} className="flex items-center gap-1.5 text-sm hover:underline" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                          <Building2 className="h-3.5 w-3.5" />
+                          {u.companyName}
+                        </Link>
+                      ) : u.companyName ? (
                         <span className="flex items-center gap-1.5 text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>
                           <Building2 className="h-3.5 w-3.5" />
                           {u.companyName}
@@ -391,6 +574,18 @@ export function UsersDashboard({
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          disabled={isPending}
+                          onClick={() => setEditing(u)}
+                          title="Modifier le compte"
+                          aria-label={`Modifier le compte de ${u.firstName} ${u.lastName}`}
+                          style={{
+                            padding: 7, borderRadius: 8, border: 'none', display: 'flex',
+                            background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.6)',
+                            cursor: isPending ? 'default' : 'pointer',
+                          }}>
+                          <Pencil size={14} />
+                        </button>
+                        <button
                           disabled={isSelf || isPending}
                           onClick={() => handleToggle(u)}
                           title={u.status ? 'Désactiver le compte' : 'Activer le compte'}
@@ -407,6 +602,7 @@ export function UsersDashboard({
                           disabled={isSelf || isPending}
                           onClick={() => setConfirmDelete(u)}
                           title="Supprimer le compte"
+                          aria-label={`Supprimer le compte de ${u.firstName} ${u.lastName}`}
                           style={{
                             padding: 7, borderRadius: 8, border: 'none', display: 'flex',
                             background: 'rgba(239,68,68,0.08)',
@@ -429,31 +625,12 @@ export function UsersDashboard({
         <CreateUserModal onClose={() => setShowCreate(false)} onCreated={handleCreated} />
       )}
 
+      {editing && (
+        <EditUserModal user={editing} onClose={() => setEditing(null)} onSaved={handleEdited} />
+      )}
+
       {confirmDelete && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(1,4,18,0.88)', backdropFilter: 'blur(8px)' }}>
-          <div style={{ width: '90vw', maxWidth: 400, borderRadius: 20, padding: 24, background: '#0c0e14', border: '1px solid rgba(239,68,68,0.25)', boxShadow: '0 40px 120px rgba(0,0,0,0.8)' }}>
-            <div className="flex items-center gap-3 mb-3">
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(239,68,68,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Trash2 size={16} color="#f87171" />
-              </div>
-              <p style={{ fontWeight: 700, fontSize: 15, color: '#fff', margin: 0 }}>Supprimer ce compte ?</p>
-            </div>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 1.5, marginBottom: 20 }}>
-              <strong style={{ color: 'rgba(255,255,255,0.8)' }}>{confirmDelete.firstName} {confirmDelete.lastName}</strong> ({confirmDelete.email}) sera définitivement supprimé. Cette action est irréversible.
-            </p>
-            <div className="flex items-center gap-2 justify-end">
-              <button onClick={() => setConfirmDelete(null)} style={{ padding: '9px 16px', borderRadius: 10, background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 13, cursor: 'pointer' }}>
-                Annuler
-              </button>
-              <button onClick={() => handleDelete(confirmDelete)}
-                disabled={pendingIds.has(confirmDelete.authId)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', borderRadius: 10, background: '#dc2626', border: 'none', color: '#fff', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-                {pendingIds.has(confirmDelete.authId) ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                Supprimer définitivement
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteUserModal user={confirmDelete} onClose={() => setConfirmDelete(null)} onDeleted={warning => handleDeleted(confirmDelete, warning)} />
       )}
     </div>
   )

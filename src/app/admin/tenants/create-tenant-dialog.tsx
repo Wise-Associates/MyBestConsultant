@@ -79,6 +79,16 @@ export function CreateTenantDialog() {
                     style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }} />
                 </div>
 
+                {/* SIRET (facultatif, ADR 0072) */}
+                <div>
+                  <label htmlFor="create-tenant-siret" className="text-xs font-semibold mb-1.5 block" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                    SIRET <span style={{ fontWeight: 400, color: 'rgba(255,255,255,0.35)' }}>(facultatif, 14 chiffres)</span>
+                  </label>
+                  <input id="create-tenant-siret" name="siret" inputMode="numeric" autoComplete="off"
+                    className="w-full px-3.5 py-2.5 rounded-xl text-sm text-white focus:outline-none focus:ring-1 focus:ring-amber-400/40"
+                    style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)' }} />
+                </div>
+
                 {/* Recruiter name */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>

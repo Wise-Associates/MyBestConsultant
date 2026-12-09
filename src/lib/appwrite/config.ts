@@ -54,6 +54,8 @@ export const COLLECTIONS = {
   // Données légales des organisations (SIRET), une par organisation (ADR 0072 : `tenants` est à 16 attributs sur 16) ;
   // vide : le SIRET n'est pas demandé à l'inscription.
   TENANT_DETAILS: process.env.APPWRITE_COLLECTION_TENANT_DETAILS ?? '',
+  // Journal des actions de l'admin sur les organisations et les comptes (ADR 0073) ; vide : suppression définitive refusée.
+  ADMIN_AUDIT: process.env.APPWRITE_COLLECTION_ADMIN_AUDIT ?? '',
   // Alertes « profil idéal » des recruteurs (ADR 0045) ; vide : aucune alerte ni e-mail, la page « Alertes » le dit.
   RECRUITER_ALERTS: process.env.APPWRITE_COLLECTION_RECRUITER_ALERTS ?? '',
   SAVED_SEARCHES: process.env.APPWRITE_COLLECTION_SAVED_SEARCHES ?? '',
