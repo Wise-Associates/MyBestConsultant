@@ -191,7 +191,13 @@ Core principles for production-quality frontend decisions on this project.
 
 # Production sur VPS (ADR 0027, préparée le 2026-11-04)
 
-- Guide complet (installation, bascule du DNS, exploitation, dépannage) : `docs/deploiement-vps.md`. Tant que le DNS pointe vers Vercel, la production reste sur Vercel : ce qui suit est prêt mais pas en service.
+- Guide complet (installation, bascule du DNS, exploitation, dépannage) : `docs/deploiement-vps.md`.
+- **Deux applications depuis la séparation** (ADR 0068, phase 5) : une version = deux images du même commit
+  (`mybestconsultant`, cible `app` ; `mybestconsultant-web`, cible `web` du `Dockerfile`), deux conteneurs de la même
+  couleur (`deploy/compose.app.yml` : `mbc-app-<couleur>` avec `app.env`, `mbc-web-<couleur>` avec `web.env`, un
+  sous-ensemble sans secret d'IA, Stripe, SMTP ni cron), basculés ensemble par `mbc-deploy` (Caddy : `www` → web,
+  `app.` → app, `upstream-web.caddy` / `upstream-app.caddy`). Tâches planifiées vers `app.` (`deploy/mbc-cron.sh`).
+  Mise en ligne, étapes manuelles et retour arrière : guide, partie 11. Tant que le DNS pointe vers Vercel, la production reste sur Vercel : ce qui suit est prêt mais pas en service.
 - Image `Dockerfile` (`output: "standalone"`), construite et envoyée par `.github/workflows/deploy-vps.yml`, lancé à la main depuis `main` (Actions → « Déployer en production », ADR 0025 : vérification, image, `prod` placée sur `main`, puis déploiement ; refusé sans la variable de dépôt `VPS_HOST`). Sur le serveur, `deploy/mbc-deploy.sh` démarre la nouvelle couleur (bleue / verte), fait passer Caddy dessus, puis arrête l'ancienne une fois ses tâches `after()` finies (330 s au plus). Fichiers du serveur dans `deploy/` (compose, `caddy/Caddyfile`, `crontab`, `mbc-cron.sh`), appliqués au déploiement suivant, sauf `compose.proxy.yml` (Caddy jamais recréé pendant une bascule) : `sudo -u deploy mbc-deploy proxy` par un humain. Workflow en deux jobs : `verify` (code et dépendances, sans secret ni droit d'écriture) puis `deploy` (clé SSH et jeton `PROD_BRANCH_TOKEN`, aucun code du dépôt hors du build Docker) ; ne pas y ajouter d'étape qui exécute le code du dépôt.
 - **Caddy sert aussi `wise-associates.fr`** (site du dépôt TNP-Clone, conteneur `wise-site`, décision du 2026-11-09) : blocs en fin de `deploy/caddy/Caddyfile`, réseau Docker interne `wise-site` rejoint par Caddy (`compose.proxy.yml`) et créé par `mbc-deploy` s'il manque. Ne pas les retirer sans le dépôt TNP-Clone ; mise en place et ordre : guide, partie 9 « Site Wise Associates ».
 - **Caddy sert aussi `demo.elisiia.com`** (démo Cotation, dépôt MagaVis/POC_AFD_COTATION_DEMO, proxy `cotation-proxy`, décision du 2026-12-01) : dernier bloc de `deploy/caddy/Caddyfile`, réseau Docker interne `cotation-demo` rejoint par Caddy (`compose.proxy.yml`) et créé par `mbc-deploy` s'il manque. Ne pas les retirer sans le dépôt de la démo ; mise en place et ordre : guide, partie 9 « Démo Cotation ».

@@ -18,15 +18,21 @@ les valeurs entre `<…>` sont à remplacer. Comptez une demi-journée pour l'in
 8. [Travail au quotidien](#8-travail-au-quotidien)
 9. [Exploitation](#9-exploitation)
 10. [Dépannage](#10-dépannage)
+11. [Mise en ligne de la séparation www / app](#11-mise-en-ligne-de-la-séparation-www--app-adr-0068)
 
 ## 1. Vue d'ensemble
 
 ```
-Internet ──► Caddy (ports 80 et 443, HTTPS) ──► mbc-app-blue  ou  mbc-app-green (Next.js, port 3000 interne)
+Internet ──► Caddy (ports 80 et 443, HTTPS)
+               ├─ www.mybestconsultant.fr ──► mbc-web-<couleur> (site public, apps/web, port 3000 interne)
+               └─ app.mybestconsultant.fr ──► mbc-app-<couleur> (espaces, admin, API, apps/app, port 3000 interne)
                                                        │
                                                        ├─► Appwrite de production (autre serveur, inchangé)
                                                        └─► IA, Stripe, Make, boîtes IMAP des organisations
 ```
+
+Depuis la séparation (ADR 0068, mise en ligne : partie 11), une version est faite de deux conteneurs de la même
+couleur, construits du même commit et basculés ensemble.
 
 - **Une seule version en ligne**, « bleue » ou « verte ». Un déploiement démarre l'autre couleur, attend qu'elle
   réponde, fait passer Caddy dessus, puis arrête l'ancienne quand ses requêtes et ses tâches de fond sont finies.
@@ -43,8 +49,8 @@ Internet ──► Caddy (ports 80 et 443, HTTPS) ──► mbc-app-blue  ou  mb
 
 | Dans le dépôt | Rôle |
 |---|---|
-| `Dockerfile`, `.dockerignore` | Image de l'application (Next.js en mode `standalone`) |
-| `deploy/compose.app.yml` | Conteneur de l'application (une couleur), durci : lecture seule, sans privilège, sans port publié |
+| `Dockerfile`, `.dockerignore` | Images des deux applications (Next.js en mode `standalone`) : cibles `app` et `web` |
+| `deploy/compose.app.yml` | Conteneurs d'une version (une couleur) : `app` et `web`, durcis : lecture seule, sans privilège, sans port publié |
 | `deploy/compose.proxy.yml`, `deploy/caddy/Caddyfile` | Caddy : HTTPS, redirection du domaine nu, en-têtes, limites ; sert aussi `wise-associates.fr` (9, « Site Wise Associates ») et `demo.elisiia.com` (9, « Démo Cotation ») |
 | `deploy/mbc-deploy.sh` | Déploiement sans coupure, retour arrière, état |
 | `deploy/crontab`, `deploy/mbc-cron.sh` | Tâches planifiées (remplacent les `crons` de `vercel.json`) |
@@ -52,7 +58,8 @@ Internet ──► Caddy (ports 80 et 443, HTTPS) ──► mbc-app-blue  ou  mb
 
 | Sur le serveur | Contenu |
 |---|---|
-| `/etc/mybestconsultant/app.env` | Secrets et réglages de production (root, lisible par `deploy`) |
+| `/etc/mybestconsultant/app.env` | Secrets et réglages de production d'app (root, lisible par `deploy`) |
+| `/etc/mybestconsultant/web.env` | Réglages du site public, sous-ensemble d'`app.env` (3.9 bis) |
 | `/opt/mybestconsultant/repo` | Copie du dépôt (lecture seule), placée sur le commit déployé |
 | `/opt/mybestconsultant/state` | Couleur et commit en ligne, cible de Caddy |
 | `/usr/local/bin/mbc-deploy` | Copie installée de `deploy/mbc-deploy.sh` |
@@ -67,8 +74,8 @@ déploiement et sa clé SSH ; leurs conteneurs ne sont pas sur le réseau `mbc`.
 ## 2. Le serveur
 
 - **Système** : Ubuntu Server 24.04 LTS.
-- **Taille** : 2 vCPU, 4 Go de mémoire au moins (8 Go plus confortables), 40 Go de disque. Pendant une bascule, deux
-  versions tournent ensemble ; chacune est limitée à 2 Go (`deploy/compose.app.yml`).
+- **Taille** : 2 vCPU, 6 Go de mémoire au moins (8 Go plus confortables), 40 Go de disque. Pendant une bascule, deux
+  versions tournent ensemble ; chacune est limitée à 3 Go (app 2 Go, site public 1 Go : `deploy/compose.app.yml`).
 - **Lieu** : dans l'Union européenne (données personnelles : CV, candidatures), de préférence chez le même hébergeur
   et dans la même région que le serveur Appwrite : chaque page fait plusieurs appels à Appwrite.
 - **Réseau** : une adresse IPv4 fixe (et IPv6 si possible). Sortie vers Internet ouverte : ports 443 (Appwrite, IA,
@@ -257,12 +264,33 @@ ligne (un JSON reste sur une ligne). Sans apostrophes, Docker modifie la valeur 
 `$` disparaît (`abc$def` devient `abc`), comme un ` #` et ce qui le suit. Une valeur qui contient elle-même une
 apostrophe ne passe pas : régénérez ce secret. Points à vérifier :
 
-- `NEXT_PUBLIC_APP_URL=https://www.mybestconsultant.fr`, et les autres `NEXT_PUBLIC_*` : **identiques** aux variables
-  de l'environnement GitHub (4.2), qui sont celles écrites dans l'image.
+- `NEXT_PUBLIC_APP_URL=https://app.mybestconsultant.fr` et `NEXT_PUBLIC_WEB_URL=https://www.mybestconsultant.fr`
+  (depuis la séparation, ADR 0068), et les autres `NEXT_PUBLIC_*` : **identiques** aux variables de l'environnement
+  GitHub (4.2), qui sont celles écrites dans les images.
+- `IDENTITY_COOKIE_SECRET` (32 caractères aléatoires : `openssl rand -base64 32`) et
+  `IDENTITY_COOKIE_DOMAIN=.mybestconsultant.fr` : **les mêmes dans `web.env`** (3.9 bis).
 - `CRON_SECRET` : 16 caractères au moins, lu aussi par les tâches planifiées.
 - `AO_CREDENTIALS_KEY` : la même que sur Vercel, sinon les mots de passe des boîtes AO enregistrés sont illisibles.
 
 Ne copiez pas ce fichier ailleurs que sur le serveur et dans le gestionnaire de mots de passe de l'équipe.
+
+### 3.9 bis Variables du site public : `web.env`
+
+```bash
+sudo install -o root -g deploy -m 640 /dev/null /etc/mybestconsultant/web.env
+sudoedit /etc/mybestconsultant/web.env
+```
+
+Le site public (conteneur `mbc-web-<couleur>`) ne lit qu'une partie des réglages : **ne recopiez pas tout `app.env`**
+(ni clé d'IA, ni Stripe, ni SMTP, ni `CRON_SECRET`, ni `AO_CREDENTIALS_KEY`). Même format qu'`app.env`. Contenu :
+
+- les `NEXT_PUBLIC_*` d'`app.env` ;
+- toutes les lignes `APPWRITE_*` d'`app.env` (adresse, projet, base, collections, buckets), sauf `APPWRITE_API_KEY` :
+  une **clé propre au site public** (console Appwrite → Overview → Integrations → API keys), aux seuls droits
+  `documents.read`, `users.read` et `messages.write` (formulaire de contact), essayée d'abord sur DEV ; à défaut, la
+  clé d'app ;
+- `IDENTITY_COOKIE_SECRET` et `IDENTITY_COOKIE_DOMAIN`, identiques à ceux d'`app.env` ;
+- `SUPPORT_EMAIL` et `SUPPORT_EMAILS` s'ils sont dans `app.env`.
 
 ## 4. Configurer GitHub (une fois)
 
@@ -300,7 +328,8 @@ Dans l'environnement `production` :
 | Secret | `VPS_SSH_KEY` | Contenu de `mbc-deploy-key` (clé privée, 3.8) |
 | Secret | `VPS_SSH_KNOWN_HOSTS` | Contenu de `mbc-known-hosts` (3.8) |
 | Secret | `PROD_BRANCH_TOKEN` | Jeton qui fait avancer `prod` (ci-dessous) |
-| Variable | `NEXT_PUBLIC_APP_URL` | `https://www.mybestconsultant.fr` |
+| Variable | `NEXT_PUBLIC_APP_URL` | `https://app.mybestconsultant.fr` (`https://www.mybestconsultant.fr` avant la séparation) |
+| Variable | `NEXT_PUBLIC_WEB_URL` | `https://www.mybestconsultant.fr` (exigée depuis la séparation : sans elle, le build s'arrête) |
 | Variable | `NEXT_PUBLIC_APPWRITE_ENDPOINT` | `https://appwrite.mybestconsultant.fr/v1` |
 | Variable | `NEXT_PUBLIC_APPWRITE_PROJECT_ID` | Identifiant du projet Appwrite de production (comme sur Vercel) |
 | Variable | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Clé publique Stripe de production (`pk_live_…`, comme sur Vercel) |
@@ -446,7 +475,8 @@ Un retour arrière ne défait pas une modification de structure Appwrite : le co
 ```bash
 sudo -u deploy mbc-deploy status                                  # version en ligne, conteneurs, images
 sudo cat /opt/mybestconsultant/state/dernier-deploiement.log      # journal du dernier déploiement
-sudo docker logs --since 1h mbc-app-$(sudo cat /opt/mybestconsultant/state/active-color)   # journaux de l'application
+sudo docker logs --since 1h mbc-app-$(sudo cat /opt/mybestconsultant/state/active-color)   # journaux d'app (espaces)
+sudo docker logs --since 1h mbc-web-$(sudo cat /opt/mybestconsultant/state/active-color)   # journaux du site public
 sudo docker logs --since 1h mbc-caddy                             # certificats, erreurs du proxy
 sudo journalctl -t mbc-cron --since yesterday                     # tâches planifiées
 sudo docker stats --no-stream                                     # mémoire et processeur
@@ -596,6 +626,11 @@ Les sauvegardes d'Appwrite restent celles de son serveur.
 
 | Symptôme | Cause probable et solution |
 |---|---|
+| `mbc-deploy` : « flux inattendu, autre chose que les images… » | Copie installée de `mbc-deploy` d'avant la séparation (une seule image attendue) : réinstallez-la (3.7), relancez |
+| `mbc-deploy` : « image mybestconsultant-web:<commit> absente » lors d'un `rollback` | Commit d'avant la séparation : partie 11, « Revenir avant la séparation » |
+| `mbc-deploy` : `mbc-web-<couleur>` ne démarre pas | `web.env` absent ou incomplet (3.9 bis) : `sudo docker logs mbc-web-<couleur>` dans le journal du déploiement |
+| `app.mybestconsultant.fr` sans certificat, connexion impossible depuis www | DNS d'`app.` absent ou pas encore propagé (partie 11) : `sudo docker logs mbc-caddy`, Caddy réessaie seul |
+| www montre « Connexion » à une personne connectée sur app | `IDENTITY_COOKIE_SECRET` ou `IDENTITY_COOKIE_DOMAIN` absents ou différents entre `app.env` et `web.env` ; reconnexion nécessaire après correction |
 | Workflow, étape Image : « Pages générées au build, sans les secrets de production » | Une page ou une route lit des données au build (le build n'a pas les secrets). Ajoutez `export const dynamic = 'force-dynamic'` aux pages citées (`scripts/check-prerendered.mjs`) |
 | Workflow, job verify : « … n'a jamais été mis en production » | Un retour arrière ne vise qu'un commit déjà déployé : prenez-en un dans Actions (déploiements réussis) ou dans `mbc-deploy status` |
 | Workflow, job verify : « Lancez ce workflow depuis la branche main » | Run workflow sur une autre branche : relancez en choisissant `main` |
@@ -622,3 +657,59 @@ Les sauvegardes d'Appwrite restent celles de son serveur.
 | Tâche planifiée : `HTTP 502` sur `ao-inbox` | Aucune boîte AO lisible : bandeau et détail dans `/admin/candidats` |
 | Erreurs « fetch failed » vers Appwrite | Réseau sortant du serveur, ou Appwrite arrêté : `sudo docker exec mbc-caddy wget -qSO /dev/null https://appwrite.mybestconsultant.fr/v1/health/version` |
 | Erreur « Failed to find Server Action » juste après un déploiement | Un onglet ouvert sur l'ancienne version (identifiants des actions changés au build, comme sur Vercel) : recharger la page |
+
+## 11. Mise en ligne de la séparation www / app (ADR 0068)
+
+Une seule fois, le jour où la séparation (branche `feat/monorepo`, phases 1 à 5 de l'ADR 0068) part en production.
+Toutes les étapes sont faites par un humain ; **l'ordre compte**.
+
+### La veille
+
+1. **DNS** : enregistrements `app.mybestconsultant.fr` (A et AAAA) vers ce serveur, durée de vie courte. Relevez aussi
+   tous les enregistrements de `mybestconsultant.fr` : aucun sous-domaine confié à un tiers (suivi de clics
+   d'e-mails, page de statut…) ni CNAME orphelin, qui recevraient le cookie d'identité et pourraient en poser.
+2. **Appwrite de production** :
+   - plateforme Web `app.mybestconsultant.fr` (console → Overview → Platforms), en plus de www (retours des e-mails de
+     vérification d'adresse et de mot de passe oublié) ;
+   - durée des sessions : 30 jours (Auth → Security) ;
+   - clé API du site public (3.9 bis).
+3. **Connexion Google / LinkedIn** : sur un projet où ces fournisseurs sont activés (désactivés sur DEV le
+   2026-12-08), vérifiez qu'une connexion aboutit : Appwrite doit garder `oauthState` dans l'adresse de retour (contrôle
+   contre la connexion forcée). Sinon, la connexion par Google échoue avec un message, sans rien ouvrir.
+4. **GitHub, environnement `production`** (4.2) : `NEXT_PUBLIC_WEB_URL` (nouvelle), `NEXT_PUBLIC_APP_URL` (changée).
+5. **Serveur** :
+   - `app.env` (3.9) : `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_WEB_URL`, `IDENTITY_COOKIE_SECRET`, `IDENTITY_COOKIE_DOMAIN` ;
+   - `web.env` (3.9 bis) ;
+   - **nouvelle copie de `mbc-deploy`** (3.7) : l'ancienne refuse les deux images (« flux inattendu ») ;
+   - mémoire : 6 Go au moins (partie 2).
+
+### Le jour même
+
+1. GitHub → Actions → « Déployer en production ». `mbc-deploy` démarre `mbc-app-<couleur>` et `mbc-web-<couleur>`,
+   Caddy passe www et app. ensemble, l'ancienne version s'arrête.
+2. **Adresses des services extérieurs, juste après** : webhook Stripe →
+   `https://app.mybestconsultant.fr/api/stripe/webhook` (www le renvoie en 308, que Stripe ne suit pas) ; scanner de
+   la veille et scraper (`/api/veille/*`, `/api/scraper/status`) → `app.` ; application LinkedIn de publication
+   (adresse de retour `/api/linkedin-oauth/callback`) → `app.`. Le rappel de Make et les affiches suivent
+   `NEXT_PUBLIC_APP_URL` seuls.
+3. **Fermer toutes les sessions** : avant la séparation, www posait la session sur son seul nom d'hôte ; www efface
+   ces cookies, mais leur secret reste valable chez Appwrite. Depuis un poste avec le `.env` de production :
+   `npm run sessions:close-all -- .env --prod` (compte), puis `--prod --apply` (ferme ; identifiant du projet demandé).
+   Tout le monde se reconnecte sur app., ce qu'impose déjà le changement de domaine.
+4. **Vérifier** : www (accueil, offres, une offre), `https://app.mybestconsultant.fr/login`, connexion puis www montre
+   « Mon espace » ; déconnexion depuis www ; un ancien lien d'e-mail (`https://www.mybestconsultant.fr/interview/…`)
+   mène à app. ; `sudo -u deploy mbc-deploy status` ; `sudo journalctl -t mbc-cron` (appels vers `app.` en 2xx).
+
+### Ensuite
+
+- Previews Vercel : projet existant avec « Root Directory » = `apps/app`, second projet pour `apps/web`, chacun avec
+  `NEXT_PUBLIC_APP_URL` et `NEXT_PUBLIC_WEB_URL` (adresses des deux previews).
+- 30 jours après : retirer `apps/web/src/proxy.ts` (ménage des anciens cookies de session de www).
+
+### Revenir avant la séparation
+
+`mbc-deploy rollback` refuse un commit d'avant la séparation (pas d'image du site public). Dans l'ordre : remettre
+`NEXT_PUBLIC_APP_URL=https://www.mybestconsultant.fr` dans `app.env` ; installer la copie de `mbc-deploy` de ce
+commit (`git -C /opt/mybestconsultant/repo show <commit>:deploy/mbc-deploy.sh`, puis 3.7) ;
+`sudo -u deploy mbc-deploy rollback <commit>` (son image doit être encore sur le serveur : `mbc-deploy status`) ;
+`sudo docker rm -f mbc-web-blue mbc-web-green` ; webhook Stripe et services extérieurs remis sur www.

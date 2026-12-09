@@ -3,16 +3,18 @@
 # Installé sur le serveur en /usr/local/bin/mbc-deploy ; tourne sous l'utilisateur deploy.
 #
 # Appelé par GitHub Actions par SSH, avec une clé limitée à cette commande :
-#   docker save mybestconsultant:<commit> | gzip | ssh deploy@<vps> deploy <commit>
+#   docker save mybestconsultant:<commit> mybestconsultant-web:<commit> | gzip | ssh deploy@<vps> deploy <commit>
 # À la main sur le serveur :
 #   sudo -u deploy mbc-deploy status             version en ligne, conteneurs, images
 #   sudo -u deploy mbc-deploy rollback <commit>  remet une version dont l'image est encore sur le serveur
 #   sudo -u deploy mbc-deploy proxy              applique un changement de deploy/compose.proxy.yml (version de Caddy…)
 #   sudo -u deploy mbc-deploy search             démarre ou met à jour l'index de recherche (deploy/compose.search.yml)
 #
-# Déroulé : image chargée → fichiers deploy/ du même commit (git) → nouvelle couleur (bleue / verte) démarrée et en
-# bonne santé → Caddy passe dessus → l'ancienne couleur finit ses requêtes et ses tâches, puis s'arrête.
-# Une erreur avant le passage de Caddy laisse l'ancienne version en ligne, fichiers compris.
+# Une version = deux images du même commit (ADR 0068) : mybestconsultant (app, app.mybestconsultant.fr) et
+# mybestconsultant-web (site public, www), deux conteneurs de la même couleur (deploy/compose.app.yml).
+# Déroulé : images chargées → fichiers deploy/ du même commit (git) → nouvelle couleur (bleue / verte) démarrée et en
+# bonne santé → Caddy passe dessus (les deux sites d'un coup) → l'ancienne couleur finit ses requêtes et ses tâches,
+# puis s'arrête. Une erreur avant le passage de Caddy laisse l'ancienne version en ligne, fichiers compris.
 set -euo pipefail
 
 ROOT=${MBC_ROOT:-/opt/mybestconsultant}
@@ -20,8 +22,10 @@ REPO=$ROOT/repo
 STATE=$ROOT/state
 LOG=$STATE/dernier-deploiement.log
 NETWORK=mbc
-# Images gardées sur le serveur pour un retour arrière sans GitHub.
+# Images gardées sur le serveur pour un retour arrière sans GitHub (par application).
 KEEP_IMAGES=5
+# Dépôts des deux images d'une version : app, puis le site public.
+REPOSITORIES=(mybestconsultant mybestconsultant-web)
 # Au moins stop_grace_period de compose.app.yml.
 STOP_TIMEOUT=330
 
@@ -53,8 +57,10 @@ show_status() {
     log "aucune version déployée"
   fi
   docker ps --all --filter 'name=^mbc-' --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-  log "images présentes (retour arrière possible) :"
-  docker image ls mybestconsultant --format '  {{.Tag}}  {{.CreatedSince}}'
+  log "images présentes (retour arrière possible vers un commit qui a les deux) :"
+  for repository in "${REPOSITORIES[@]}"; do
+    docker image ls "$repository" --format "  {{.Repository}}:{{.Tag}}  {{.CreatedSince}}"
+  done
   log "journal du dernier déploiement : $LOG"
 }
 
@@ -79,7 +85,7 @@ case $action in
 esac
 
 mkdir -p "$STATE"
-# Caddy lit upstream.caddy dans ce dossier en root, mais sans aucun privilège (cap_drop) : sans droit de lecture pour
+# Caddy lit upstream-app.caddy et upstream-web.caddy dans ce dossier en root, mais sans aucun privilège (cap_drop) : sans droit de lecture pour
 # tous, il ne le voit pas (« File to import not found ») et redémarre en boucle. Rien de secret ici.
 chmod 755 "$STATE"
 exec 9> "$STATE/deploy.lock"
@@ -125,15 +131,23 @@ fi
 git -C "$REPO" fetch --quiet origin prod || die "lecture de GitHub impossible (clé de déploiement du dépôt ?)"
 git -C "$REPO" merge-base --is-ancestor "$commit" origin/prod || die "le commit $commit n'est pas dans la branche prod"
 
-image=mybestconsultant:$commit
+images=()
+for repository in "${REPOSITORIES[@]}"; do images+=("$repository:$commit"); done
 if [[ $action == deploy ]]; then
-  log "chargement de l'image $image"
+  log "chargement des images ${images[*]}"
   loaded=$(gunzip | docker load)
-  # Le flux ne doit contenir que l'image annoncée : une autre étiquette (une version gardée pour un retour arrière)
-  # aurait été remplacée ; le déploiement s'arrête pour qu'on le voie. Caddy est désigné par son empreinte.
-  [[ $loaded == "Loaded image: $image" ]] || die "flux inattendu, autre chose que l'image $image : ${loaded//$'\n'/ ; }"
+  # Le flux ne doit contenir que les deux images annoncées : une autre étiquette (une version gardée pour un retour
+  # arrière) aurait été remplacée ; le déploiement s'arrête pour qu'on le voie. Caddy est désigné par son empreinte.
+  expected=$(printf 'Loaded image: %s\n' "${images[@]}" | sort)
+  [[ $(sort <<< "$loaded") == "$expected" ]] || die "flux inattendu, autre chose que les images ${images[*]} : ${loaded//$'\n'/ ; }"
 fi
-docker image inspect "$image" > /dev/null 2>&1 || die "image $image absente du serveur"
+for image in "${images[@]}"; do
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    # Un commit d'avant la séparation (ADR 0068) n'a pas d'image du site public : ce script ne sait pas y revenir
+    # (une seule application, une seule entrée dans Caddy). Procédure : guide, « Revenir avant la séparation ».
+    die "image $image absente du serveur"
+  fi
+done
 
 active=""
 previous_commit=""
@@ -160,8 +174,10 @@ remove_next() {
 
 log "démarrage de la version $next"
 if ! app_compose "$next" "$commit" up --detach --wait --wait-timeout 180; then
-  log "journaux de la version $next :"
-  docker logs --tail 80 "mbc-app-$next" || log "(journaux illisibles)"
+  for container in "mbc-app-$next" "mbc-web-$next"; do
+    log "journaux de $container :"
+    docker logs --tail 80 "$container" || log "(journaux illisibles)"
+  done
   remove_next
   restore_files
   die "la version $next ne démarre pas ; $unchanged"
@@ -176,18 +192,26 @@ switch_proxy() {
   if [[ $running == true ]]; then reload_caddy || return 1; fi
 }
 
-log "passage de Caddy sur la version $next"
-upstream_backup=""
-if [[ -f $STATE/upstream.caddy ]]; then upstream_backup=$(<"$STATE/upstream.caddy"); fi
-printf 'reverse_proxy mbc-app-%s:3000\n' "$next" > "$STATE/upstream.caddy.new"
-mv "$STATE/upstream.caddy.new" "$STATE/upstream.caddy"
+log "passage de Caddy sur la version $next (app. et www)"
+# Une entrée par site (deploy/caddy/Caddyfile) : app. vers mbc-app-<couleur>, www vers mbc-web-<couleur>. Gardées pour
+# revenir en arrière si Caddy refuse la nouvelle configuration.
+declare -A upstream_backup=()
+for site in app web; do
+  if [[ -f $STATE/upstream-$site.caddy ]]; then upstream_backup[$site]=$(<"$STATE/upstream-$site.caddy"); fi
+  printf 'reverse_proxy mbc-%s-%s:3000\n' "$site" "$next" > "$STATE/upstream-$site.caddy.new"
+  mv "$STATE/upstream-$site.caddy.new" "$STATE/upstream-$site.caddy"
+done
 if ! switch_proxy; then
   # Caddy, jamais recréé ici, garde sa configuration précédente quand un rechargement échoue.
-  if [[ -n $upstream_backup ]]; then printf '%s\n' "$upstream_backup" > "$STATE/upstream.caddy"; fi
+  for site in app web; do
+    if [[ -n ${upstream_backup[$site]:-} ]]; then printf '%s\n' "${upstream_backup[$site]}" > "$STATE/upstream-$site.caddy"; fi
+  done
   remove_next
   restore_files
   die "Caddy refuse la nouvelle configuration ou ne démarre pas (message ci-dessus) ; $unchanged"
 fi
+# Entrée unique d'avant la séparation (ADR 0068), que le Caddyfile ne lit plus.
+rm -f "$STATE/upstream.caddy"
 
 # Commit d'abord : un arrêt brutal entre les deux écritures laisse la couleur d'avant, que Caddy ne sert plus.
 printf '%s\n' "$commit" > "$STATE/active-commit"
@@ -207,17 +231,24 @@ if running_search=$(docker container inspect --format '{{index .Config.Labels "c
   fi
 fi
 
-if [[ -n $active ]] && docker container inspect "mbc-app-$active" > /dev/null 2>&1; then
+if [[ -n $active ]]; then
   log "arrêt de la version $active : requêtes et tâches en cours terminées d'abord (${STOP_TIMEOUT} s au plus)"
-  docker stop --time "$STOP_TIMEOUT" "mbc-app-$active" > /dev/null
-  docker rm "mbc-app-$active" > /dev/null
+  # mbc-web-<couleur> n'existe pas pour une version d'avant la séparation (ADR 0068).
+  for container in "mbc-app-$active" "mbc-web-$active"; do
+    if docker container inspect "$container" > /dev/null 2>&1; then
+      docker stop --time "$STOP_TIMEOUT" "$container" > /dev/null
+      docker rm "$container" > /dev/null
+    fi
+  done
 fi
 
 # docker image ls liste les plus récentes d'abord.
-docker image ls mybestconsultant --format '{{.Tag}}' | tail -n "+$((KEEP_IMAGES + 1))" | while read -r tag; do
-  if [[ $tag != "$commit" ]]; then
-    docker image rm "mybestconsultant:$tag" > /dev/null || log "image mybestconsultant:$tag non supprimée"
-  fi
+for repository in "${REPOSITORIES[@]}"; do
+  docker image ls "$repository" --format '{{.Tag}}' | tail -n "+$((KEEP_IMAGES + 1))" | while read -r tag; do
+    if [[ $tag != "$commit" ]]; then
+      docker image rm "$repository:$tag" > /dev/null || log "image $repository:$tag non supprimée"
+    fi
+  done
 done
 # Image remplacée par un nouveau build du même commit (redéploiement) : sans étiquette, sinon jamais supprimée.
 docker image prune --force > /dev/null || log "images sans étiquette non supprimées"

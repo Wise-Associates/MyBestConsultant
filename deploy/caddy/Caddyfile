@@ -1,16 +1,33 @@
-# Proxy de production de MyBestConsultant (ADR 0027, docs/deploiement-vps.md).
+# Proxy de production de MyBestConsultant (ADR 0027, docs/deploiement-vps.md) : www (site public) et app. (espaces).
 # Caddy obtient et renouvelle seul les certificats HTTPS, dès que le DNS de chaque nom pointe vers ce serveur.
 # Après une modification : elle est appliquée au déploiement suivant (mbc-deploy recharge Caddy).
 # Il sert aussi le site Wise Associates (dépôt TNP-Clone) et la démo Cotation (dépôt MagaVis/POC_AFD_COTATION_DEMO) :
 # blocs en fin de fichier.
 
-# Adresse canonique : www (comme sur Vercel). Le domaine nu redirige.
+# Adresse canonique du site public : www (comme sur Vercel). Le domaine nu redirige.
 mybestconsultant.fr {
 	header Strict-Transport-Security "max-age=31536000"
 	redir https://www.mybestconsultant.fr{uri} permanent
 }
 
+# Site public (apps/web, ADR 0068) : accueil, offres, blog, entreprises… Les adresses des espaces, de la connexion, de
+# l'API et des liens des e-mails sont renvoyées vers app. par l'application elle-même (next.config.ts).
 www.mybestconsultant.fr {
+	# Seul envoi attendu : le formulaire de contact (quelques Ko). Les dépôts de fichiers vont à app.
+	request_body {
+		max_size 1MB
+	}
+
+	# Vercel ajoutait cet en-tête ; sans includeSubDomains pour ne pas engager appwrite. et les autres sous-domaines.
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Version active du site public : « reverse_proxy mbc-web-<couleur>:3000 », écrite par mbc-deploy.
+	import /mbc-state/upstream-web.caddy
+}
+
+# Espaces connectés, back-office, connexion, API et tâches planifiées (apps/app, ADR 0068). Le DNS d'app. doit pointer
+# vers ce serveur avant la mise en ligne de la séparation : sans certificat, la connexion depuis www échouerait.
+app.mybestconsultant.fr {
 	# Plus gros envoi qui passe par le serveur : 10 Mo (/api/upload). Tous les envois passent par le serveur (ADR 0074) ;
 	# les enregistrements d'entretien par morceaux de 5 Mo. Vercel refusait déjà tout envoi de plus de 4,5 Mo.
 	# Une limite plus haute laisserait n'importe qui remplir la mémoire du serveur avec de gros envois.
@@ -18,12 +35,11 @@ www.mybestconsultant.fr {
 		max_size 12MB
 	}
 
-	# Vercel ajoutait cet en-tête ; sans includeSubDomains pour ne pas engager appwrite. et les autres sous-domaines.
 	header Strict-Transport-Security "max-age=31536000"
 
-	# Version active de l'application : « reverse_proxy mbc-app-<couleur>:3000 », écrite par mbc-deploy.
+	# Version active des espaces : « reverse_proxy mbc-app-<couleur>:3000 », écrite par mbc-deploy.
 	# Pas de délai maximal ni de mise en mémoire tampon par défaut : les routes de 300 s et le streaming passent.
-	import /mbc-state/upstream.caddy
+	import /mbc-state/upstream-app.caddy
 }
 
 # Site Wise Associates (dépôt TNP-Clone, son ADR 0003 et son docs/deploiement-vps.md) : conteneur wise-site, déployé

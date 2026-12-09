@@ -35,6 +35,7 @@
     "assistant:setup": "node --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/setup-assistant-collections.mjs",
     "cv-export:setup": "node --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/setup-cv-export-storage.mjs",
     "jobs:move-tenant": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/jobs-move-tenant.mts",
+    "sessions:close-all": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/sessions-close-all.mts",
     "jobs:fill-recruiter": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/jobs-fill-recruiter.mts",
     "jobs:fix-company": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/jobs-fix-company.mts",
     "appwrite": "node --network-family-autoselection-attempt-timeout=2000 node_modules/appwrite-cli/index.js",
