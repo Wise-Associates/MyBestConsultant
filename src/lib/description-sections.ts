@@ -42,7 +42,8 @@ const HEADING_BOLD = /^\*\*([^*]+?)\*\*\s*(.*)$/
 const LIST_ITEM = /^\s*(?:[-*•–▪]|\d{1,2}[.)])\s+(.+)$/
 const RULE = /^\s*[-*_]{3,}\s*$/
 // Libellé en début de phrase : « … direction. Missions principales : suivi budgétaire, … »
-const LABEL = /(?<=^|[.!?]\s+)([A-ZÀ-Ý][\p{L}'’ &/-]{1,40}?)\s*:(?:\s+|$)/gu
+// Regard arrière borné (8 espaces) : non borné, il relisait tout le texte à chaque position (revue de sécurité du 2026-12-09).
+const LABEL = /(?<=^|[.!?]\s{1,8})([A-ZÀ-Ý][\p{L}'’ &/-]{1,40}?)\s*:(?:\s+|$)/gu
 const SENTENCE_END = /(?<=[.!?…])\s+(?=[A-ZÀ-Ý«"“])/u
 
 export function kindOf(title: string): SectionKind {
@@ -60,7 +61,11 @@ function labelKind(label: string, bodyChars: number): SectionKind | null {
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-const cleanItem = (item: string) => capitalize(item.trim().replace(/\s*[;,]\s*$/, ''))
+// Sans expression régulière : `\s*[;,]\s*$` était quadratique sur un long élément d'espaces (revue de sécurité du 2026-12-09).
+const cleanItem = (item: string) => {
+  const t = item.trim()
+  return capitalize(/[;,]$/.test(t) ? t.slice(0, -1).trimEnd() : t)
+}
 
 /** Découpe sur `sep` hors parenthèses : « appui (MCO, incidents), transition » donne 2 éléments. */
 function splitTopLevel(text: string, sep: string): string[] {

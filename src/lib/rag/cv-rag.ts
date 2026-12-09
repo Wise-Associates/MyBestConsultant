@@ -364,7 +364,8 @@ function namesToRemove(names: string[], minLetters: number): string[][] {
 // Liens sans « http » ni « www » qui désignent une personne (« malt.fr/profile/x », « prenom.github.io ») : un domaine
 // suivi d'un chemin, parmi des extensions courantes (pas « js », « net » : « Node.js/React », « ASP.NET/C# »), ou un
 // hébergeur de pages personnelles. En plus des liens de cvTextForScoring, pour l'API seulement.
-const PERSONAL_LINK = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|fr|io|dev|me|eu|org|app|co|xyz|info|be|ch|ca|uk|de|page|site|tech|pro)\/\S*|\b[a-z0-9-]+\.(?:github\.io|gitlab\.io|netlify\.app|vercel\.app|notion\.site)\b\S*/gi
+// Ancrée au début d'un nom de domaine (temps linéaire ; revue de sécurité du 2026-12-09). Aussi pour les AO et les offres.
+export const PERSONAL_LINK = /(?<![a-z0-9.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|fr|io|dev|me|eu|org|app|co|xyz|info|be|ch|ca|uk|de|page|site|tech|pro)\/\S*|(?<![a-z0-9.-])[a-z0-9-]+\.(?:github\.io|gitlab\.io|netlify\.app|vercel\.app|notion\.site)\b\S*/gi
 
 /** Mois couverts par des intervalles (rangs de mois, bornes comprises) : deux missions qui se chevauchent comptent une fois. */
 function mergedMonths(intervals: [number, number][]): number {
