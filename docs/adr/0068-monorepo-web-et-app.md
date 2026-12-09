@@ -1,6 +1,6 @@
 # 0068 — Monorepo : deux applications, « web » (www) et « app » (app.)
 
-- Statut : accepté ; phases 1 à 5 faites (mise en ligne à faire par un humain), phase 6 à venir
+- Statut : accepté ; phases 1 à 6 faites ; mise en ligne à faire par un humain (docs/deploiement-vps.md, partie 11)
 - Date : 2026-12-08
 
 ## Contexte
@@ -44,7 +44,8 @@ En six phases, le site restant en état de marche après chacune :
    les deux conteneurs ; fermer toutes les sessions Appwrite de production à la mise en ligne (anciens cookies de www)
    et régler la durée des sessions Appwrite à 30 jours ; relever les sous-domaines de `mybestconsultant.fr` (aucun
    confié à un tiers, aucun CNAME orphelin : ils recevraient le cookie d'identité et pourraient en poser).
-6. Documentation par application.
+6. Documentation par application (faite, 2026-12-09) : README de la racine (présentation, démarrage des deux
+   applications), un README par application et par paquet (rôle, règles, où ajouter quoi).
 
 ## Phase 1 (2026-12-08)
 
