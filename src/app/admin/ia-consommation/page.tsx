@@ -9,7 +9,7 @@ import { LLM_USAGE_RETENTION_DAYS, USAGE_READ_CAP, isLlmUsageConfigured, loadUsa
 import { USAGE_PERIODS, periodStart, summarizeUsage, usagePeriodOf, type UsagePeriod, type UsageSummary } from '@/lib/ai/usage-stats'
 import { UsageView } from './usage-view'
 
-// Consommation de l'IA (ADR 0064) : appels aux modèles, jetons, coût estimé, échecs, par fonction, modèle et organisation,
+// Consommation de l'IA (ADR 0070) : appels aux modèles, jetons, coût estimé, échecs, par fonction, modèle et organisation,
 // lus dans la collection llm_usage (90 jours gardés). Aucune donnée de personne : fonction, organisation, modèle, nombres.
 export const dynamic = 'force-dynamic'
 

@@ -79,7 +79,7 @@ export async function loadCriteriaContext(jobId: string, saved: { criteria: Offe
 
 /**
  * L'offre telle que la notation la lit (comme matchCandidatesForJob), ou null si elle n'existe plus. `tenantId` :
- * organisation du recruteur qui déclenche la notation (journal de consommation de l'IA, ADR 0064).
+ * organisation du recruteur qui déclenche la notation (journal de consommation de l'IA, ADR 0070).
  */
 async function offerOf(jobId: string, tenantId: string): Promise<OfferForMatching | null> {
   const job = await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.JOBS, jobId).catch(err => {

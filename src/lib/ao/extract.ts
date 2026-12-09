@@ -68,7 +68,7 @@ export async function buildEmailContent(message: InboxMessage, ctx: ExtractionCo
  * l'e-mail ne lui est pas confié ou si l'expéditeur est inconnu (l'IA prend alors le client cité dans le texte).
  * `orgName` : organisation qui lit la boîte, jamais retenue comme client. `receivedAt` : date de réception de l'e-mail
  * (année des dates écrites sans, dates.ts). `tenantId` : organisation de la boîte (journal de consommation de l'IA,
- * ADR 0064).
+ * ADR 0070).
  * AiUnavailable si tous les modèles ont échoué sans frais (crédits épuisés, clé refusée, service en panne…).
  */
 export async function extractOffersFromEmail(content: string, timeoutMs: number, origin: Sender | null, orgName: string, receivedAt: Date, tenantId: string): Promise<ParsedOffers> {

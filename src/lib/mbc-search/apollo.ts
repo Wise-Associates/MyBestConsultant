@@ -142,7 +142,7 @@ export async function pollApolloPhone(requestId: string): Promise<{ state: 'pend
 /**
  * Un appel à l'IA de MBC Search (ligne « Matching IA » de Config IA, Claude par défaut, SCORING_AI ; repli sur les autres
  * modèles configurés) : consignes et message construits par prompts.ts, réponse brute à lire par l'appelant.
- * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0064, fonction « mbc-search-… »).
+ * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0070, fonction « mbc-search-… »).
  */
 async function askAi(step: string, tenantId: string, { system, user }: MbcPrompt, maxTokens: number, timeoutMs: number = BRIEF_TIMEOUT_MS): Promise<string> {
   const { content } = await callLLM([{ role: 'user', content: user }], system, { ...SCORING_AI, maxTokens, timeoutMs, usage: { feature: `mbc-search-${step}`, tenantId } })

@@ -48,7 +48,7 @@ export async function findLinkedInGroupsForJob(jobId: string): Promise<{ groups:
     const skills = job.skills?.join(', ') || ''
     const contractLabel = job.contractType ? (CONTRACT_LABELS[job.contractType] ?? job.contractType) : ''
 
-    // Journal de consommation (ADR 0064) : recherche lancée par un admin, pour la plateforme. Les recherches web de l'outil
+    // Journal de consommation (ADR 0070) : recherche lancée par un admin, pour la plateforme. Les recherches web de l'outil
     // sont facturées à part par Anthropic, hors jetons : non comptées dans le coût estimé.
     const model = llmCfg.claudeModel || 'claude-sonnet-4-6'
     const usage = { feature: 'linkedin-groups', tenantId: 'admin' }

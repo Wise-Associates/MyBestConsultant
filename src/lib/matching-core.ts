@@ -81,7 +81,7 @@ const RESCORE_MAX = 120
 // automatically right after a job is created; the recruiter can also trigger it again later from the Matching page.
 // `computed`: a ranking already made for this job by matchCandidatesForJob (automatic sourcing at
 // creation), stored as is instead of paying a second AI call on the same CVs. `tenantId`: organisation that triggers the
-// scoring, for the AI usage log (ADR 0064); default: the job's.
+// scoring, for the AI usage log (ADR 0070); default: the job's.
 export async function runPoolMatching(
   jobId: string, computed?: MatchResult, mode: PoolMatchingMode = 'all', tenantId?: string,
 ): Promise<{ matched: number; error?: string }> {
@@ -174,7 +174,7 @@ export async function matchVivierCvAgainstJob(jobId: string, vivierCvId: string,
     const scored = await matchingScorer({
       title: String(job.title ?? ''), skills: (job.skills as string[]) ?? [], description: String(job.description ?? ''), details: offerDetails(job),
       sourceContext: await aoSourceContext(job), criteria: await loadOfferCriteria(jobId),
-      // Organisation du recruteur qui a importé le CV (journal de consommation, ADR 0064).
+      // Organisation du recruteur qui a importé le CV (journal de consommation, ADR 0070).
       tenantId: organisationOf(String(doc.tenantId || job.tenantId || '')),
     })(cvText)
     // Réponse sans jugement : CV non noté (jamais un score inventé).
@@ -197,7 +197,7 @@ export async function matchVivierCvAgainstJob(jobId: string, vivierCvId: string,
  * Vivier général : note un CV de 0 à 100 pour chacune des `offers`, par lots envoyés en parallèle, avec le modèle de
  * toute notation (SCORING_AI) et le texte du CV (`cvText` : vivierCvText). Un lot en échec laisse ses offres non comparées
  * (elles le seront à la synchronisation suivante) et donne `failed`, détaillé dans les journaux seulement.
- * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0064).
+ * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0070).
  */
 export async function scoreCvAgainstOffers(cvText: string, offers: OfferToScore[], tenantId: string): Promise<{ scores: OfferScore[]; failed: boolean }> {
   const batches = await Promise.all(offerBatches(offers).map(async batch => {

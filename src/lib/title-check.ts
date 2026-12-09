@@ -12,7 +12,7 @@ import {
  * Jugements dont les métiers du titre sont confirmés par la comparaison des intitulés, dans l'ordre de `judged` (barème
  * ou critères d'une offre, criteria-scoring.ts : seuls les métiers comptent).
  * Comparaison impossible (IA indisponible, réponse illisible) : journalisée, métiers gardés à « partiel » au plus.
- * `usage` : fonction et organisation de la notation, pour le journal de consommation de l'IA (ADR 0064).
+ * `usage` : fonction et organisation de la notation, pour le journal de consommation de l'IA (ADR 0070).
  */
 export async function withCheckedTitles<J extends Pick<MatchJudgements, 'roles'>>(judged: J[], usage: UsageContext): Promise<J[]> {
   const pairsPerJudgement = judged.map(rolePairs)

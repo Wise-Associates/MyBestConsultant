@@ -29,7 +29,7 @@ export const CLASSIFIER_MODELS: Partial<Record<string, string>> = { claude: 'cla
  * réponse est illisible. Lève LLMChainError (cause de chaque modèle, à journaliser par llmFailureDetail) quand toute la
  * chaîne a échoué. `model` enregistré : celui de CLASSIFIER_MODELS, sinon l'identifiant du fournisseur (« teckia »,
  * « os-… »). `tenantId` : organisation du CV du vivier, vide pour un candidat ou un chasseur (journal de consommation de
- * l'IA, ADR 0064).
+ * l'IA, ADR 0070).
  */
 export async function classifyCvText(cvText: string, tenantId = ''): Promise<{ classification: CvClassification; model: string } | null> {
   const { content, provider } = await callLLM([{ role: 'user', content: cvText }], CLASSIFICATION_SYSTEM, {

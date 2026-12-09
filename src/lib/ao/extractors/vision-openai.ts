@@ -41,7 +41,7 @@ const ChatCompletion = z.object({
     finish_reason: z.string().nullish(),
     message: z.object({ content: z.string().nullish(), refusal: z.string().nullish() }),
   })).min(1),
-  // Jetons de l'appel, lus par openAiTokens (journal de consommation de l'IA, ADR 0064).
+  // Jetons de l'appel, lus par openAiTokens (journal de consommation de l'IA, ADR 0070).
   usage: z.unknown().optional(),
 })
 

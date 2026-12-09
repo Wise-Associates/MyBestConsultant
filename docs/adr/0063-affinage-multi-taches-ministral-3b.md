@@ -142,7 +142,7 @@ Changements (même méthode et mêmes réglages qu'en v3 : rang 32, 2 passages, 
   - en recul : 2 notations matching sur 36 illisibles (v3 : aucune), critères 21/22 même décision (v3 : 22/22),
     évaluation MBC Search 1/2, comparaison des intitulés 76 % (v3 : 78 %) — écarts d'un ou deux cas.
 - Décision : la v4 remplace la v3 (DEV Config IA sur la v4 depuis le 2026-11-26) ; à surveiller : notations matching
-  illisibles (journaux du serveur « [matching] … sans jugement lisible » : le journal de consommation de l'ADR 0064 compte
+  illisibles (journaux du serveur « [matching] … sans jugement lisible » : le journal de consommation de l'ADR 0070 compte
   l'appel réussi, pas la lecture de sa réponse).
 
 

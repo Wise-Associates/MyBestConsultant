@@ -188,7 +188,7 @@ export const visionExtractor: AttachmentExtractor = {
     // Une seule clé configurée : l'autre service compte comme indisponible, et le message de l'e-mail en
     // attente indique à l'admin qu'ajouter cette clé suffirait.
     const noKey = async (): Promise<string> => { throw new AiUnavailable('aucune clé dans Config IA') }
-    // Journal de consommation de l'IA (ADR 0064) : organisation de la boîte lue.
+    // Journal de consommation de l'IA (ADR 0070) : organisation de la boîte lue.
     const usage: UsageContext = { feature: 'ao-vision', tenantId: ctx.tenantId }
     return readWithFallback([
       { name: 'Claude', read: claudeKey ? wait => transcribeWithClaude(block, claudeKey, wait, usage) : noKey },

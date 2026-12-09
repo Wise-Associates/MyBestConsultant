@@ -81,7 +81,7 @@ export async function scanCandidateCv(candidateId: string): Promise<{ ok?: boole
     if (!cvFileId) return { error: 'Ce candidat n\'a pas encore de CV' }
 
     const { extractCvProfile } = await import('@/lib/cv-profile-extract')
-    // Relance par un admin : comptée pour la plateforme (journal de consommation de l'IA, ADR 0064).
+    // Relance par un admin : comptée pour la plateforme (journal de consommation de l'IA, ADR 0070).
     const profile = await extractCvProfile(cvFileId, undefined, 'admin')
     if (!profile) return { error: 'Impossible d\'extraire les informations de ce CV' }
 

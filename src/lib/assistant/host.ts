@@ -182,7 +182,7 @@ export function createAssistantHost(): AssistantHost {
     async complete(system, messages) {
       try {
         // strict : pas de repli sur les autres modèles configurés, qui recevraient alors les conversations (ADR 0007).
-        // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0064).
+        // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0070).
         const { content, provider } = await callLLM(messages, system, { module: 'assistant', strict: true, usage: { feature: 'assistant', tenantId: profile?.tenantId } })
         return { text: content, provider }
       } catch (err) {

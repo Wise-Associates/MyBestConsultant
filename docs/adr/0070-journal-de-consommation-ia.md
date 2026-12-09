@@ -1,7 +1,9 @@
-# 0064. Journal de consommation de l'IA : jetons, modèle, coût, par fonction et par organisation
+# 0070. Journal de consommation de l'IA : jetons, modèle, coût, par fonction et par organisation
 
 - Statut : accepté
 - Date : 2026-11-26
+- Numéro : 0064 à sa rédaction, devenu 0070 le 2026-12-09 à sa reprise sur feat/api-rag-cv (0064 est la
+  publication par Zernio, déjà sur `main`).
 
 ## Contexte
 

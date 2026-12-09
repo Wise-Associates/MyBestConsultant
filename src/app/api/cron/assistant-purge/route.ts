@@ -4,7 +4,7 @@ import { isAssistantStorageConfigured, purgeExpiredAssistantTurns, purgeOldAssis
 import { isLlmUsageConfigured, purgeExpiredLlmUsage } from '@/lib/ai/usage-store'
 
 // Purges quotidiennes. Conversations avec l'assistant IA : ASSISTANT_RETENTION_DAYS (ADR 0007), et places de quota de plus
-// de 7 jours. Journal de consommation de l'IA : LLM_USAGE_RETENTION_DAYS (ADR 0064), même sans nouvel appel d'IA (la
+// de 7 jours. Journal de consommation de l'IA : LLM_USAGE_RETENTION_DAYS (ADR 0070), même sans nouvel appel d'IA (la
 // purge au fil des écritures ne suffit pas toujours). Appelée chaque jour (deploy/crontab, Vercel Cron) ; un passage
 // interrompu reprend au suivant. Chaque purge est faite même si l'autre échoue.
 export const maxDuration = 300

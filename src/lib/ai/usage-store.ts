@@ -3,7 +3,7 @@ import { mapLimit } from '@/lib/concurrency'
 import { usageLogLine, type LlmUsageRecord } from './usage'
 import { rowFromDocument, usageDocument, type UsageRow } from './usage-stats'
 
-// Enregistrement de la consommation de l'IA (ADR 0064) : une ligne « [llm-usage] » dans les journaux du serveur, puis un
+// Enregistrement de la consommation de l'IA (ADR 0070) : une ligne « [llm-usage] » dans les journaux du serveur, puis un
 // document dans `llm_usage` si la collection est configurée. Jamais attendu par l'appel d'IA, qui ne doit ni ralentir ni
 // échouer à cause de ce journal : une écriture impossible est seulement journalisée. Pas de marqueur « server-only » :
 // chargé avec llm-router.ts par les scripts lancés par tsx hors de Next.js. Client Appwrite chargé à la première

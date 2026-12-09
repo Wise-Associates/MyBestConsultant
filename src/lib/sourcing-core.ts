@@ -147,7 +147,7 @@ export type MatchResult = { matches: CandidateMatch[]; scanned: number; consider
 /**
  * `exclude` : candidats à ne pas noter en plus de ceux qui ont déjà postulé (déjà notés, mode 'new') ; `only` : les
  * seuls candidats à noter (mode 'all' : ceux déjà notés pour l'offre) ; `tenantId` : organisation qui déclenche la
- * notation (journal de consommation de l'IA, ADR 0064), par défaut celle de l'offre.
+ * notation (journal de consommation de l'IA, ADR 0070), par défaut celle de l'offre.
  */
 export async function matchCandidatesForJob(jobId: string, { exclude: alsoExclude = new Set<string>(), only, tenantId }: { exclude?: Set<string>; only?: string[]; tenantId?: string } = {}): Promise<MatchResult> {
   try {
@@ -194,7 +194,7 @@ export interface OfferForMatching {
   /** Critères de l'offre (ADR 0061) : notation « matching » sur eux (v3) ; absents, sur le barème (v2). */
   criteria?: OfferCriteriaSet | null
   /**
-   * Organisation pour qui la notation est faite (journal de consommation de l'IA, ADR 0064) : celle du recruteur qui la
+   * Organisation pour qui la notation est faite (journal de consommation de l'IA, ADR 0070) : celle du recruteur qui la
    * déclenche, sinon celle de l'offre (« admin » pour la plateforme). N'entre pas dans le message envoyé à l'IA.
    */
   tenantId?: string
