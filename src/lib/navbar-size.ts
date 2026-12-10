@@ -2,7 +2,8 @@
 // (demande du 2026-12-08 : jusqu'à 200 px). Règles pures, testées (navbar-size.test.ts).
 //
 // Seuls la barre et l'espace réservé dessous (dans site-navbar-client.tsx) suivent ce réglage : le reste du site garde
-// ses décalages de 68 px (choix de l'utilisateur, même jour). Avec un logo de plus de 44 px, les bandeaux et colonnes
+// ses décalages de 68 px (choix de l'utilisateur, même jour), sauf le menu latéral du recruteur depuis le 2026-12-10
+// (variable CSS --site-navbar-h, posée par la barre : le bas du menu sortait de l'écran). Avec un logo de plus de 44 px, les bandeaux et colonnes
 // collés à 68 px du haut passent donc en partie sous la barre pendant le défilement. Sur téléphone, la barre garde
 // 68 px et le logo 44 px au plus : une barre de 224 px y prendrait le tiers de l'écran.
 

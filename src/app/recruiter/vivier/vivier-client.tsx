@@ -6,8 +6,6 @@ import {
   AlertCircle, Brain, CheckCircle2, ExternalLink, FileDown, FileText, FolderOpen, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
 } from 'lucide-react'
 import { postFormWithProgress } from '@/lib/upload-client'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { secondaryButton } from '@/app/admin/candidats/labels'
 import { CandidateAvatar } from '@/components/shared/candidate-avatar'
 import { CandidateProfileModal } from '@/app/recruiter/cvtheque/candidate-profile-modal'
 import type { CvThequeCandidate } from '@/app/recruiter/cvtheque/actions'
@@ -88,8 +86,6 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
   const [offerFilter, setOfferFilter] = useState('')
   // Viviers partagés (ADR 0066) : '' = tous, sinon le profil du recruteur qui a importé les CV.
   const [importer, setImporter] = useState('')
-  // Vivier général : l'import est dans une fenêtre, pour laisser la liste des offres visible sous le vivier.
-  const [importOpen, setImportOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const patchUpload = (key: string, p: Partial<UploadItem>) => setUploads(u => u.map(x => (x.key === key ? { ...x, ...p } : x)))
@@ -151,9 +147,6 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
       setNotice(`${items.length - next} CV non envoyé${items.length - next > 1 ? 's' : ''} : import arrêté (voir le message sur le fichier refusé).`)
     }
     if (registered.length === 0) return
-    // Tout est envoyé : la fenêtre d'import se ferme d'elle-même (demande du 2026-12-08), le suivi est sur la page et les
-    // profils sont créés en arrière-plan. Un fichier en erreur la garde ouverte, pour que son message reste lisible.
-    if (general && registered.length === items.length) setImportOpen(false)
     try {
       const res = await startVivierProfiles()
       // Lancement refusé : les CV restent en file, repris par le passage suivant (page rouverte ou serveur).
@@ -267,7 +260,25 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
     </div>
   )) : null
 
-  // Zone d'import : en haut du vivier d'une offre, dans la fenêtre d'import au vivier général.
+  // Fichiers en cours d'envoi ou refusés : sous la zone d'import (vivier d'une offre) ou sous le bloc d'import (vivier général).
+  const uploadRows = uploads.map(u => (
+    <div key={u.key} className="p-3.5 rounded-2xl flex items-center gap-3" style={{ background: 'var(--color-surface)', border: `1px solid ${u.status === 'error' ? 'rgba(239,68,68,0.3)' : 'var(--color-border)'}` }}>
+      {u.status === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" style={{ color: '#ef4444' }} /> : <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} />}
+      <div className="flex-1 min-w-0">
+        <p className="text-xs font-semibold truncate" style={{ color: 'var(--color-text)' }}>{u.name}</p>
+        {u.status === 'uploading' && (
+          <>
+            <div className="h-1.5 rounded-full mt-1.5" style={{ background: 'rgba(0,0,0,0.08)' }}><div className="h-full rounded-full transition-all" style={{ width: `${u.pct}%`, background: '#E8A33D' }} /></div>
+            <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-muted)' }}>Envoi du CV… {u.pct} %</p>
+          </>
+        )}
+        {u.status === 'error' && <p className="text-xs mt-0.5" style={{ color: '#dc2626' }}>{u.error}</p>}
+      </div>
+      {u.status === 'error' && <button type="button" onClick={() => setUploads(x => x.filter(i => i.key !== u.key))} className="text-xs font-semibold" style={{ color: 'var(--color-text-muted)' }}>Fermer</button>}
+    </div>
+  ))
+
+  // Zone d'import du vivier d'une offre, en haut de sa page (le vivier général a son bloc d'import, importCard).
   const importPanel = (
     <>
       <div
@@ -284,33 +295,74 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
         <p className="text-xs mt-1.5" style={{ color: 'var(--color-text-muted)' }}>PDF, DOC, DOCX — plusieurs fichiers à la fois, 10 Mo max chacun</p>
         <p className="text-xs mt-1 flex items-center justify-center gap-1.5" style={{ color: '#b8862f' }}>
           <Sparkles className="h-3.5 w-3.5" />
-          {general ? 'Les CV sont importés d’abord ; leurs profils sont créés ensuite en arrière-plan, puis comparés à vos offres ouvertes' : 'Les CV sont importés d’abord ; leurs profils sont créés ensuite en arrière-plan'}
+          Les CV sont importés d’abord ; leurs profils sont créés ensuite en arrière-plan
         </p>
       </div>
 
-      {(uploads.length > 0 || (!general && batchSummary)) && (
+      {(uploads.length > 0 || batchSummary) && (
         <div className="space-y-2">
-          {!general && batchSummary}
-          {uploads.map(u => (
-            <div key={u.key} className="p-3.5 rounded-2xl flex items-center gap-3" style={{ background: 'var(--color-surface)', border: `1px solid ${u.status === 'error' ? 'rgba(239,68,68,0.3)' : 'var(--color-border)'}` }}>
-              {u.status === 'error' ? <AlertCircle className="h-4 w-4 shrink-0" style={{ color: '#ef4444' }} /> : <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} />}
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold truncate" style={{ color: 'var(--color-text)' }}>{u.name}</p>
-                {u.status === 'uploading' && (
-                  <>
-                    <div className="h-1.5 rounded-full mt-1.5" style={{ background: 'rgba(0,0,0,0.08)' }}><div className="h-full rounded-full transition-all" style={{ width: `${u.pct}%`, background: '#E8A33D' }} /></div>
-                    <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-muted)' }}>Envoi du CV… {u.pct} %</p>
-                  </>
-                )}
-                {u.status === 'error' && <p className="text-xs mt-0.5" style={{ color: '#dc2626' }}>{u.error}</p>}
-              </div>
-              {u.status === 'error' && <button type="button" onClick={() => setUploads(x => x.filter(i => i.key !== u.key))} className="text-xs font-semibold" style={{ color: 'var(--color-text-muted)' }}>Fermer</button>}
-            </div>
-          ))}
+          {batchSummary}
+          {uploadRows}
         </div>
       )}
     </>
   )
+
+
+  // Vivier général : l'import en tête de page, bien visible (demande du 2026-12-10, maquette « Viviers — redesign » ;
+  // avant : un bouton et une fenêtre) — zone de dépôt, bouton « Importer des CV » et chiffres du vivier (le modèle CV est
+  // dans le menu de l'organisation, en bas du menu du recruteur : cv-template-menu.tsx). La zone
+  // n'est pas elle-même un bouton (elle en contient) : au clavier, « Importer des CV » ouvre le choix des fichiers.
+  // Une seule couleur d'accent, la couleur principale du thème (règle « trop de couleurs ») : bouton, icône et zone.
+  const openCount = openOffers.length
+  const importCard = general ? (
+    <section aria-labelledby="vivier-import-title" className="rounded-2xl p-2 flex flex-col xl:flex-row gap-2"
+      style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+      <div onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
+        onDrop={e => { e.preventDefault(); setDragging(false); handleFiles(e.dataTransfer.files) }}
+        className="flex-1 min-w-0 rounded-xl px-5 py-6 sm:px-8 sm:py-7 flex flex-wrap items-center gap-5 sm:gap-7 transition-colors"
+        style={{
+          background: `color-mix(in srgb, var(--color-primary) ${dragging ? 12 : 6}%, var(--color-surface))`,
+          border: `2px ${dragging ? 'solid' : 'dashed'} color-mix(in srgb, var(--color-primary) ${dragging ? 80 : 45}%, transparent)`,
+        }}>
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'var(--color-primary)' }}>
+          <Upload className="h-7 w-7" style={{ color: 'var(--color-primary-fg)' }} aria-hidden />
+        </div>
+        <div className="flex-1 basis-64 min-w-0 space-y-1.5">
+          <h2 id="vivier-import-title" style={{ color: 'var(--color-text)', fontSize: '1.375rem', fontWeight: 700, lineHeight: 1.25 }}>
+            {dragging ? 'Déposez vos CV ici' : 'Ajoutez des CV à votre vivier'}
+          </h2>
+          <p className="text-sm leading-relaxed max-w-2xl" style={{ color: 'var(--color-text-muted)' }}>
+            Glissez-déposez vos fichiers ici, ou importez-les depuis votre ordinateur : PDF, DOC ou DOCX, plusieurs à la fois,
+            10 Mo au plus chacun. Les profils sont créés en arrière-plan, {openCount > 0
+              ? `puis comparés par l’IA à vos ${openCount} offre${openCount > 1 ? 's' : ''} ouverte${openCount > 1 ? 's' : ''}.`
+              : 'puis comparés à vos offres une fois publiées (« Sans offre correspondante ») : aucune offre ouverte pour l’instant.'}
+          </p>
+        </div>
+        <div className="flex flex-col items-stretch gap-2 w-full sm:w-auto shrink-0">
+          <input ref={inputRef} type="file" multiple accept=".pdf,.doc,.docx" className="hidden" onChange={e => { handleFiles(e.target.files); e.target.value = '' }} />
+          <button type="button" onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center justify-center gap-2.5 rounded-xl px-7 py-4 text-base font-bold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
+            {busyUploads > 0 ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Upload className="h-5 w-5" aria-hidden />}
+            {busyUploads > 0 ? `Import en cours (${busyUploads})` : 'Importer des CV'}
+          </button>
+        </div>
+      </div>
+      <dl className="grid grid-cols-3 gap-2 xl:w-80 shrink-0">
+        {[
+          { label: `profil${cvs.length > 1 ? 's' : ''} dans le vivier`, value: cvs.length, accent: false },
+          { label: 'sans offre correspondante', value: unmatched.length, accent: unmatched.length > 0 },
+          { label: `offre${openCount > 1 ? 's' : ''} ouverte${openCount > 1 ? 's' : ''}`, value: openCount, accent: false },
+        ].map(f => (
+          <div key={f.label} className="rounded-xl p-4 flex flex-col-reverse justify-center gap-1" style={{ background: 'var(--color-background)' }}>
+            <dt className="text-xs leading-snug" style={{ color: 'var(--color-text-muted)' }}>{f.label}</dt>
+            <dd className="text-2xl font-bold tabular-nums" style={{ color: f.accent ? 'var(--hero-accent)' : 'var(--color-text)' }}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ) : null
 
   const matchNoticeBox = matchNotice ? (
     <div role="status" className="flex items-start gap-3 p-4 rounded-2xl" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
@@ -319,8 +371,13 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
   ) : null
 
   return (
-    <div className="space-y-6">
+    // @container : au vivier général, la grille des cartes suit la largeur disponible (page en pleine largeur, menu
+    // ouvert ou réduit), pas celle de l'écran.
+    <div className="space-y-6 @container">
       {!general && importPanel}
+
+      {importCard}
+      {general && uploads.length > 0 && <div className="space-y-2">{uploadRows}</div>}
 
       {matchNoticeBox}
 
@@ -347,18 +404,10 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
       )}
 
       {/* Barre d'outils */}
-      {(cvs.length > 0 || general) && (
+      {cvs.length > 0 && (
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <p className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Users className="h-4 w-4" style={{ color: '#E8A33D' }} />{cvs.length} profil{cvs.length > 1 ? 's' : ''} dans le vivier</p>
           <div className="flex items-center gap-2 flex-wrap">
-            {general && (
-              <button type="button" onClick={() => setImportOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
-                {busyUploads > 0 ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Upload className="h-4 w-4" aria-hidden />}
-                {busyUploads > 0 ? `Import en cours (${busyUploads})` : 'Importer des CV'}
-              </button>
-            )}
             {general && cvs.length > 0 && <UnmatchedCvs cvs={unmatched} openOffers={openOffers} onUpdated={replaceCv} />}
             {general && cvs.length > 0 && openOffers.length > 0 && (
               <select value={offerFilter} onChange={e => setOfferFilter(e.target.value)} aria-label="Filtrer par offre" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[240px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
@@ -394,7 +443,8 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        // Vivier général en pleine largeur : 3 colonnes dès 1 024 px disponibles ; vivier d'une offre inchangé (2 colonnes).
+        <div className={`grid gap-4 ${general ? '@2xl:grid-cols-2 @5xl:grid-cols-3' : 'md:grid-cols-2'}`}>
           {shown.map(cv => {
             const working = busyId === cv.$id
             const changeable = canChangeVivierCv(viewer, cv)
@@ -407,17 +457,19 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
                 className="rounded-3xl p-5 flex flex-col gap-3 transition-all duration-300 hover:-translate-y-1"
                 style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 10px 30px -10px rgba(11,29,81,0.14)', cursor: cv.profileReady ? 'pointer' : 'default' }}>
                 <div className="flex items-start gap-3.5">
-                  <CandidateAvatar initials={(cv.candidateName || '?')[0]?.toUpperCase() ?? '?'} size={52} bgColor="var(--color-surface)" />
+                  {/* En-tête des cartes (demande du 2026-12-10) : icône de profil (les CV du vivier n'ont pas de photo), intitulé et
+                      expérience dans la couleur du texte, plus en orange. */}
+                  <CandidateAvatar initials={(cv.candidateName || '?')[0]?.toUpperCase() ?? '?'} size={52} bgColor="var(--color-surface)" placeholder="icon" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-bold text-base truncate" style={{ color: 'var(--color-text)' }}>{cv.candidateName || '—'}</p>
+                      <p className="font-bold text-base truncate" title={cv.candidateName || undefined} style={{ color: 'var(--color-text)' }}>{cv.candidateName || '—'}</p>
                       {match.score != null && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${scoreColor(match.score)}18`, color: scoreColor(match.score) }}><Brain className="h-3 w-3" />{match.score}/100</span>
                       )}
                     </div>
-                    {cv.title && <p className="text-sm font-semibold truncate" style={{ color: 'var(--color-primary)' }}>{cv.title}</p>}
+                    {cv.title && <p className="text-sm font-semibold truncate" title={cv.title} style={{ color: 'var(--color-text)' }}>{cv.title}</p>}
                     <div className="flex items-center gap-3 flex-wrap text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                      {cv.yearsOfExperience != null && <span className="font-semibold" style={{ color: '#b8862f' }}>{cv.yearsOfExperience} an{cv.yearsOfExperience > 1 ? 's' : ''} d&apos;expérience</span>}
+                      {cv.yearsOfExperience != null && <span className="font-semibold" style={{ color: 'var(--color-text)' }}>{cv.yearsOfExperience} an{cv.yearsOfExperience > 1 ? 's' : ''} d&apos;expérience</span>}
                       {cv.candidateEmail && <span className="flex items-center gap-1 min-w-0"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{cv.candidateEmail}</span></span>}
                       {cv.candidatePhone && <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{cv.candidatePhone}</span>}
                     </div>
@@ -483,7 +535,7 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
 
                 <div className="flex items-center gap-2 flex-wrap mt-auto pt-1" onClick={e => e.stopPropagation()}>
                   {cv.profileReady && (
-                    <button type="button" onClick={() => setOpenCv(cv)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-90" style={{ background: 'linear-gradient(135deg, #E8A33D, #7c3aed)', color: 'white', boxShadow: '0 8px 20px -6px rgba(124,58,237,0.4)' }}><Maximize2 className="h-3.5 w-3.5" />Profil complet</button>
+                    <button type="button" onClick={() => setOpenCv(cv)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-90" style={{ background: 'var(--color-text)', color: 'var(--color-surface)' }}><Maximize2 className="h-3.5 w-3.5" />Profil complet</button>
                   )}
                   {stage === 'failed' && changeable && (
                     <button type="button" onClick={() => reanalyse(cv)} disabled={working} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-60" style={{ background: 'var(--color-primary)', color: 'white' }}>
@@ -512,31 +564,11 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
             )
           })}
           {shown.length === 0 && (
-            <p className="text-sm py-8 text-center md:col-span-2" style={{ color: 'var(--color-text-muted)' }}>
+            <p className="text-sm py-8 text-center col-span-full" style={{ color: 'var(--color-text-muted)' }}>
               {query.trim() ? `Aucun profil ne correspond à « ${query} ».` : offerFilter ? 'Aucun CV du vivier ne correspond à cette offre.' : 'Aucun CV de ce vivier.'}
             </p>
           )}
         </div>
-      )}
-
-      {general && (
-        <Dialog open={importOpen} onOpenChange={setImportOpen}>
-          <DialogContent className="admin-light sm:max-w-130 max-h-[90vh] overflow-y-auto" style={{ background: 'var(--admin-panel)' }}>
-            <DialogHeader>
-              <DialogTitle className="text-admin-fg" style={{ fontSize: '1.05rem' }}>Importer des CV</DialogTitle>
-              <DialogDescription style={{ color: 'var(--admin-fg-muted)' }}>
-                Sans choisir d&apos;offre : les CV sont importés d&apos;abord, puis leurs profils sont créés en arrière-plan et comparés
-                à vos offres ouvertes. La fenêtre se ferme d&apos;elle-même une fois les CV envoyés ; la création des profils continue
-                même si vous quittez la page.
-              </DialogDescription>
-            </DialogHeader>
-            {importPanel}
-            {matchNoticeBox}
-            <DialogFooter>
-              <button type="button" onClick={() => setImportOpen(false)} style={{ ...secondaryButton, justifyContent: 'center' }}>Fermer</button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       )}
 
       {cvExport?.template && (

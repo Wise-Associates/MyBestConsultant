@@ -4,12 +4,13 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
-  BarChart3, Bell, Building2, ChevronDown, CreditCard, FilePlus2, FolderOpen, FolderSearch, GitBranch, Inbox, LayoutDashboard, MessageSquare, PanelLeftClose,
-  PanelLeftOpen, Radar, UserCog, Users,
+  BarChart3, Bell, Building2, ChevronDown, CreditCard, FilePlus2, FileText, FolderOpen, FolderSearch, GitBranch, Inbox, LayoutDashboard, Loader2,
+  MessageSquare, PanelLeftClose, PanelLeftOpen, Radar, UserCog, Users,
 } from 'lucide-react'
 import {
   SIDEBAR_COOKIE, recruiterAccountSections, recruiterNavGroups, recruiterSectionOf, type RecruiterSection, type RecruiterSectionKey,
 } from '@/lib/recruiter-nav'
+import { useCvTemplateMenu, type CvTemplateMenu } from './cv-template-menu'
 
 // Menu latéral de l'espace recruteur (demande du 2026-11-13, à la place du sous-menu horizontal), monté par le layout
 // recruteur sous la barre du site : rubriques et groupes de recruiter-nav.ts, rubrique de la page en surbrillance.
@@ -18,7 +19,7 @@ import {
 // cookie, relu par le layout pour que la page arrive déjà dans le bon état). Largeur : variable CSS
 // --recruiter-sidebar-w (globals.css), reprise par les barres fixées en bas des pages pour commencer après le menu.
 // En bas de la colonne (maquette du 2026-11-13) : le sélecteur de l'organisation (son nom), qui ouvre ses pages
-// (organisation, utilisateurs, abonnement), et à côté l'icône qui réduit ou rouvre le menu. Plus étroit : une barre sous la barre du site, qui montre la rubrique courante et ouvre la liste des rubriques.
+// (organisation, utilisateurs, abonnement) et la fenêtre « Modèle CV » (2026-12-10), et à côté l'icône qui réduit ou rouvre le menu. Plus étroit : une barre sous la barre du site, qui montre la rubrique courante et ouvre la liste des rubriques.
 // Couleurs du thème du site (var(--color-…)), comme le reste de l'espace recruteur.
 
 const ICONS: Record<RecruiterSectionKey, ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>> = {
@@ -66,6 +67,8 @@ export function RecruiterShell({ initialCollapsed, organisationName, children }:
   const pathname = usePathname()
   const current = recruiterSectionOf(pathname)
   const [collapsed, setCollapsed] = useState(initialCollapsed)
+  // Fenêtre « Modèle CV » des deux menus de l'organisation : tenue ici, les menus étant recréés à chaque page.
+  const { menu: templateMenu, dialog: templateDialog } = useCvTemplateMenu()
 
   const toggle = () => {
     const next = !collapsed
@@ -97,8 +100,9 @@ export function RecruiterShell({ initialCollapsed, organisationName, children }:
   return (
     <div className="recruiter-shell lg:flex lg:items-start" data-sidebar={collapsed ? 'collapsed' : 'expanded'}>
       {/* Seule la liste des rubriques défile : le menu de l'organisation, en bas, peut ainsi s'ouvrir hors de la colonne
-          (à droite quand elle n'a que des icônes). */}
-      <aside className="hidden lg:flex flex-col sticky top-[68px] h-[calc(100vh-68px)] shrink-0 z-30"
+          (à droite quand elle n'a que des icônes). Collée sous la barre du site à sa hauteur réelle (--site-navbar-h,
+          posée par la barre ; 68 px sans elle) : avec un grand logo, le bas de la colonne sortait de l'écran (2026-12-10). */}
+      <aside className="hidden lg:flex flex-col sticky top-[var(--site-navbar-h,68px)] h-[calc(100vh-var(--site-navbar-h,68px))] shrink-0 z-30"
         style={{ width: 'var(--recruiter-sidebar-w)', background: 'var(--color-surface)', borderRight: '1px solid var(--color-border)' }}>
         <nav aria-label="Rubriques de l’espace recruteur" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 py-4">
           {GROUPS.map((group, index) => (
@@ -110,7 +114,7 @@ export function RecruiterShell({ initialCollapsed, organisationName, children }:
         {/* Sélecteur de l'organisation et, à côté, réduire / rouvrir (icône seulement là où les libellés peuvent
             s'afficher : de 1024 à 1279 px, le menu est toujours réduit) ; empilés quand le menu n'a que des icônes. */}
         <div className={`flex flex-col items-center gap-1 px-2 py-2 ${collapsed ? '' : 'xl:flex-row'}`} style={{ borderTop: '1px solid var(--color-border)' }}>
-          <OrganisationMenu key={pathname} name={organisationName} current={current} collapsed={collapsed} />
+          <OrganisationMenu key={pathname} name={organisationName} current={current} collapsed={collapsed} templateMenu={templateMenu} />
           <button type="button" onClick={toggle} aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed}
             className={`hidden xl:inline-flex items-center justify-center w-9 h-9 rounded-lg shrink-0 transition-colors hover:bg-[var(--color-background)] ${focusRing} focus-visible:ring-offset-0`}
             style={{ color: 'var(--color-text-muted)' }}>
@@ -123,12 +127,34 @@ export function RecruiterShell({ initialCollapsed, organisationName, children }:
       <nav aria-label="Rubriques de l’espace recruteur" className="lg:hidden relative z-30"
         style={{ background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)' }}>
         <div className="px-4 sm:px-6">
-          <SectionMenu key={pathname} current={current} />
+          <SectionMenu key={pathname} current={current} templateMenu={templateMenu} />
         </div>
       </nav>
 
       <div className="min-w-0 flex-1">{children}</div>
+      {templateDialog}
     </div>
+  )
+}
+
+/**
+ * « Modèle CV » dans un menu de l'organisation : ouvre la fenêtre du modèle (cv-template-menu.tsx) puis referme le menu ;
+ * pendant la lecture de l'état, une roue ; si elle échoue, le message sous l'entrée.
+ */
+function TemplateMenuEntry({ templateMenu, onOpened, className, iconClass }: {
+  templateMenu: CvTemplateMenu; onOpened: () => void; className: string; iconClass: string
+}) {
+  const Icon = templateMenu.loading ? Loader2 : FileText
+  return (
+    <li>
+      <button type="button" onClick={async () => { if (await templateMenu.open()) onOpened() }}
+        className={`flex items-center w-full text-left font-normal hover:bg-[var(--color-background)] ${focusRing} focus-visible:ring-offset-0 ${className}`}
+        style={activeStyle(false)}>
+        <Icon className={`${iconClass} shrink-0 ${templateMenu.loading ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={STROKE} aria-hidden />
+        Modèle CV
+      </button>
+      {templateMenu.error && <p role="alert" className="px-4 pt-1 pb-1.5 text-xs" style={{ color: 'var(--destructive)' }}>{templateMenu.error}</p>}
+    </li>
   )
 }
 
@@ -137,7 +163,9 @@ export function RecruiterShell({ initialCollapsed, organisationName, children }:
  * pages au-dessus (à droite quand le menu n'a que des icônes). Refermé par Échap (le focus revient au bouton), par un
  * clic à côté ou en changeant de page (`key={pathname}`).
  */
-function OrganisationMenu({ name, current, collapsed }: { name: string; current: RecruiterSectionKey | null; collapsed: boolean }) {
+function OrganisationMenu({ name, current, collapsed, templateMenu }: {
+  name: string; current: RecruiterSectionKey | null; collapsed: boolean; templateMenu: CvTemplateMenu
+}) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -163,7 +191,7 @@ function OrganisationMenu({ name, current, collapsed }: { name: string; current:
 
   return (
     <div ref={root} className={`relative w-full min-w-0 ${collapsed ? '' : 'xl:flex-1'}`}>
-      <button ref={button} type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-controls={listId} title={label}
+      <button ref={button} type="button" onClick={() => { if (!open) templateMenu.prefetch(); setOpen(v => !v) }} aria-expanded={open} aria-controls={listId} title={label}
         className={`flex items-center gap-2.5 w-full h-10 px-2 rounded-lg transition-colors hover:bg-[var(--color-background)] ${collapsed ? 'justify-center' : 'justify-center xl:justify-start'} ${focusRing} focus-visible:ring-offset-0`}
         style={{ color: 'var(--color-text)', background: open || inSection ? 'color-mix(in srgb, var(--color-primary) 8%, transparent)' : undefined }}>
         <span aria-hidden className="inline-flex items-center justify-center w-7 h-7 rounded-md shrink-0"
@@ -171,7 +199,7 @@ function OrganisationMenu({ name, current, collapsed }: { name: string; current:
           <Building2 className="h-4 w-4" strokeWidth={STROKE} />
         </span>
         <span className={collapsed ? 'sr-only' : 'sr-only xl:not-sr-only xl:flex-1 xl:min-w-0 xl:truncate xl:text-left text-[14px] font-semibold'}>{label}</span>
-        <span className="sr-only"> : organisation, utilisateurs et abonnement</span>
+        <span className="sr-only"> : organisation, utilisateurs, abonnement et modèle CV</span>
         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''} ${collapsed ? 'hidden' : 'hidden xl:block'}`}
           aria-hidden style={{ color: 'var(--color-text-muted)' }} />
       </button>
@@ -195,6 +223,8 @@ function OrganisationMenu({ name, current, collapsed }: { name: string; current:
                 </li>
               )
             })}
+            <TemplateMenuEntry templateMenu={templateMenu} onOpened={() => setOpen(false)}
+              className="gap-2.5 h-9 mx-1.5 px-2.5 rounded-lg text-[14px] w-[calc(100%-0.75rem)]" iconClass="h-4 w-4" />
           </ul>
         </div>
       )}
@@ -222,7 +252,7 @@ function SidebarGroup({ label, first, collapsed, children }: { label: string; fi
  * Liste déroulante des rubriques (écrans étroits), par groupe. Refermée par Échap (le focus revient au bouton), par un
  * clic à côté ou en changeant de page (le composant est recréé à chaque page : `key={pathname}`).
  */
-function SectionMenu({ current }: { current: RecruiterSectionKey | null }) {
+function SectionMenu({ current, templateMenu }: { current: RecruiterSectionKey | null; templateMenu: CvTemplateMenu }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -248,7 +278,7 @@ function SectionMenu({ current }: { current: RecruiterSectionKey | null }) {
 
   return (
     <div ref={root}>
-      <button ref={button} type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-controls={listId}
+      <button ref={button} type="button" onClick={() => { if (!open) templateMenu.prefetch(); setOpen(v => !v) }} aria-expanded={open} aria-controls={listId}
         className={`flex items-center gap-2 w-full h-12 text-sm font-semibold text-left rounded-md ${focusRing}`}
         style={{ color: 'var(--color-text)' }}>
         <CurrentIcon className="h-4 w-4 shrink-0" aria-hidden />
@@ -276,6 +306,10 @@ function SectionMenu({ current }: { current: RecruiterSectionKey | null }) {
                   </li>
                 )
               })}
+              {group.key === 'compte' && (
+                <TemplateMenuEntry templateMenu={templateMenu} onOpened={() => setOpen(false)}
+                  className="gap-3 min-h-12 px-4 sm:px-6 text-[15px]" iconClass="h-5 w-5" />
+              )}
             </MenuGroup>
           ))}
         </div>

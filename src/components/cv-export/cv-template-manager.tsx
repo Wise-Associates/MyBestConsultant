@@ -38,7 +38,7 @@ const TEXT: Record<Kind, { intro: string; removeNote: string; removed: string; u
 
 const fileInput = 'block w-full text-sm text-admin-fg file:mr-3 file:rounded-lg file:border file:border-admin-line-strong file:bg-admin-panel file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-admin-fg hover:file:bg-admin-hover'
 
-export function CvTemplateManager({ kind, template, storage, uploadDenied, save, remove }: {
+export function CvTemplateManager({ kind, template, storage, uploadDenied, save, remove, open, onOpenChange }: {
   kind: Kind
   /** null : aucun modèle (organisation). */
   template: CvTemplateView | null
@@ -48,9 +48,15 @@ export function CvTemplateManager({ kind, template, storage, uploadDenied, save,
   uploadDenied?: string | null
   save: (formData: FormData) => Promise<{ error?: string }>
   remove: () => Promise<{ error?: string }>
+  /** Fenêtre ouverte depuis ailleurs (menu de l'organisation, 2026-12-10) : pas de bouton, ouverture tenue par l'appelant. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const text = TEXT[kind]
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const controlled = open !== undefined
+  const isOpen = controlled ? open : ownOpen
+  const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setOwnOpen(next))
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   /** Dernière action réussie, annoncée dans la fenêtre. */
@@ -150,16 +156,16 @@ export function CvTemplateManager({ kind, template, storage, uploadDenied, save,
   return (
     <>
       {/* Bouton posé dans le bandeau de page : couleurs du bandeau (--hero-*), claires dans l'espace recruteur (2026-11-13). */}
-      <button type="button" onClick={() => setOpen(true)}
+      {!controlled && <button type="button" onClick={() => setOpen(true)}
         className="inline-flex max-w-full items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-85"
         style={{ background: 'var(--hero-control)', border: '1px solid var(--hero-line)', color: 'var(--hero-fg)' }}>
         <FileText className="h-4 w-4 shrink-0" aria-hidden />
         <span className="truncate">
           {template ? `Modèle CV : ${template.esn}${template.builtIn ? ' (par défaut)' : ''}` : 'Ajouter votre modèle CV'}
         </span>
-      </button>
+      </button>}
 
-      <Dialog open={open} onOpenChange={next => { if (!next) close() }}>
+      <Dialog open={isOpen} onOpenChange={next => { if (!next) close() }}>
         <DialogContent className="admin-light sm:max-w-130 max-h-[90vh] overflow-y-auto" style={{ background: 'var(--admin-panel)' }} showCloseButton={!pending}>
           <DialogHeader>
             <DialogTitle className="text-admin-fg" style={{ fontSize: '1.05rem' }}>Modèle du « CV format cabinet »</DialogTitle>

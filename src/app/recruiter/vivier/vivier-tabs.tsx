@@ -1,33 +1,45 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Briefcase, FolderOpen } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
 
 export type VivierView = 'general' | 'offres'
 
-// Liste des offres d'abord : la vue par défaut (demande du 2026-10-28).
-const TABS: { id: VivierView; label: string; Icon: typeof FolderOpen }[] = [
-  { id: 'offres', label: 'Viviers par offre', Icon: Briefcase },
-  { id: 'general', label: 'Vivier général', Icon: FolderOpen },
+// Vivier général d'abord : la vue par défaut depuis le 2026-12-10 (demande de l'utilisateur, maquette « Viviers —
+// redesign » ; avant : la liste des offres, demande du 2026-10-28).
+const TABS: { id: VivierView; label: string }[] = [
+  { id: 'general', label: 'Vivier général' },
+  { id: 'offres', label: 'Viviers par offre' },
 ]
 
-// « Mon vivier » montre une vue à la fois (demande du 2026-10-28 : les CV du vivier général ne doivent pas repousser
+// « Viviers » montre une vue à la fois (demande du 2026-10-28 : les CV du vivier général ne doivent pas repousser
 // la liste des offres). Les deux vues restent montées, masquées par `hidden` : un import ou une synchronisation en cours
-// continue d'une vue à l'autre. Vue par défaut : la liste des offres ; le vivier général est gardé dans l'adresse
-// (?vue=general), pour que « Précédent » le retrouve.
-export function VivierTabs({ initialView, counts, general, offers }: {
-  initialView: VivierView
+// continue d'une vue à l'autre. Vue par défaut : le vivier général ; la liste des offres est gardée dans l'adresse
+// (?vue=offres), pour que « Précédent » la retrouve. Toute autre valeur, dont ?vue=general des liens écrits avant le
+// 2026-12-10, ouvre le vivier général.
+export function VivierTabs({ heading, counts, general, offers }: {
+  /** Titre de la page, à gauche des onglets (maquette du 2026-12-10). */
+  heading: ReactNode
   counts: Record<VivierView, number>
   general: ReactNode
   offers: ReactNode
 }) {
-  const [view, setView] = useState(initialView)
+  // L'adresse fait foi : un onglet l'écrit (history.replaceState, que Next reporte dans useSearchParams), et le lien
+  // « Viviers » du menu, sans ?vue, ramène au vivier général alors que la page reste montée (demande du 2026-12-10).
+  const urlView: VivierView = useSearchParams().get('vue') === 'offres' ? 'offres' : 'general'
+  // Le clic affiche son onglet tout de suite ; l'adresse écrite arrive juste après (transition de Next).
+  const [view, setView] = useState(urlView)
+  const [seenUrlView, setSeenUrlView] = useState(urlView)
+  if (urlView !== seenUrlView) {
+    setSeenUrlView(urlView)
+    setView(urlView)
+  }
   const tabRefs = useRef<Partial<Record<VivierView, HTMLButtonElement | null>>>({})
 
   function select(next: VivierView) {
     setView(next)
     const url = new URL(window.location.href)
-    if (next === 'offres') url.searchParams.delete('vue')
+    if (next === 'general') url.searchParams.delete('vue')
     else url.searchParams.set('vue', next)
     window.history.replaceState(null, '', url)
   }
@@ -43,27 +55,31 @@ export function VivierTabs({ initialView, counts, general, offers }: {
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Vues du vivier" className="flex w-full sm:inline-flex sm:w-auto gap-1 rounded-2xl p-1"
-        style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-        {TABS.map(({ id, label, Icon }, index) => {
-          const active = view === id
-          return (
-            <button key={id} type="button" role="tab" id={`vivier-tab-${id}`} aria-selected={active} aria-controls={`vivier-panel-${id}`}
-              tabIndex={active ? 0 : -1} ref={el => { tabRefs.current[id] = el }}
-              onClick={() => select(id)} onKeyDown={e => onKeyDown(e, index)}
-              className="flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors"
-              style={active
-                ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }
-                : { background: 'transparent', color: 'var(--color-text-muted)' }}>
-              <Icon className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="truncate">{label}</span>
-              <span className="rounded-full px-2 py-0.5 text-[11px] font-bold"
-                style={active ? { background: 'rgba(255,255,255,0.18)' } : { background: 'rgba(11,29,81,0.06)', color: 'var(--color-text)' }}>
-                {counts[id]}
-              </span>
-            </button>
-          )
-        })}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        {heading}
+        <div role="tablist" aria-label="Vues du vivier" className="flex w-full sm:w-auto gap-1 rounded-xl p-1"
+          style={{ background: 'color-mix(in srgb, var(--color-text) 6%, transparent)' }}>
+          {TABS.map(({ id, label }, index) => {
+            const active = view === id
+            return (
+              <button key={id} type="button" role="tab" id={`vivier-tab-${id}`} aria-selected={active} aria-controls={`vivier-panel-${id}`}
+                tabIndex={active ? 0 : -1} ref={el => { tabRefs.current[id] = el }}
+                onClick={() => select(id)} onKeyDown={e => onKeyDown(e, index)}
+                className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={active
+                  ? { background: 'var(--color-surface)', color: 'var(--color-text)', boxShadow: '0 1px 3px color-mix(in srgb, var(--color-text) 12%, transparent)' }
+                  : { background: 'transparent', color: 'var(--color-text-muted)' }}>
+                <span className="truncate">{label}</span>
+                <span className="rounded-full px-2 py-0.5 text-xs font-bold tabular-nums"
+                  style={active
+                    ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }
+                    : { background: 'color-mix(in srgb, var(--color-text) 8%, transparent)', color: 'var(--color-text)' }}>
+                  {counts[id]}
+                </span>
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       <div role="tabpanel" id="vivier-panel-general" aria-labelledby="vivier-tab-general" hidden={view !== 'general'}>{general}</div>

@@ -1,5 +1,7 @@
 'use client'
 
+import { UserRound } from 'lucide-react'
+
 interface Props {
   photoUrl?: string
   initials: string
@@ -9,12 +11,18 @@ interface Props {
   // actual surrounding background so the "cutout" reads correctly on both
   // dark headers and light cards.
   bgColor?: string
+  /**
+   * Sans photo : les initiales sur la couleur principale (par défaut), ou une icône de profil sur un fond neutre (cartes
+   * des viviers, demande du 2026-12-10 : leurs CV n'ont pas de photo).
+   */
+  placeholder?: 'initials' | 'icon'
 }
 
 // LinkedIn-style "Open to Work" frame: a spinning gradient ring around the
 // photo, plus a curved banner following the bottom of the circle with the
 // text sitting *in* the ring rather than as a separate badge underneath.
-export function CandidateAvatar({ photoUrl, initials, size = 76, openToWork, bgColor = 'var(--hero-bg)' }: Props) {
+export function CandidateAvatar({ photoUrl, initials, size = 76, openToWork, bgColor = 'var(--hero-bg)', placeholder = 'initials' }: Props) {
+  const iconOnly = !photoUrl && placeholder === 'icon'
   const svg = size + 28
   const c = svg / 2
   const r = size / 2 + 7
@@ -43,7 +51,11 @@ export function CandidateAvatar({ photoUrl, initials, size = 76, openToWork, bgC
       )}
 
       <div className="absolute rounded-full overflow-hidden flex items-center justify-center font-bold"
-        style={{
+        style={iconOnly ? {
+          // Icône de profil : fond neutre et filet, sans ombre (des filets plutôt que des ombres).
+          inset: 14, background: 'color-mix(in srgb, var(--color-text) 6%, var(--color-surface))', color: 'var(--color-text)',
+          boxShadow: openToWork ? `0 0 0 3px ${bgColor}` : 'inset 0 0 0 1px var(--color-border)',
+        } : {
           inset: 14, background: 'var(--color-primary)', color: 'white',
           fontSize: size * 0.28,
           boxShadow: openToWork
@@ -53,7 +65,7 @@ export function CandidateAvatar({ photoUrl, initials, size = 76, openToWork, bgC
         {photoUrl
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={photoUrl} alt="" className="w-full h-full object-cover" />
-          : <span>{initials}</span>}
+          : iconOnly ? <UserRound size={Math.round(size * 0.46)} strokeWidth={1.75} aria-hidden /> : <span>{initials}</span>}
       </div>
 
       {openToWork && (
