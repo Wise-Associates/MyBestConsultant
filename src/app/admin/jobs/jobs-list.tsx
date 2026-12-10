@@ -14,8 +14,8 @@ interface JobRow {
   title: string
   companyName?: string
   location: string
-  contractType?: ContractType
-  remote?: RemoteType
+  contractType?: ContractType | null
+  remote?: RemoteType | null
   salary?: number
   skills: string[]
   description: string

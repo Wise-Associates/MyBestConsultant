@@ -11,7 +11,13 @@ import { createAdminJob } from '@/lib/admin-job'
 
 export async function updateJob(
   id: string,
-  data: Partial<ExtractedJob & { isActive: boolean; expiresAt: string }>,
+  // Contrat et télétravail à `null` : « Non précisé » de la fenêtre, la valeur enregistrée est effacée.
+  data: Partial<Omit<ExtractedJob, 'contractType' | 'remote'> & {
+    contractType: ExtractedJob['contractType'] | null
+    remote: ExtractedJob['remote'] | null
+    isActive: boolean
+    expiresAt: string
+  }>,
 ): Promise<{ ok?: boolean; error?: string }> {
   await requireAdmin()
   try {
