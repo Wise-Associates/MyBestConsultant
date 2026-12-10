@@ -403,6 +403,8 @@ body { overflow-x: clip; max-width: 100%; }
   --assistant-text-muted: var(--color-text-muted);
   --assistant-header-bg: var(--hero-bg);
   --assistant-header-fg: var(--hero-text);
+  /* Barre fixe du haut du site : le bouton déplacé de l'assistant reste en dessous. */
+  --assistant-top-inset: var(--site-navbar-h, 68px);
   /* --assistant-danger non associé : le rouge 700 du module reste lisible sur le fond d'erreur teinté,
      --destructive (rouge 600) passe sous 4,5:1. */
 }

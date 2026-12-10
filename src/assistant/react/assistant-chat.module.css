@@ -23,17 +23,19 @@
 
 .root :focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 
-/* ── Bouton d'ouverture ── sous les barres fixes de page (z 40) et les fenêtres modales (z 50+). */
+/* ── Bouton d'ouverture ── sous les barres fixes de page (z 40) et les fenêtres modales (z 50+). Rond, icône seule
+   (2026-12-10), déplaçable : `touch-action: none` pour que le glisser au doigt ne fasse pas défiler la page ; sa place
+   déplacée arrive en style (right / bottom), bornée par launcher-position.ts (taille LAUNCHER_SIZE). */
 .launcher {
   position: fixed; right: 24px; bottom: 24px; z-index: 30;
-  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px;
-  border: 0; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0;
+  border: 0; border-radius: 999px; cursor: pointer; touch-action: none; user-select: none;
   background: var(--_accent); color: var(--_accent-fg);
-  font: inherit; font-size: 14px; font-weight: 700;
   box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.45);
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 .launcher:hover { transform: translateY(-1px); }
+.launcherLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 
 /* ── Panneau ── au-dessus d'une barre fixe de page, sous les fenêtres modales. */
 .panel {
@@ -136,10 +138,9 @@
 .spin { animation: assistantSpin 0.9s linear infinite; }
 @keyframes assistantSpin { to { transform: rotate(360deg); } }
 
-/* Téléphone : panneau plein écran, au-dessus de la barre de navigation fixe du site ; bouton rond sans libellé. */
+/* Téléphone : panneau plein écran, au-dessus de la barre de navigation fixe du site ; bouton plus près du bord. */
 @media (max-width: 640px) {
-  .launcher { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 56px; height: 56px; padding: 0; justify-content: center; }
-  .launcherLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .launcher { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); }
   .panel { inset: 0; width: auto; height: auto; max-height: none; border: 0; border-radius: 0; z-index: 9500; }
   .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .iconButton { width: 44px; height: 44px; }
