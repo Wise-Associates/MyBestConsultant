@@ -1100,8 +1100,9 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
               </div>
 
               {messages.length > 0 && (
-                // Marge à droite sous 1024 px : le bouton rond de l'assistant IA est fixé en bas à droite.
-                <div className="sticky bottom-0 z-10 pt-3 pb-4 px-4 sm:px-6 lg:px-8 pr-20 lg:pr-8" style={{ background: 'var(--color-surface)' }}>
+                // Marge à droite à toutes les largeurs : le bouton rond de l'assistant IA est en bas à droite par défaut
+                // (déplaçable depuis le 2026-12-10) et cachait le bouton d'envoi.
+                <div className="sticky bottom-0 z-10 pt-3 pb-4 pl-4 sm:pl-6 lg:pl-8 pr-24" style={{ background: 'var(--color-surface)' }}>
                   <div className="max-w-[1920px] mx-auto">
                     <PromptBox id="mbc-composer" label="Message pour ajuster la recherche" rows={2} maxLength={QUESTION_LIMITS.message} minLength={2}
                       disabled={busy || !configured || Boolean(questions)}

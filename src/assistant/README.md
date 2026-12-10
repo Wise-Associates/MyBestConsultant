@@ -11,6 +11,7 @@ core/rules.ts            règles pures : saisie, historique, consignes du modèl
 core/turn.ts             points d'entrée : runTurn, loadLatest, handoffToSupport
 core/*.test.ts           tests (node:test), avec un site fictif
 react/assistant-chat.tsx fenêtre de chat (React, sans Next.js) et sa feuille de style (.module.css)
+react/launcher-position.ts place du bouton rond déplaçable (règles pures, testées)
 ```
 
 ## Dépendances
@@ -43,7 +44,10 @@ react/assistant-chat.tsx fenêtre de chat (React, sans Next.js) et sa feuille de
    connectés, dans un élément qui définit les variables de style :
    `--assistant-accent`, `--assistant-accent-fg`, `--assistant-surface`, `--assistant-muted`, `--assistant-border`,
    `--assistant-text`, `--assistant-text-muted`, `--assistant-header-bg`, `--assistant-header-fg`,
-   `--assistant-danger` (MyBestConsultant : `.mbc-assistant` dans `src/app/globals.css`).
+   `--assistant-danger`, et `--assistant-top-inset` (hauteur d'une barre fixe en haut du site, sous laquelle le bouton
+   déplacé reste ; 0 par défaut) (MyBestConsultant : `.mbc-assistant` dans `src/app/globals.css`). Le bouton est rond,
+   icône seule ; l'utilisateur le déplace par glisser (souris ou doigt), sa place est gardée dans le navigateur
+   (`localStorage`, clé `assistant-launcher-position`) ; un appui sans mouvement ouvre la fenêtre.
 5. Planifier la purge (`store.purgeBefore(retentionCutoff(now, jours))`) et appeler `store.deleteForUser` dans
    **chaque** chemin qui supprime un compte (MyBestConsultant : suppression par l'admin et retrait d'un membre d'équipe).
    Garder la possibilité de masquer l'assistant sans couper la purge (MyBestConsultant : `ASSISTANT_ENABLED` séparé de

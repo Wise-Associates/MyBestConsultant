@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent } from 'react'
 import { LifeBuoy, Loader2, MessageCircle, RotateCcw, Send, X } from 'lucide-react'
 import { MAX_MESSAGE_LENGTH } from '../core/rules'
 import type { HandoffOutcome, LatestResult, TurnResult } from '../core/turn'
 import type { ChatMessage } from '../core/types'
 import styles from './assistant-chat.module.css'
+import { clampOffset, isDrag, parseOffset, type LauncherOffset } from './launcher-position'
 
 // Fenêtre de l'assistant IA (bouton flottant + panneau). Portable : le site lui passe ses actions serveur (qui
 // vérifient l'utilisateur) et la stylise par ses variables --assistant-* (assistant-chat.module.css).
@@ -28,6 +29,43 @@ type Handoff = { step: 'idle' } | { step: 'confirm' } | { step: 'sending' } | { 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
 const COUNTER_FROM = Math.floor(MAX_MESSAGE_LENGTH * 0.8)
 
+/** Place du bouton déplacé, gardée dans le navigateur (d'une page et d'une visite à l'autre). */
+const POSITION_KEY = 'assistant-launcher-position'
+
+/**
+ * Décalages bornés à la fenêtre et sous la barre fixe du site : --assistant-top-inset, posée par le site hôte et héritée
+ * (lue sur le bouton lui-même, déjà dans la page quand son ref est appelé).
+ */
+function bounded(el: HTMLElement | null, next: LauncherOffset): LauncherOffset {
+  const topInset = el ? parseFloat(getComputedStyle(el).getPropertyValue('--assistant-top-inset')) || 0 : 0
+  return clampOffset(next, { width: window.innerWidth, height: window.innerHeight }, topInset)
+}
+
+function applyOffset(el: HTMLElement | null, offset: LauncherOffset | null) {
+  if (!el) return
+  el.style.right = offset ? `${offset.right}px` : ''
+  el.style.bottom = offset ? `${offset.bottom}px` : ''
+}
+
+function readSavedOffset(): LauncherOffset | null {
+  try {
+    return parseOffset(window.localStorage.getItem(POSITION_KEY))
+  } catch {
+    // Stockage du navigateur refusé : le bouton garde sa place par défaut.
+    return null
+  }
+}
+
+function saveOffset(offset: LauncherOffset | null) {
+  if (!offset) return
+  try {
+    window.localStorage.setItem(POSITION_KEY, JSON.stringify(offset))
+  } catch (err) {
+    // Stockage refusé (navigation privée, quota) : la place vaut jusqu'au rechargement de la page.
+    console.warn('[assistant] place du bouton non enregistrée', err instanceof Error ? err.message : String(err))
+  }
+}
+
 export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, send, loadLatest, handoff }: AssistantChatProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState<Loading>('idle')
@@ -47,6 +85,83 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
   const confirmRef = useRef<HTMLButtonElement>(null)
   // Le bouton d'ouverture ne reprend le focus qu'après une fermeture, pas au premier affichage de la page.
   const wasOpen = useRef(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Bouton déplacé (glisser) : décalages depuis le coin bas droit, posés directement sur le bouton (pas d'état React :
+  // aucun rendu à chaque mouvement) ; null = sa place par défaut (feuille de style). Relus du navigateur au premier
+  // affichage du bouton, réappliqués à chaque fois qu'il réapparaît (fermeture du panneau).
+  const position = useRef<LauncherOffset | null>(null)
+  const positionRead = useRef(false)
+  const drag = useRef<{ pointerId: number; x: number; y: number; start: LauncherOffset; moved: boolean } | null>(null)
+  // Le clic qui suit un glisser n'ouvre pas la fenêtre.
+  const skipClick = useRef(false)
+
+  function placeLauncher(el: HTMLButtonElement | null) {
+    launcherRef.current = el
+    if (!el) return
+    if (!positionRead.current) {
+      positionRead.current = true
+      const saved = readSavedOffset()
+      position.current = saved && bounded(el, saved)
+    }
+    applyOffset(el, position.current)
+  }
+
+  // Fenêtre redimensionnée : le bouton déplacé reste entier à l'écran.
+  useEffect(() => {
+    const onResize = () => {
+      if (!position.current) return
+      position.current = bounded(launcherRef.current ?? rootRef.current, position.current)
+      applyOffset(launcherRef.current, position.current)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  function onLauncherPointerDown(e: PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    drag.current = {
+      pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false,
+      start: { right: window.innerWidth - rect.right, bottom: window.innerHeight - rect.bottom },
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  /** Place du bouton pendant un glisser ; null tant que le pointeur n'a pas assez bougé (c'est alors un clic). */
+  function draggedOffset(e: PointerEvent<HTMLButtonElement>): LauncherOffset | null {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return null
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && !isDrag(dx, dy)) return null
+    d.moved = true
+    return bounded(e.currentTarget, { right: d.start.right - dx, bottom: d.start.bottom - dy })
+  }
+
+  function onLauncherPointerMove(e: PointerEvent<HTMLButtonElement>) {
+    const next = draggedOffset(e)
+    if (!next) return
+    position.current = next
+    applyOffset(e.currentTarget, next)
+  }
+
+  function onLauncherPointerEnd(e: PointerEvent<HTMLButtonElement>) {
+    const next = draggedOffset(e)
+    const moved = drag.current?.moved ?? false
+    drag.current = null
+    if (!moved) return
+    skipClick.current = true
+    if (next) {
+      position.current = next
+      applyOffset(e.currentTarget, next)
+    }
+    saveOffset(position.current)
+  }
+
+  function onLauncherClick() {
+    if (skipClick.current) { skipClick.current = false; return }
+    openPanel()
+  }
 
   async function load() {
     setLoading('loading')
@@ -162,11 +277,15 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
   const canHandoff = !!conversationId && messages.length > 0 && !sending
 
   return (
-    <div className={styles.root}>
+    <div ref={rootRef} className={styles.root}>
       {!open && (
-        <button ref={launcherRef} type="button" className={styles.launcher} onClick={openPanel} aria-haspopup="dialog">
-          <MessageCircle size={20} aria-hidden />
-          {/* Nom du bouton pour les lecteurs d'écran, masqué visuellement sur téléphone (bouton rond). */}
+        // Bouton rond, icône seule (2026-12-10), déplaçable par glisser à la souris ou au doigt ; un appui sans
+        // mouvement l'ouvre. Au clavier : Entrée ou Espace l'ouvrent, il reste à sa place.
+        <button ref={placeLauncher} type="button" className={styles.launcher} aria-haspopup="dialog" title={title}
+          onClick={onLauncherClick} onPointerDown={onLauncherPointerDown} onPointerMove={onLauncherPointerMove}
+          onPointerUp={onLauncherPointerEnd} onPointerCancel={onLauncherPointerEnd}>
+          <MessageCircle size={24} aria-hidden />
+          {/* Nom du bouton pour les lecteurs d'écran (l'infobulle le montre au survol). */}
           <span className={styles.launcherLabel}>{title}</span>
         </button>
       )}
