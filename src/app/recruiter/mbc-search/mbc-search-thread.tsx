@@ -20,7 +20,7 @@ export function AssistantMark() {
 export function UserBubble({ children }: { children: ReactNode }) {
   return (
     <div className="flex justify-end">
-      <p className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-line break-words"
+      <p className="max-w-[85%] sm:max-w-[min(75%,48rem)] rounded-2xl rounded-br-md px-4 py-2.5 text-sm whitespace-pre-line break-words"
         style={{ background: 'var(--color-text)', color: 'var(--color-surface)' }}>
         <span className="sr-only">Vous : </span>{children}
       </p>
@@ -38,7 +38,8 @@ export function AssistantMessage({ text, children, continued = false }: { text?:
       {/* Suite d'un message : alignée sur son texte, pleine largeur sur mobile (carte de questions lisible). */}
       {continued ? <span aria-hidden className="hidden sm:block w-8 shrink-0" /> : <AssistantMark />}
       <div className="flex-1 min-w-0 space-y-3">
-        {text && <p className="text-sm leading-relaxed pt-1.5" style={{ color: 'var(--color-text)' }}><span className="sr-only">MBC Search : </span>{text}</p>}
+        {/* Largeur de lecture : la discussion occupe toute la page depuis le 2026-12-10. */}
+        {text && <p className="text-sm leading-relaxed pt-1.5 max-w-3xl" style={{ color: 'var(--color-text)' }}><span className="sr-only">MBC Search : </span>{text}</p>}
         {children}
       </div>
     </div>

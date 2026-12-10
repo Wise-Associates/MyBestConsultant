@@ -948,9 +948,13 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
     )
   }
 
+  // Discussion, résultats et sélection sur toute la largeur à côté du menu (demande du 2026-12-10 ; avant : colonne de
+  // 896 px), jusqu'à 1920 px comme les autres pages larges. Les textes de la discussion gardent une largeur de lecture.
+  const content = 'w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8'
+
   return (
     <div className="min-h-[calc(100vh-68px)] flex flex-col" style={{ background: 'var(--color-surface)' }}>
-      <header className="px-4 sm:px-6 pt-3" style={{ borderBottom: '1px solid var(--color-border)' }}>
+      <header className="px-4 sm:px-6 lg:px-8 pt-3" style={{ borderBottom: '1px solid var(--color-border)' }}>
         <div className="flex items-center gap-3 min-h-10">
           <button type="button" onClick={() => setView('home')} disabled={busy} aria-label="Retour à l’accueil de MBC Search" title="Accueil de MBC Search"
             className="inline-flex items-center justify-center w-9 h-9 rounded-xl shrink-0 disabled:opacity-40 hover:bg-[var(--color-background)]" style={{ ...surface, color: 'var(--color-text)' }}>
@@ -1002,7 +1006,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
       <div className="flex-1 flex items-start">
         <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-180px)]">
           {notice && (
-            <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 pt-4">
+            <div className={`${content} pt-4`}>
               <ErrorNote>
                 <span className="flex-1">{notice}</span>
                 <button type="button" onClick={() => setNotice(null)} aria-label="Fermer le message" className="rounded p-0.5" style={{ color: 'var(--color-text-muted)' }}><X className="h-4 w-4" /></button>
@@ -1012,7 +1016,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
 
           {tab === 'search' ? (
             <>
-              <div className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+              <div className={`flex-1 ${content} py-6 space-y-6`}>
                 {messages.length === 0 && (
                   <div className="py-16 text-center space-y-3">
                     <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Aucune recherche en cours.</p>
@@ -1097,8 +1101,8 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
 
               {messages.length > 0 && (
                 // Marge à droite sous 1024 px : le bouton rond de l'assistant IA est fixé en bas à droite.
-                <div className="sticky bottom-0 z-10 pt-3 pb-4 px-4 sm:px-6 pr-20 lg:pr-6" style={{ background: 'var(--color-surface)' }}>
-                  <div className="max-w-3xl mx-auto">
+                <div className="sticky bottom-0 z-10 pt-3 pb-4 px-4 sm:px-6 lg:px-8 pr-20 lg:pr-8" style={{ background: 'var(--color-surface)' }}>
+                  <div className="max-w-[1920px] mx-auto">
                     <PromptBox id="mbc-composer" label="Message pour ajuster la recherche" rows={2} maxLength={QUESTION_LIMITS.message} minLength={2}
                       disabled={busy || !configured || Boolean(questions)}
                       placeholder={questions ? 'Répondez à la question ci-dessus, ou passez-la.'
@@ -1110,7 +1114,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
               )}
             </>
           ) : (
-            <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 py-6">
+            <div className={`${content} py-6`}>
               <section className="rounded-2xl overflow-hidden" style={surface} aria-label="Personnes enregistrées">
                 <p className="px-4 py-3 text-sm" style={{ color: 'var(--color-text-muted)' }}>
                   <strong style={{ color: 'var(--color-text)' }}>{savedPersons.length} personne{savedPersons.length > 1 ? 's' : ''} enregistrée{savedPersons.length > 1 ? 's' : ''}</strong>
@@ -1154,8 +1158,8 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
             </div>
           )}
 
-          <p className="max-w-4xl w-full mx-auto px-4 sm:px-6 pb-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            Source : Apollo.io. Un profil complet (nom entier, e-mail professionnel, LinkedIn, lieu, parcours) coûte un crédit Apollo ; son téléphone se demande à part, jusqu&apos;à 8 crédits de plus si un numéro est trouvé. Un profil révélé est gardé 90 jours pour votre organisation (sans second crédit) ; une personne enregistrée reste dans votre sélection jusqu&apos;à ce que vous la retiriez ; votre besoin et vos critères restent dans votre historique ; une recherche enregistrée (marque-page) garde aussi sa discussion et les personnes révélées pendant celle-ci, jusqu&apos;à ce que vous la retiriez. Utilisez ces données pour un recrutement, conformément au RGPD.
+          <p className={`${content} pb-6 text-xs`} style={{ color: 'var(--color-text-muted)' }}>
+            <span className="block max-w-4xl">Source : Apollo.io. Un profil complet (nom entier, e-mail professionnel, LinkedIn, lieu, parcours) coûte un crédit Apollo ; son téléphone se demande à part, jusqu&apos;à 8 crédits de plus si un numéro est trouvé. Un profil révélé est gardé 90 jours pour votre organisation (sans second crédit) ; une personne enregistrée reste dans votre sélection jusqu&apos;à ce que vous la retiriez ; votre besoin et vos critères restent dans votre historique ; une recherche enregistrée (marque-page) garde aussi sa discussion et les personnes révélées pendant celle-ci, jusqu&apos;à ce que vous la retiriez. Utilisez ces données pour un recrutement, conformément au RGPD.</span>
           </p>
         </div>
 
@@ -1164,7 +1168,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
         {/* Profil choisi : colonne de droite dès 1280 px, fenêtre plein écran en dessous. */}
         {active && (
           <aside aria-label="Profil choisi"
-            className="fixed inset-0 z-50 overflow-y-auto p-4 xl:sticky xl:inset-auto xl:z-auto xl:w-96 xl:shrink-0 xl:top-[68px] xl:h-[calc(100vh-68px)]"
+            className="fixed inset-0 z-50 overflow-y-auto p-4 xl:sticky xl:inset-auto xl:z-auto xl:w-96 xl:shrink-0 xl:top-[var(--site-navbar-h,68px)] xl:h-[calc(100vh-var(--site-navbar-h,68px))]"
             style={{ background: 'var(--color-background)', borderLeft: '1px solid var(--color-border)' }}>
             <ProfilePanel key={active.id} profile={active} reveal={reveals[active.id]} criteria={need.criteria} brief={need.brief} jobs={jobs}
               save={saveButton(active.id)} added={added[active.id] ?? {}} canReveal={!busy && (quotaLeft === null || quotaLeft > 0)}
