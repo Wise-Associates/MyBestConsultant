@@ -244,7 +244,7 @@ export async function updateJobStatus(jobId: string, isActive: boolean): Promise
 
 /** Champs modifiables d'une offre (action du recruteur, contrôles faits par l'appelant) ; null efface la valeur. */
 export async function updateJobFields(jobId: string, data: {
-  title: string; companyName: string | null; location: string; contractType?: Job['contractType']; remote?: Job['remote']
+  title: string; companyName: string | null; location: string; contractType: Job['contractType'] | null; remote: Job['remote'] | null
   salary: number | null; skills: string[]; description: string
 }): Promise<void> {
   const { databases } = createAdminClient()

@@ -12,8 +12,9 @@ interface JobRow {
   title: string
   companyName?: string
   location: string
-  contractType?: ContractType
-  remote?: RemoteType
+  // `null` (lu dans Appwrite) ou absent : « Non précisé ».
+  contractType?: ContractType | null
+  remote?: RemoteType | null
   salary?: number
   skills: string[]
   description: string
@@ -206,20 +207,22 @@ export function JobEditModal({ job, onClose, onSaved, save: saveAsRecruiter }: P
             <div>
               <label style={LABEL_STYLE}>Contrat</label>
               <select
-                value={form.contractType ?? 'mission'}
-                onChange={e => set('contractType', e.target.value as ContractType)}
+                value={form.contractType ?? ''}
+                onChange={e => set('contractType', (e.target.value || null) as ContractType | null)}
                 style={SELECT_STYLE}
               >
+                <option value="">Non précisé</option>
                 {CONTRACT_OPTS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
             <div>
               <label style={LABEL_STYLE}>Télétravail</label>
               <select
-                value={form.remote ?? 'hybrid'}
-                onChange={e => set('remote', e.target.value as RemoteType)}
+                value={form.remote ?? ''}
+                onChange={e => set('remote', (e.target.value || null) as RemoteType | null)}
                 style={SELECT_STYLE}
               >
+                <option value="">Non précisé</option>
                 {REMOTE_OPTS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
