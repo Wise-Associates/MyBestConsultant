@@ -3,10 +3,11 @@
 import { useState, useTransition, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, ArrowLeft, Crown, ExternalLink, Loader2, PauseCircle, PlayCircle, Save } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Crown, ExternalLink, Gauge, Loader2, PauseCircle, PlayCircle, Save } from 'lucide-react'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import type { AuditEntry } from '@/lib/admin/audit-store'
 import type { OrgAdminView } from '@/lib/admin/org-admin'
+import { usageHref } from '@/lib/ai/usage-stats'
 import { reactivateOrganisationAction, suspendOrganisationAction, transferOrganisationAction, updateOrganisationAction } from './actions'
 
 const card: CSSProperties = { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 16, padding: 20 }
@@ -230,11 +231,18 @@ export function OrgDetail({ view, audit, auditError, deletion }: { view: OrgAdmi
     <div className="min-h-full p-8 space-y-6" style={{ color: 'rgba(255,255,255,0.87)' }}>
       <AdminPageHeader title={view.name || 'Organisation'}
         description={`Organisation · créée le ${new Date(view.createdAt).toLocaleDateString('fr-FR')} · formule ${view.plan || '—'} · abonnement ${view.subscriptionStatus || '—'}`}
-        actions={view.slug ? (
-          <a href={`/${view.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm" style={{ color: 'rgba(255,255,255,0.8)' }}>
-            <ExternalLink className="h-4 w-4" aria-hidden /> Page publique
-          </a>
-        ) : undefined} />
+        actions={
+          <div className="flex items-center gap-4">
+            <Link href={usageHref(30, view.id)} className="inline-flex items-center gap-1 text-sm" style={{ color: 'rgba(255,255,255,0.8)' }}>
+              <Gauge className="h-4 w-4" aria-hidden /> Consommation IA
+            </Link>
+            {view.slug && (
+              <a href={`/${view.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm" style={{ color: 'rgba(255,255,255,0.8)' }}>
+                <ExternalLink className="h-4 w-4" aria-hidden /> Page publique
+              </a>
+            )}
+          </div>
+        } />
       <Link href="/admin/tenants" className="inline-flex items-center gap-1 text-sm" style={{ color: muted }}>
         <ArrowLeft className="h-4 w-4" aria-hidden /> Retour : organisations
       </Link>

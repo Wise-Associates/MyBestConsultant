@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { periodStart, rowFromDocument, summarizeUsage, usageDocument, usagePeriodOf, type UsageRow } from './usage-stats'
+import {
+  NO_TENANT_PARAM, periodStart, rowFromDocument, rowsOfTenant, summarizeUsage, usageDocument, usageHref, usagePeriodOf, usageTenantOf,
+  type UsageRow,
+} from './usage-stats'
 
 const row = (over: Partial<UsageRow> = {}): UsageRow => ({
   createdAt: '2026-11-26T10:00:00.000Z', feature: 'scoring-matching', module: 'matching', tenantId: 'org1', provider: 'claude',
@@ -70,5 +73,29 @@ describe('page « Consommation IA » : totaux de la période', () => {
     ])
     assert.equal(s.totals.attempts, 2)
     assert.deepEqual(s.recentFailures.map(r => r.outcome), ['timeout'])
+  })
+})
+
+describe('page « Consommation IA » : vue d’une organisation', () => {
+  it('lit l’organisation de l’adresse : identifiant, plateforme ou sans organisation ; toutes sinon', () => {
+    assert.equal(usageTenantOf('6750a1b2c3d4e5f6a7b8'), '6750a1b2c3d4e5f6a7b8')
+    assert.equal(usageTenantOf(['admin']), 'admin')
+    assert.equal(usageTenantOf(NO_TENANT_PARAM), '')
+    for (const invalid of [undefined, '', '../x', 'a'.repeat(37), '_autre', 42]) assert.equal(usageTenantOf(invalid), null)
+  })
+
+  it('construit l’adresse de la page, organisation comprise', () => {
+    assert.equal(usageHref(30, null), '/admin/ia-consommation?jours=30')
+    assert.equal(usageHref(7, 'org1'), '/admin/ia-consommation?jours=7&organisation=org1')
+    assert.equal(usageHref(90, ''), `/admin/ia-consommation?jours=90&organisation=${NO_TENANT_PARAM}`)
+    assert.equal(usageTenantOf(new URL(usageHref(90, ''), 'https://x').searchParams.get('organisation')), '')
+  })
+
+  it('ne garde que les lignes de l’organisation choisie, toutes sans choix', () => {
+    const rows = [row(), row({ tenantId: 'org2' }), row({ tenantId: '' })]
+    assert.deepEqual(rowsOfTenant(rows, 'org2').map(r => r.tenantId), ['org2'])
+    assert.deepEqual(rowsOfTenant(rows, '').map(r => r.tenantId), [''])
+    assert.equal(rowsOfTenant(rows, null).length, 3)
+    assert.equal(rowsOfTenant(rows, 'org3').length, 0)
   })
 })

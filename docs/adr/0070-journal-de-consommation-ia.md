@@ -23,7 +23,12 @@ Une ligne par **essai** d'un modèle (le modèle choisi, puis chaque repli), éc
    d'IA (revue de sécurité du 2026-11-26) ;
 3. lue par la page admin **« Consommation IA »** (`/admin/ia-consommation`, section INTELLIGENCE) : période de 7, 30 ou
    90 jours ; requêtes, replis, échecs, jetons, coût estimé, durée médiane ; tableaux par fonction, par modèle et par
-   organisation ; requêtes par jour ; 20 derniers échecs.
+   organisation ; requêtes par jour ; 20 derniers échecs. **Vue d'une organisation** (demande du 2026-12-10) : le
+   choix « Organisation » de la page, un nom du tableau « Par organisation » ou « Consommation IA » de la fiche d'une
+   organisation (`/admin/tenants/<id>`) ouvrent `?organisation=<id>` (`admin` = plateforme, `_aucune` = appels sans
+   organisation, `usageTenantOf` / `usageHref`, `usage-stats.ts`, testés) ; toute la page ne porte alors que sur ses
+   appels, avec sa part du coût de toutes les organisations. Même lecture de `llm_usage` (aucune requête de plus, aucun
+   attribut ni index).
 
 Contenu d'une ligne (`LlmUsageRecord`, `src/lib/ai/usage.ts`) : fonction (`feature`, kebab-case), ligne de Config IA
 (`module`), organisation (`tenantId`), fournisseur et modèle, résultat (`ok`, `http-<statut>`, `timeout`, `unreachable`,

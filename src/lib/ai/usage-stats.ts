@@ -1,3 +1,4 @@
+import { isDocumentId } from '@/lib/ao/access'
 import type { LlmUsageRecord } from './usage'
 
 // Totaux de la page admin « Consommation IA » (ADR 0070), calculés sur les lignes de `llm_usage` de la période. Règles
@@ -47,6 +48,29 @@ export type UsagePeriod = (typeof USAGE_PERIODS)[number]
 export function usagePeriodOf(value: unknown): UsagePeriod {
   const n = Number(Array.isArray(value) ? value[0] : value)
   return (USAGE_PERIODS as readonly number[]).includes(n) ? n as UsagePeriod : 30
+}
+
+/**
+ * Valeur de `?organisation=` pour les appels sans organisation (candidats, visiteurs : `tenantId` vide). Jamais un
+ * identifiant Appwrite, qui ne commence pas par « _ ».
+ */
+export const NO_TENANT_PARAM = '_aucune'
+
+/**
+ * Organisation choisie dans l'adresse de la page : son identifiant (« admin » = plateforme, `''` = sans organisation),
+ * `null` = toutes (paramètre absent, vide ou qui n'est pas un identifiant).
+ */
+export function usageTenantOf(value: unknown): string | null {
+  const v = Array.isArray(value) ? value[0] : value
+  if (v === NO_TENANT_PARAM) return ''
+  return isDocumentId(v) ? v : null
+}
+
+/** Adresse de la page pour une période et une organisation (`null` : toutes). */
+export function usageHref(period: UsagePeriod, tenant: string | null): string {
+  const params = new URLSearchParams({ jours: String(period) })
+  if (tenant !== null) params.set('organisation', tenant === '' ? NO_TENANT_PARAM : tenant)
+  return `/admin/ia-consommation?${params}`
 }
 
 /** Début de la période : minuit UTC il y a `days - 1` jours (le jour en cours compte). */
@@ -148,6 +172,10 @@ function groupBy(rows: UsageRow[], keyOf: (r: UsageRow) => string): UsageGroup[]
 
 /** Clé d'un modèle dans les tableaux : « fournisseur · modèle » (« claude · claude-sonnet-5-5 »). */
 export const modelKey = (r: Pick<UsageRow, 'provider' | 'model'>) => (r.model ? `${r.provider} · ${r.model}` : r.provider)
+
+/** Lignes d'une organisation (`''` : sans organisation ; `null` : toutes). */
+export const rowsOfTenant = (rows: UsageRow[], tenant: string | null): UsageRow[] =>
+  tenant === null ? rows : rows.filter(r => r.tenantId === tenant)
 
 /** Totaux de la période `[start, now]`, jour par jour en UTC (jours sans appel compris). */
 export function summarizeUsage(rows: UsageRow[], start: Date, now: Date): UsageSummary {
