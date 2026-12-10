@@ -332,10 +332,13 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
 
       <style>{`
         /* Logo, barre et espace réservé dessous d'après « Hauteur du logo » de /admin/header (navbar-size.ts, nombres
-           bornés). Sur téléphone, barre de 68 px ; à partir de 768 px, elle grandit avec le logo. */
+           bornés). Sur téléphone, barre de 68 px ; à partir de 768 px, elle grandit avec le logo. --site-navbar-h :
+           hauteur réelle de la barre, lue par le menu latéral du recruteur (2026-12-10 : son bas restait sous l'écran). */
+        :root { --site-navbar-h: ${NAVBAR_BASE_HEIGHT}px; }
         .mbc-site-navbar-h { height: ${NAVBAR_BASE_HEIGHT}px; }
         .mbc-site-logo { height: ${size.mobileLogo}px; }
         @media (min-width: 768px) {
+          :root { --site-navbar-h: ${size.bar}px; }
           .mbc-site-navbar-h { height: ${size.bar}px; }
           .mbc-site-logo { height: ${size.logo}px; }
         }

@@ -92,8 +92,13 @@ const PAGE_LABELS: [RegExp, string][] = [
 /** Nom de la page `url` dans « Retour : <nom> » : la rubrique du sous-menu, ou la page de détail. */
 export function recruiterPageLabel(url: string): string {
   const path = pathOf(url)
-  // L'onglet « Vivier général » de /recruiter/vivier est gardé dans l'adresse (vivier-tabs.tsx).
-  if (path === '/recruiter/vivier' && new URLSearchParams(url.split('?')[1]?.split('#')[0] ?? '').get('vue') === 'general') return 'Vivier général'
+  // L'onglet de /recruiter/vivier est gardé dans l'adresse (vivier-tabs.tsx) : « Viviers par offre » depuis le
+  // 2026-12-10 (le vivier général est la vue par défaut), « Vivier général » pour les liens écrits avant.
+  if (path === '/recruiter/vivier') {
+    const vue = new URLSearchParams(url.split('?')[1]?.split('#')[0] ?? '').get('vue')
+    if (vue === 'general') return 'Vivier général'
+    if (vue === 'offres') return 'Viviers par offre'
+  }
   const section = RECRUITER_SECTIONS.find(s => s.href === path)
   if (section) return section.label
   return PAGE_LABELS.find(([pattern]) => pattern.test(path))?.[1] ?? 'Page précédente'

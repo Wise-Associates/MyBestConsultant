@@ -15,6 +15,11 @@ import { RecruiterShell } from '@/components/recruiter/recruiter-sidebar'
 import { SIDEBAR_COOKIE } from '@/lib/recruiter-nav'
 import { RecruiterTrailRecorder } from '@/components/recruiter/back-link'
 
+// « Modèle CV » s'ouvre depuis le menu de l'organisation sur n'importe quelle page de l'espace (2026-12-10) : son dépôt
+// (cartographie par l'IA, deux réponses de 120 s) prend la durée maximale de la page où il est lancé. Valeur des pages
+// qui en fixent une ; sans effet sur le VPS, appliquée par les plateformes qui la lisent (previews Vercel).
+export const maxDuration = 300
+
 export default async function RecruiterLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')

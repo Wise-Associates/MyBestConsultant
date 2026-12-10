@@ -12,7 +12,7 @@ const card = { background: 'var(--color-surface)', border: '1px solid var(--colo
 // l'espace recruteur (2026-11-13) et blanches translucides sur le bandeau sombre des pages d'aide candidat.
 const onHero = { background: 'color-mix(in srgb, var(--hero-fg) 11%, transparent)' }
 
-/** Bandeau des rubriques (Reporting, Vivier, Annonces, Équipe, Entretiens…), clair dans l'espace recruteur. */
+/** Bandeau des rubriques (Reporting, vivier d'une offre, Annonces, Équipe, Entretiens…), clair dans l'espace recruteur. */
 function HeroSkeleton() {
   return (
     <div style={{ background: 'var(--hero-bg)' }}>
@@ -136,6 +136,94 @@ export function SectionPageSkeleton({ content = 'list' }: { content?: 'list' | '
             </div>
           </>
         )}
+      </div>
+    </SkeletonRegion>
+  )
+}
+
+/**
+ * Viviers (`/recruiter/vivier`, 2026-12-10) : même structure que la page — titre et onglets sur une ligne, bloc d'import
+ * (zone de dépôt, bouton, trois chiffres), barre d'outils, puis les cartes du vivier général (2 puis 3 colonnes selon la
+ * largeur disponible). À changer avec page.tsx, vivier-tabs.tsx et vivier-client.tsx.
+ */
+export function VivierSkeleton() {
+  return (
+    <SkeletonRegion label="Chargement des viviers…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
+      <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex-1 basis-80 min-w-0 space-y-2">
+            <Skeleton className="h-8 w-36" />
+            <Skeleton className="h-3.5 w-full max-w-xl" />
+          </div>
+          <Skeleton className="h-13 w-full sm:w-80 rounded-xl" />
+        </div>
+
+        <div className="rounded-2xl p-2 flex flex-col xl:flex-row gap-2" style={card}>
+          <div className="flex-1 min-w-0 rounded-xl px-5 py-6 sm:px-8 sm:py-7 flex flex-wrap items-center gap-5 sm:gap-7"
+            style={{ border: '2px dashed var(--color-border)' }}>
+            <Skeleton className="w-16 h-16 rounded-2xl shrink-0" />
+            <div className="flex-1 basis-64 min-w-0 space-y-2.5">
+              <Skeleton className="h-6 w-64 max-w-full" />
+              <Skeleton className="h-3.5 w-full max-w-2xl" />
+              <Skeleton className="h-3.5 w-4/5 max-w-xl" />
+            </div>
+            <Skeleton className="h-14 w-full sm:w-52 rounded-xl shrink-0" />
+          </div>
+          <div className="grid grid-cols-3 gap-2 xl:w-80 shrink-0">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="rounded-xl p-4 space-y-2" style={{ background: 'var(--color-background)' }}>
+                <Skeleton className="h-7 w-8" />
+                <Skeleton className="h-3 w-full max-w-20" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Skeleton className="h-4 w-40" />
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-10 w-52 rounded-xl" />
+            <Skeleton className="h-10 w-44 rounded-xl" />
+            <Skeleton className="h-10 w-56 rounded-xl" />
+            <Skeleton className="h-10 w-36 rounded-xl" />
+          </div>
+        </div>
+
+        <div className="@container">
+          <div className="grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="rounded-3xl p-5 space-y-3" style={card}>
+                <div className="flex items-start gap-3.5">
+                  {/* Avatar des cartes : cercle de 52 px dans une case de 80 px (CandidateAvatar). */}
+                  <div className="w-20 h-20 shrink-0 flex items-center justify-center">
+                    <Skeleton className="w-13 h-13" style={{ borderRadius: '9999px' }} />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2 pt-2">
+                    <Skeleton className="h-4 w-3/5" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                    <Skeleton className="h-3 w-2/5" />
+                  </div>
+                </div>
+                <Skeleton className="h-5 w-24 rounded-full" />
+                <div className="space-y-2">
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="h-3.5 w-11/12" />
+                </div>
+                <div className="flex gap-1.5">
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="h-5 w-20 rounded-full" />
+                  <Skeleton className="h-5 w-14 rounded-full" />
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <Skeleton className="h-8 w-32 rounded-xl" />
+                  <Skeleton className="h-8 w-24 rounded-xl" />
+                  <span className="flex-1" />
+                  <Skeleton className="h-8 w-8 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </SkeletonRegion>
   )

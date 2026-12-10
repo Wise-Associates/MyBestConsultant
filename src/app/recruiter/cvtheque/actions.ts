@@ -12,7 +12,7 @@ import { cvExportErrorName, isCvExportStorageConfigured, loadCvExportVersions, t
 import { getEsnTemplateInfo } from '@/lib/cv-export/templates'
 import { CANDIDATE_ID } from '@/lib/cv-export/stored'
 import { templateUploadDenial } from '@/lib/cv-export/access'
-import { organisationName, takeTemplateSlot } from '@/lib/cv-export/recruiter'
+import { organisationName, recruiterCvExportAccess, takeTemplateSlot, type CvExportAccess } from '@/lib/cv-export/recruiter'
 import { readTemplateUpload, removeTemplate, saveUploadedTemplate } from '@/lib/cv-export/template-upload'
 
 async function requireRecruiter() {
@@ -78,6 +78,20 @@ export async function saveRecruiterCvTemplate(formData: FormData): Promise<{ err
   const res = await saveUploadedTemplate({ tenantId: current.tenantId, esn, files, uploadedBy: current.user.userId, now })
   if (!res.error) revalidateTemplatePages()
   return res
+}
+
+/**
+ * État du modèle CV pour la fenêtre « Modèle CV » du menu de l'organisation (bas du menu du recruteur, 2026-12-10) : lu
+ * à l'ouverture du menu, pas à chaque page. `storage` false : dépôt non configuré (variables CV_TEMPLATES absentes).
+ */
+export async function getRecruiterCvTemplateState(): Promise<
+  { template: CvExportAccess['template']; storage: boolean; uploadDenied: string | null } | { error: string }
+> {
+  const current = await recruiterOfSession()
+  if (!current) return { error: RECRUITER_SESSION_EXPIRED }
+  const { access, error } = await recruiterCvExportAccess(current.user)
+  if (error) return { error }
+  return { template: access?.template ?? null, storage: access !== null, uploadDenied: access?.uploadDenied ?? null }
 }
 
 /** Retire le modèle de l'organisation : « Format ESN » disparaît de sa CV Thèque ; les versions enregistrées restent. */
