@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react'
 import { WEEKS_SHOWN, type DashboardSummary } from '@/lib/recruiter-dashboard'
 
-// Indicateurs du haut du tableau de bord : quatre chiffres séparés par un filet, calculés sur toutes les offres et
-// candidatures de l'organisation (recruiter-dashboard.ts).
+// Indicateurs du haut du tableau de bord : trois chiffres séparés par un filet, calculés sur toutes les offres et
+// candidatures de l'organisation (recruiter-dashboard.ts). « Score moyen IA » retiré le 2026-12-11 (demande de
+// l'utilisateur) ; sous 1024 px, le troisième prend toute la largeur. Squelette de chargement : DashboardSkeleton.
 
 const cellStyle: CSSProperties = { background: 'var(--color-surface)' }
 const muted: CSSProperties = { color: 'var(--color-text-muted)' }
@@ -18,7 +19,7 @@ export function DashboardStats({ summary }: { summary: DashboardSummary }) {
   const lastWeek = apps.weekly[apps.weekly.length - 1]
   const peak = Math.max(1, ...apps.weekly)
   return (
-    <section aria-label="Indicateurs clés" className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-[20px] overflow-hidden"
+    <section aria-label="Indicateurs clés" className="grid grid-cols-2 lg:grid-cols-3 gap-px rounded-[20px] overflow-hidden"
       style={{ background: 'var(--color-border)', border: '1px solid var(--color-border)' }}>
       <div className={cell} style={cellStyle}>
         <p className={label} style={muted}>Offres en ligne</p>
@@ -44,22 +45,7 @@ export function DashboardStats({ summary }: { summary: DashboardSummary }) {
         </div>
       </div>
 
-      <div className={cell} style={cellStyle}>
-        <p className={label} style={muted}>Score moyen IA</p>
-        <p className={value} style={{ color: 'var(--color-text)' }}>
-          {apps.avgScore ?? '—'}{apps.avgScore !== null && <span className="text-sm sm:text-base font-medium" style={muted}>/100</span>}
-        </p>
-        {apps.avgScore !== null && (
-          <div aria-hidden className="h-1.5 rounded-full my-0.5" style={{ background: 'color-mix(in srgb, var(--color-primary) 18%, transparent)' }}>
-            <div className="h-1.5 rounded-full" style={{ width: `${apps.avgScore}%`, background: 'var(--color-primary)' }} />
-          </div>
-        )}
-        <p className={note} style={muted}>
-          {apps.scored > 0 ? `sur ${count(apps.scored, 'candidature analysée', 'candidatures analysées')}` : 'Aucune candidature analysée'}
-        </p>
-      </div>
-
-      <div className={cell} style={cellStyle}>
+      <div className={`${cell} col-span-2 lg:col-span-1`} style={cellStyle}>
         <p className={label} style={muted}>Taux de sélection</p>
         <p className={value} style={{ color: 'var(--color-text)' }}>
           {apps.selectionRate ?? '—'}{apps.selectionRate !== null && <span className="text-sm sm:text-base font-medium" style={muted}> %</span>}

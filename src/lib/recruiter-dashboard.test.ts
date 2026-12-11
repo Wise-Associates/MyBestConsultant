@@ -54,7 +54,7 @@ describe('indicateurs du tableau de bord', () => {
     assert.deepEqual(summarize(jobs, [], keys, now).jobs, { total: 142, online: 140, offline: 2 })
   })
 
-  it('calcule candidatures, semaines, score, taux de sélection et nouvelles', () => {
+  it('calcule candidatures, semaines, taux de sélection et nouvelles', () => {
     const byJob = [
       [app('pending', 0.5, 90), app('pending', 3), app('accepted', 8, 70)],
       [app('rejected', 20, 40), app('pending', 100)],
@@ -64,8 +64,6 @@ describe('indicateurs du tableau de bord', () => {
     assert.equal(applications.total, 6)
     // Semaine 0 = les 7 derniers jours (3 candidatures), semaine 1 (8 j), semaine 2 (20 j) ; 100 j est hors graphique.
     assert.deepEqual(applications.weekly, [0, 0, 0, 0, 0, 1, 1, 3])
-    assert.equal(applications.scored, 3)
-    assert.equal(applications.avgScore, 67)
     assert.equal(applications.accepted, 1)
     assert.equal(applications.selectionRate, 17)
     assert.equal(applications.new, 3)
@@ -74,7 +72,6 @@ describe('indicateurs du tableau de bord', () => {
 
   it('n\'invente aucun chiffre sans candidature', () => {
     const { applications } = summarize([{ isActive: true }], [], keys, now)
-    assert.equal(applications.avgScore, null)
     assert.equal(applications.selectionRate, null)
     assert.deepEqual(applications.weekly, [0, 0, 0, 0, 0, 0, 0, 0])
   })
