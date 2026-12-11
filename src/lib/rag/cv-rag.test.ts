@@ -42,7 +42,6 @@ function source(overrides: Partial<RagSource> = {}, sourceOverrides: Partial<Non
   return {
     id: CL_ID,
     kind: 'candidate',
-    classificationTenantId: '',
     model: 'gpt-4o-mini',
     storedSourceKey: 'f:file1',
     classification: CLASSIFICATION,
@@ -54,20 +53,34 @@ function source(overrides: Partial<RagSource> = {}, sourceOverrides: Partial<Non
     ...overrides,
   }
 }
-const platformVivier = (o: Partial<RagSource> = {}, so: Partial<NonNullable<RagSource['source']>> = {}) =>
-  source({ kind: 'vivier', classificationTenantId: 'admin', ...o }, { role: undefined, tenantId: 'admin', ...so })
+/** CV du vivier de l'organisation `tenantId` (« admin » : la plateforme). */
+const vivier = (tenantId: string, o: Partial<RagSource> = {}, so: Partial<NonNullable<RagSource['source']>> = {}) =>
+  source({ kind: 'vivier', ...o }, { role: undefined, tenantId, ...so })
 
 describe('ragExclusion', () => {
   it('expose un candidat inscrit, classé par l\'IA, à jour, qui accepte d\'être contacté', () => {
     assert.equal(ragExclusion(source()), null)
   })
 
-  it('expose un CV du vivier de la plateforme, jamais celui d\'une organisation cliente', () => {
-    assert.equal(ragExclusion(platformVivier()), null)
-    assert.equal(ragExclusion(platformVivier({ classificationTenantId: 'org1' }, { tenantId: 'org1' })), 'out_of_scope')
-    // Les deux organisations doivent dire « plateforme » : une seule ne suffit pas.
-    assert.equal(ragExclusion(platformVivier({}, { tenantId: 'org1' })), 'out_of_scope')
-    assert.equal(ragExclusion(platformVivier({ classificationTenantId: 'org1' })), 'out_of_scope')
+  it('expose les CV de tous les viviers : celui de la plateforme et ceux des organisations clientes', () => {
+    assert.equal(ragExclusion(vivier('admin')), null)
+    assert.equal(ragExclusion(vivier('org1')), null)
+  })
+
+  it('écarte un CV du vivier sans organisation (personne ne le voit dans MBC)', () => {
+    assert.equal(ragExclusion(vivier('')), 'no_organisation')
+  })
+
+  it('écarte un CV dont aucun nom n\'est connu : rien ne serait retiré de ses textes (profil pas encore extrait)', () => {
+    assert.equal(ragExclusion(vivier('org1', {}, { names: [] })), 'no_name')
+    assert.equal(ragExclusion(source({}, { names: [] })), 'no_name')
+    assert.equal(ragExclusion(vivier('org1', {}, { names: ['Camille Martinez'] })), null)
+  })
+
+  it('applique aux CV des viviers les mêmes règles de classification', () => {
+    assert.equal(ragExclusion(vivier('org1', { model: 'rules-v1' })), 'classified_by_rules')
+    assert.equal(ragExclusion(vivier('org1', {}, { currentSourceKey: 'f:file2' })), 'stale')
+    assert.equal(ragExclusion(vivier('org1', { source: null })), 'source_missing')
   })
 
   it('écarte un profil candidat que la personne n\'a pas créé (CV d\'un vivier ajouté au funnel)', () => {
@@ -298,7 +311,13 @@ describe('buildCvRagDocument', () => {
   it('dit qu\'un candidat sans réponse sur sa recherche est en recherche, comme la CV Thèque ; un CV du vivier, inconnu', () => {
     assert.equal(doc.metadata.openToWork, true)
     assert.equal(buildCvRagDocument(source({}, { openToWork: false }), OPTIONS).metadata.openToWork, false)
-    assert.equal(buildCvRagDocument(platformVivier(), OPTIONS).metadata.openToWork, null)
+    assert.equal(buildCvRagDocument(vivier('admin'), OPTIONS).metadata.openToWork, null)
+  })
+
+  it('donne l\'organisation d\'un CV du vivier (le lecteur ne le montre qu\'à elle), aucune à un candidat de la base', () => {
+    assert.equal(doc.metadata.organisationId, null)
+    assert.equal(buildCvRagDocument(vivier('admin'), OPTIONS).metadata.organisationId, 'admin')
+    assert.equal(buildCvRagDocument(vivier('org1'), OPTIONS).metadata.organisationId, 'org1')
   })
 })
 

@@ -1,6 +1,6 @@
 # 0069 — API des CV pour un matching par recherche sémantique (RAG)
 
-- Statut : accepté
+- Statut : accepté ; périmètre élargi le 2026-12-11 (tous les viviers, voir l'addendum)
 - Date : 2026-12-09
 
 ## Contexte
@@ -120,3 +120,59 @@ indépendantes (sécurité, code, échecs silencieux, script de données), le m�
 - **Retour arrière** : retirer `RAG_API_TOKEN` (la route refuse tout) ou revenir sur le code. Profils écrits par
   `cv:profiles` : `cvProfileJson` des identifiants journalisés « écrit … », restauré depuis la sauvegarde (même format
   que ceux du dépôt, rien d'autre n'est modifié).
+
+## Addendum du 2026-12-11 — CV de tous les viviers
+
+**Contexte.** Vérification en production le 2026-12-11 avec le jeton : 122 CV servis, tous des candidats de la base,
+pour 1 011 à 1 099 classifications lues ; l'utilisateur en attendait plus de 400. Les CV des viviers des
+organisations clientes (raison `out_of_scope`) étaient exclus par décision du 2026-12-09 ; la part de chaque raison en
+production n'a pas été relevée (elle est dans les journaux : `[rag] page servie : … non exposés : …`). Sur DEV, avec
+ce changement : 131 CV servis au lieu de 106 (105 candidats, 26 CV des viviers de 2 organisations clientes), aucun
+e-mail, téléphone ni lien dans les textes et métadonnées.
+
+**Décision de l'utilisateur (2026-12-11)** : « tous les CV des viviers doivent aussi être inclus ». Puis, à la question
+de les distinguer : chaque CV du vivier porte son organisation.
+
+1. `ragExclusion` (`cv-rag.ts`) expose le CV de **tout vivier**, celui de la plateforme et ceux des organisations
+   clientes, vivier général et viviers des offres. L'organisation est lue sur le CV (`vivier_cvs.tenantId`), plus sur sa
+   classification. Seule exclusion propre aux viviers : un CV **sans organisation** (`no_organisation`, attribut
+   facultatif dans la structure), que personne ne voit dans MBC. La raison `out_of_scope` disparaît des journaux.
+2. **`metadata.organisationId`** sur chaque document : l'organisation du vivier (« admin » : la plateforme), `null` pour
+   un candidat de la base. Remplace la règle « jamais d'identifiant d'organisation » de la décision 6 : sans elle, le
+   lecteur ne pourrait pas tenir le vivier d'une organisation à l'écart des autres (même choix que les AO, ADR 0071).
+   **`RAG_FORMAT_VERSION` passe à 2** (revue de sécurité du jour) : un document `vivier` désignait le vivier de la
+   plateforme, il désigne maintenant un CV réservé à son `organisationId` ; un lecteur écrit pour la version 1 les
+   traiterait comme partagés. Empreinte de chaque document changée une fois, pas celle des textes.
+3. **CV sans nom connu écarté** (`no_name`, revue de sécurité du jour) : sans nom, `buildCvRagDocument` ne retire rien
+   des textes, ni la société d'un indépendant (« Dupont Conseil ») ; cas d'un CV du vivier dont le profil n'a pas été
+   extrait (en file, en échec, ancien), qui revient une fois son profil extrait (`cv:profiles`, « Analyser à nouveau »).
+   Règle appliquée à tous les CV ; pas une anomalie (un arriéré ne fait pas refuser les pages).
+4. Inchangé : les profils candidats créés par « Ajouter dans le funnel » (`not_registered`) restent écartés, ce sont
+   des copies d'un CV de vivier, exposé lui-même ; mêmes règles de classification (par les règles, périmée, vide) pour
+   tous les CV.
+5. `npm run cv:profiles` suit le même périmètre : CV de tous les viviers dont le profil a été créé ; consommation de
+   l'IA notée au nom de l'organisation du CV (ADR 0070), l'appel restant aux frais de la plateforme.
+
+**Conséquences.**
+
+- **Données des organisations clientes** : les CV d'un vivier sont importés par l'organisation cliente, pour son
+  recrutement. Les donner au système RAG de Wise Associates est un traitement de plus de ces données personnelles :
+  à couvrir par le contrat ou les conditions d'utilisation des organisations et par le registre des traitements avant
+  la mise en production. Le lecteur doit filtrer sur `organisationId` : un CV du vivier d'une organisation n'est montré
+  qu'à elle (« admin » : à la plateforme).
+- **Refus de contact** : un CV du vivier n'a pas de refus de contact (l'attribut n'existe que sur les profils
+  candidats) ; un candidat qui a refusé d'être contacté reste exposé par les copies de son CV dans les viviers.
+- **Volume** : plus de CV par page (jusqu'à `limite`) et une lecture des CV du vivier par page, comme avant pour
+  la plateforme ; le nombre servi en production dépend des autres raisons d'exclusion.
+- **Anomalies** : une classification restée après la suppression de son CV du vivier (suppression de la classification
+  en échec) devient `source_missing` (journalisée). Au-delà de la moitié d'une page de 10 CV ou plus, la page est
+  refusée (500). Avant la mise en production : `npm run cv:classify -- .env --prod` (simulation) compte ces restes
+  (« classifications sans CV à effacer ») ; `--apply` les efface, et classe aussi les CV qui ne le sont pas (appels
+  d'IA).
+- **Mise en place**, dans cet ordre : 1. le lecteur filtre sur `organisationId` (CV du vivier d'une organisation
+  montré à elle seule ; « admin » : la plateforme) et accepte `formatVersion` 2 — **avant** le déploiement, sinon les
+  viviers des organisations clientes seraient mélangés dès son parcours suivant ; 2. contrat ou conditions des
+  organisations et registre des traitements à jour ; 3. déployer (aucune structure ni variable nouvelle) ; 4.
+  `cv:profiles` (simulation, `--apply` par lots) pour les CV des viviers sans profil extrait.
+- **Retour arrière** : revenir sur ce changement ; le lecteur retire de son index les CV des viviers au parcours
+  suivant.

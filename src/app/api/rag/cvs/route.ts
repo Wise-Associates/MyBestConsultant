@@ -6,8 +6,8 @@ import { loadCvRagPage } from '@/lib/rag/cv-rag-store'
 import { ragAccessRefusal, ragJson as json } from '@/lib/rag/rag-auth'
 import { RagCursorExpired, RagNothingToServe } from '@/lib/rag/rag-page'
 
-// CV prêts pour un matching par recherche sémantique (RAG), ADR 0069 : base candidats et vivier de la plateforme, sans
-// identité, par pages (`?curseur=<nextCursor>&limite=1..100`). Lu par un système de Wise Associates avec
+// CV prêts pour un matching par recherche sémantique (RAG), ADR 0069 : base candidats et CV de tous les viviers (chacun
+// avec son organisation, addendum du 2026-12-11), sans identité, par pages (`?curseur=<nextCursor>&limite=1..100`). Lu par un système de Wise Associates avec
 // `Authorization: Bearer $RAG_API_TOKEN` (32 caractères au moins, propre aux routes /api/rag : CV, AO et offres,
 // ADR 0071). Identifiants et curseurs dérivés de `RAG_ID_KEY`, que le lecteur n'a pas. Synchronisation complète :
 // parcourir toutes les pages ; un CV absent du parcours est à retirer de l'index (compte supprimé, refus d'être contacté,

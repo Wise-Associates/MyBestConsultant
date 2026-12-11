@@ -1,7 +1,8 @@
 #!/usr/bin/env -S npx tsx
 // Profils de CV extraits après coup (ADR 0069) : les CV exposés à l'API RAG — candidats inscrits par eux-mêmes qui
-// acceptent d'être contactés, CV du vivier de la plateforme dont le profil a été créé — dont le profil n'a jamais été
-// extrait (expériences, formation, langues) le sont par l'extraction habituelle (extractCvProfile, modèle par défaut de
+// acceptent d'être contactés, CV de tous les viviers (plateforme et organisations clientes, depuis le 2026-12-11) dont
+// le profil a été créé — dont le profil n'a jamais été extrait (expériences, formation, langues) le sont par
+// l'extraction habituelle (extractCvProfile, modèle par défaut de
 // Config IA et sa chaîne de repli, 90 s par réponse). Compétences et résumé saisis par le candidat sont gardés
 // (mergeBackfilledProfile). Idempotent : un profil déjà extrait n'est pas refait, même sans expérience.
 //   npm run cv:profiles -- .env.dev                       → compte ce qui serait fait, aucun appel d'IA, ne modifie rien
@@ -83,34 +84,35 @@ type Item = { collection: string; bucket: string; id: string; label: Label }
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /**
- * Le document est-il (encore) dans le périmètre ? Candidat : rôle candidat, contact accepté, un CV. CV du vivier : celui
- * de la plateforme, avec un CV, profil créé (ni en file ni en échec : la file des profils et « Analyser à nouveau »
- * s'en chargent, ADR 0067). L'inscription du candidat est vérifiée une fois, au début.
+ * Le document est-il (encore) dans le périmètre ? Candidat : rôle candidat, contact accepté, un CV. CV du vivier : d'une
+ * organisation (la plateforme comprise), avec un CV, profil créé (ni en file ni en échec : la file des profils et
+ * « Analyser à nouveau » s'en chargent, ADR 0067). L'inscription du candidat est vérifiée une fois, au début.
  */
 function inScope(label: Label, doc: Record<string, unknown>): boolean {
   if (!str(doc.cvFileId)) return false
   return label === 'candidat'
     ? doc.role === 'candidate' && doc.optedOutOfOutreach !== true
-    : doc.tenantId === PLATFORM_TENANT_ID && !str(doc.profileStatus)
+    : !!str(doc.tenantId) && !str(doc.profileStatus)
 }
 
 const [profiles, viviers] = await Promise.all([
   listAllDocuments(databases, DB_ID, COLLECTIONS.USERS, [Query.equal('role', 'candidate'), Query.select(['$id', 'userId', 'email', 'role', 'cvFileId', 'cvProfileJson', 'optedOutOfOutreach'])]),
-  listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [Query.equal('tenantId', PLATFORM_TENANT_ID), Query.select(['$id', 'tenantId', 'cvFileId', 'cvProfileJson', 'profileStatus'])]),
+  listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [Query.select(['$id', 'tenantId', 'cvFileId', 'cvProfileJson', 'profileStatus'])]),
 ])
 const registered = await registeredCandidateIds(users, profiles)
 const candidates = profiles.filter(d => inScope('candidat', d) && registered.has(d.$id))
-const platformCvs = viviers.filter(d => inScope('vivier', d))
+const vivierCvs = viviers.filter(d => inScope('vivier', d))
 const todo: Item[] = [
   ...candidates.filter(d => needsProfileExtraction(d.cvProfileJson))
     .map(d => ({ collection: COLLECTIONS.USERS, bucket: BUCKETS.CVS, id: d.$id, label: 'candidat' as const })),
-  ...platformCvs.filter(d => needsProfileExtraction(d.cvProfileJson))
+  ...vivierCvs.filter(d => needsProfileExtraction(d.cvProfileJson))
     .map(d => ({ collection: COLLECTIONS.VIVIER_CVS, bucket: BUCKETS.VIVIER_CVS, id: d.$id, label: 'vivier' as const })),
 ]
 const planned = todo.slice(0, Number.isFinite(limit) ? limit : todo.length)
 
-console.log(`Projet ${env.APPWRITE_PROJECT_ID} — ${candidates.length} candidats inscrits avec CV (contact accepté), ${platformCvs.length} CV du vivier de la plateforme.`)
-console.log(`Profils à extraire : ${todo.length}${planned.length < todo.length ? ` (${planned.length} avec --limit)` : ''} · déjà extraits : ${candidates.length + platformCvs.length - todo.length}`)
+const platformCount = vivierCvs.filter(d => d.tenantId === PLATFORM_TENANT_ID).length
+console.log(`Projet ${env.APPWRITE_PROJECT_ID} — ${candidates.length} candidats inscrits avec CV (contact accepté), ${vivierCvs.length} CV des viviers (${platformCount} de la plateforme, ${vivierCvs.length - platformCount} des organisations clientes).`)
+console.log(`Profils à extraire : ${todo.length}${planned.length < todo.length ? ` (${planned.length} avec --limit)` : ''} · déjà extraits : ${candidates.length + vivierCvs.length - todo.length}`)
 console.log('(Un CV sans texte lisible — PDF scanné — reste dans « à extraire » : il est ignoré sans frais à chaque passage.)')
 if (!apply) {
   console.log('Simulation : rien n\'est modifié, aucun appel d\'IA. Ajoutez --apply pour le faire.')
@@ -159,7 +161,8 @@ async function processItem(item: Item): Promise<Outcome> {
   const fileId = str(before.cvFileId)
   // extractCvProfile rend null sans dire pourquoi : un CV sans texte (PDF scanné) s'arrête avant l'IA, sans frais, et
   // ne compte pas comme une panne ; sinon l'IA n'a pas répondu ou sa réponse était illisible.
-  const profile = await extractCvProfile(fileId, item.bucket, item.label === 'vivier' ? PLATFORM_TENANT_ID : '', { timeoutMs: AI_TIMEOUT_MS })
+  // Consommation de l'IA notée au nom de l'organisation du CV du vivier (ADR 0070).
+  const profile = await extractCvProfile(fileId, item.bucket, item.label === 'vivier' ? str(before.tenantId) : '', { timeoutMs: AI_TIMEOUT_MS })
   if (!profile) return (await readCvForScoring(fileId, item.bucket)) ? OUTCOME.aiFailed : OUTCOME.scanned
   // Relu juste avant l'écriture : un CV remplacé (son profil serait celui de l'ancien) ou un profil complété entre-temps
   // n'est pas écrasé. Reste une fenêtre de quelques millisecondes : Appwrite 1.7 n'a pas d'écriture conditionnelle.
