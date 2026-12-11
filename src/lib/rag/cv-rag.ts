@@ -1,18 +1,21 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac } from 'node:crypto'
 import { replaceNames, words } from '@/lib/ao/name-match'
-import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { CLASSIFICATION_VERSION, EDUCATION_LEVELS, JOB_FAMILIES, LANGUAGE_LEVELS, SECTORS, type CvClassification } from '@/lib/cv-classification'
 import { cvTextForScoring } from '@/lib/match-scoring'
 
 // CV exposés à un système de matching par recherche sémantique (RAG), ADR 0069 : règles pures, testées dans
 // cv-rag.test.ts. Un document par CV = la classification (ADR 0044) jointe aux expériences du profil extrait du CV
 // (`cvProfileJson`), découpé en textes prêts à être vectorisés (un profil, une expérience par texte). Décisions de
-// l'utilisateur du 2026-12-09 : base candidats et vivier de la plateforme seulement, aucune identité (ni nom, ni e-mail,
-// ni téléphone, ni lien, ni identifiant interne), employeurs et clients gardés ; les vecteurs sont calculés par le
-// système qui lit l'API.
+// l'utilisateur du 2026-12-09 : aucune identité (ni nom, ni e-mail, ni téléphone, ni lien, ni identifiant interne),
+// employeurs et clients gardés ; les vecteurs sont calculés par le système qui lit l'API. Périmètre élargi le 2026-12-11
+// (avant : base candidats et vivier de la plateforme) : base candidats et **tous les viviers**, chaque CV du vivier avec
+// son organisation (`organisationId`), pour que le lecteur ne montre à une organisation que les siens.
 
-/** Version du format renvoyé : à changer quand un champ change de sens ou disparaît (le lecteur réindexe tout). */
-export const RAG_FORMAT_VERSION = 1
+/**
+ * Version du format renvoyé : à changer quand un champ change de sens ou disparaît (le lecteur réindexe tout). 2 depuis
+ * le 2026-12-11 : un CV `vivier` n'est plus forcément celui de la plateforme, il est réservé à son `organisationId`.
+ */
+export const RAG_FORMAT_VERSION = 2
 
 export type RagKind = 'candidate' | 'vivier'
 
@@ -20,7 +23,6 @@ export interface RagSource {
   /** Identifiant de la classification (« cl… ») : interne, jamais renvoyé tel quel (ragDocumentId). */
   id: string
   kind: RagKind
-  classificationTenantId: string
   model: string
   /** Version du CV pour laquelle la classification a été faite. */
   storedSourceKey: string
@@ -39,7 +41,7 @@ export interface RagSource {
      * un CV du vivier.
      */
     registered: boolean
-    /** Organisation du CV du vivier ; vide pour un candidat. */
+    /** Organisation du CV du vivier (« admin » : la plateforme) ; vide pour un candidat. */
     tenantId: string
     optedOut: boolean
     /** Candidat : null = non renseigné (en recherche, comme la CV Thèque). Sans objet pour un CV du vivier. */
@@ -53,27 +55,31 @@ export interface RagSource {
 }
 
 export type RagExclusion =
-  | 'unreadable' | 'source_missing' | 'out_of_scope' | 'not_candidate' | 'not_registered' | 'opted_out'
+  | 'unreadable' | 'source_missing' | 'no_organisation' | 'not_candidate' | 'not_registered' | 'no_name' | 'opted_out'
   | 'classified_by_rules' | 'stale' | 'empty'
 
 /** Raisons qui signalent une donnée en défaut (et non un choix) : journalisées avec l'identifiant de la classification. */
 export const RAG_ANOMALIES: ReadonlySet<RagExclusion> = new Set(['unreadable', 'source_missing', 'empty'])
 
 /**
- * Raison pour laquelle un CV n'est pas exposé ; null s'il l'est. Hors périmètre : tout CV du vivier d'une organisation
- * cliente (leurs données). Écartés aussi : les comptes qui ne sont pas candidats (profils de chasseurs), les profils
- * candidats que la personne n'a pas créés elle-même, les candidats qui refusent d'être contactés, les classifications
- * par les règles (sans IA, à refaire) ou faites pour un CV remplacé depuis.
+ * Raison pour laquelle un CV n'est pas exposé ; null s'il l'est. Exposés : les CV de tous les viviers (plateforme et
+ * organisations clientes), sauf un CV sans organisation, que personne ne voit dans MBC. Écartés aussi : les comptes qui
+ * ne sont pas candidats (profils de chasseurs), les profils candidats que la personne n'a pas créés elle-même (copies
+ * d'un CV de vivier, exposé lui-même), les CV dont aucun nom n'est connu (rien ne serait retiré de leurs textes : CV
+ * du vivier dont le profil n'a pas encore été extrait), les candidats qui refusent d'être contactés, les
+ * classifications par les règles (sans IA, à refaire) ou faites pour un CV remplacé depuis.
  */
 export function ragExclusion(s: RagSource): RagExclusion | null {
   if (!s.classification) return 'unreadable'
   if (!s.source) return 'source_missing'
   if (s.kind === 'vivier') {
-    if (s.classificationTenantId !== PLATFORM_TENANT_ID || s.source.tenantId !== PLATFORM_TENANT_ID) return 'out_of_scope'
+    if (!s.source.tenantId) return 'no_organisation'
   } else {
     if (s.source.role !== 'candidate') return 'not_candidate'
     if (!s.source.registered) return 'not_registered'
   }
+  // Sans nom connu, buildCvRagDocument ne retire aucun nom (ni celui de la société d'un indépendant) : jamais servi.
+  if (!s.source.names.some(name => words(name).length > 0)) return 'no_name'
   if (s.source.optedOut) return 'opted_out'
   if (s.model.startsWith('rules-')) return 'classified_by_rules'
   if (!s.source.currentSourceKey || s.source.currentSourceKey !== s.storedSourceKey) return 'stale'
@@ -322,6 +328,11 @@ export interface CvRagDocument {
     availability: string
     /** Candidat : faux s'il a dit ne pas chercher ; null pour un CV du vivier (inconnu). */
     openToWork: boolean | null
+    /**
+     * Organisation dont le vivier contient le CV (« admin » : la plateforme), à qui seule le lecteur le montre ; null pour
+     * un candidat de la base (inscrit lui-même, proposé à toutes).
+     */
+    organisationId: string | null
     experienceCount: number
   }
   chunks: CvRagChunk[]
@@ -452,6 +463,7 @@ export function buildCvRagDocument(s: RagSource, { secret, now }: { secret: stri
     dailyRate: c.dailyRate,
     availability: clean(c.availability),
     openToWork: s.kind === 'vivier' ? null : s.source.openToWork !== false,
+    organisationId: s.kind === 'vivier' ? s.source.tenantId : null,
     experienceCount: experiences.length,
   }
 

@@ -1,6 +1,5 @@
 import 'server-only'
 import { Query, type Models } from 'node-appwrite'
-import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { listAllByValues } from '@/lib/appwrite/list-all'
@@ -13,8 +12,8 @@ import {
 } from './cv-rag'
 
 // Lecture des CV exposés à l'API RAG (ADR 0069) : une page de classifications, dans l'ordre de leur identifiant, jointe
-// à leurs sources (compte candidat et son compte de connexion, CV du vivier de la plateforme). Les CV des viviers des
-// organisations clientes ne sont jamais lus ici : écartés d'après la classification, avant toute lecture de leur source.
+// à leurs sources (compte candidat et son compte de connexion, CV des viviers de la plateforme et des organisations
+// clientes depuis le 2026-12-11 ; l'organisation d'un CV du vivier est lue sur le CV, pas sur sa classification).
 // Le lecteur retire de son index tout CV absent d'un parcours : une page qui écarterait des CV par erreur (format des
 // données changé, base vide) est une erreur HTTP, jamais une page vide.
 
@@ -38,20 +37,19 @@ export async function loadCvRagPage(
   const { databases, users } = createAdminClient()
   const queries = [
     Query.limit(limit), Query.orderAsc('$id'),
-    Query.select(['$id', '$updatedAt', 'kind', 'sourceId', 'tenantId', 'sourceKey', 'model', 'data']),
+    Query.select(['$id', '$updatedAt', 'kind', 'sourceId', 'sourceKey', 'model', 'data']),
   ]
   // Curseur dont la classification a été supprimée : RagCursorExpired (rag-page.ts), la route répond 409.
   const rows = await listRagPage(COLLECTIONS.CV_CLASSIFICATIONS, queries, cursor)
   if (!cursor && rows.length === 0) throw new RagNothingToServe('aucune classification de CV dans ce projet')
 
   const candidateIds = rows.filter(r => r.kind === 'candidate').map(r => str(r.sourceId))
-  // Seuls les CV du vivier de la plateforme sont lus ; ceux des organisations clientes restent hors périmètre.
-  const platformVivierIds = rows.filter(r => r.kind === 'vivier' && r.tenantId === PLATFORM_TENANT_ID).map(r => str(r.sourceId))
+  const vivierIds = rows.filter(r => r.kind === 'vivier').map(r => str(r.sourceId))
   const [profiles, viviers] = await Promise.all([
     candidateIds.length ? listAllByValues(databases, DB_ID, COLLECTIONS.USERS, '$id', candidateIds, [
       Query.select(['$id', '$updatedAt', 'userId', 'email', 'role', 'optedOutOfOutreach', 'openToWork', 'cvFileId', 'cvProfileJson', 'firstName', 'lastName']),
     ]) : [],
-    platformVivierIds.length ? listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', platformVivierIds, [
+    vivierIds.length ? listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', vivierIds, [
       Query.select(['$id', '$updatedAt', 'tenantId', 'cvFileId', 'cvProfileJson', 'candidateName']),
     ]) : [],
   ])
@@ -68,15 +66,12 @@ export async function loadCvRagPage(
   }
   for (const row of rows) {
     if (row.kind !== 'candidate' && row.kind !== 'vivier') { exclude('unreadable', row.$id); continue }
-    // Un CV du vivier d'une organisation cliente n'a pas de source lue : il est hors périmètre, pas « disparu ».
-    if (row.kind === 'vivier' && row.tenantId !== PLATFORM_TENANT_ID) { exclude('out_of_scope', row.$id); continue }
     const kind = row.kind
     const doc = kind === 'vivier' ? vivierById.get(str(row.sourceId)) : profileById.get(str(row.sourceId))
     const profile = doc ? parseProfile(doc, row.$id) : null
     const source: RagSource = {
       id: row.$id,
       kind,
-      classificationTenantId: str(row.tenantId),
       model: str(row.model),
       storedSourceKey: str(row.sourceKey),
       classification: readClassification(row.data),

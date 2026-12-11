@@ -348,14 +348,18 @@ Core principles for production-quality frontend decisions on this project.
 - **Périmètre** (`ragExclusion`, `src/lib/rag/cv-rag.ts`, testé ; choix de l'utilisateur) : candidats **inscrits par
   eux-mêmes** (compte de connexion du profil avec un mot de passe : `registeredCandidateIds`,
   `src/lib/rag/registered-candidates.ts` — un profil créé par « Ajouter dans le funnel » depuis le vivier d'une
-  organisation a un compte sans mot de passe) qui acceptent d'être contactés, et CV du vivier de la plateforme
-  (`tenantId` « admin » sur la classification **et** le CV). **Jamais les viviers des organisations clientes** : écartés
-  avant toute lecture de leur source (`src/lib/rag/cv-rag-store.ts`). Écartés aussi : profils de chasseurs,
-  classifications par les règles, faites pour un CV remplacé, vides, illisibles.
+  organisation a un compte sans mot de passe) qui acceptent d'être contactés, et, depuis le 2026-12-11 (addendum de
+  l'ADR 0069 ; avant : le vivier de la plateforme seulement), **les CV de tous les viviers** — plateforme et organisations
+  clientes, vivier général et viviers des offres —, chacun avec **`metadata.organisationId`** (organisation lue sur le
+  CV, « admin » pour la plateforme ; `null` pour un candidat de la base) : le lecteur ne montre le CV d'un vivier qu'à
+  son organisation (`RAG_FORMAT_VERSION` 2 ; le lecteur doit filtrer avant tout déploiement de ce périmètre). Écartés :
+  CV du vivier sans organisation (`no_organisation`), CV sans aucun nom connu (`no_name` : rien ne serait retiré de ses
+  textes), profils de chasseurs, classifications par les règles, faites pour un CV remplacé, vides, illisibles.
 - **Sans identité** : chaque chaîne renvoyée (textes et métadonnées) passe par le nettoyage de `buildCvRagDocument`
   (e-mails, téléphones, liens — y compris sans « http » —, nom connu de la personne). Tout nouveau champ renvoyé passe
-  par lui et par son test d'identité ; ne jamais y ajouter d'identifiant interne (compte, fichier, classification,
-  organisation), nom, e-mail, téléphone, photo ni lien. Employeurs et clients gardés.
+  par lui et par son test d'identité ; ne jamais y ajouter d'identifiant interne (compte, fichier, classification ;
+  seule exception, l'organisation d'un CV du vivier), nom, e-mail, téléphone, photo ni lien. Employeurs et clients
+  gardés.
 - **Document** (`buildCvRagDocument`) : métadonnées de filtrage, un texte « profil » et un texte par expérience
   (expériences de `cvProfileJson`, périodes lues par `parsePeriod`, compétences par `skillKey` / `skillsInText`),
   empreintes par texte et par document. **Ne dépend que des données** : un poste en cours n'a pas de durée (le lecteur
