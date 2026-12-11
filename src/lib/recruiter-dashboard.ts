@@ -80,8 +80,6 @@ export interface DashboardSummary {
     total: number
     /** Candidatures par tranche de 7 jours, la plus ancienne d'abord ; la dernière = les 7 derniers jours. */
     weekly: number[]
-    scored: number
-    avgScore: number | null
     accepted: number
     /** Embauchés / candidatures, en %, arrondi ; null sans candidature. */
     selectionRate: number | null
@@ -102,15 +100,12 @@ export function summarize(
     const week = Math.floor(age / WEEK_MS)
     if (week < WEEKS_SHOWN) weekly[WEEKS_SHOWN - 1 - week]++
   }
-  const scores = scoresOf(apps)
   const accepted = apps.filter(a => a.status === keys.acceptedStatus).length
   return {
     jobs: { total: jobs.length, online, offline: jobs.length - online },
     applications: {
       total: apps.length,
       weekly,
-      scored: scores.length,
-      avgScore: average(scores),
       accepted,
       selectionRate: apps.length ? Math.round((accepted / apps.length) * 100) : null,
       new: apps.filter(a => a.status === keys.newStatus).length,

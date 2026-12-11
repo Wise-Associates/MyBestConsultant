@@ -232,16 +232,19 @@ export function VivierSkeleton() {
 /** Tableau de bord : chiffres, filtres et « Créer une offre », puis « Mes offres ». */
 /** Tableau de bord : indicateurs séparés par un filet, tuiles « À traiter », puis « Mes offres ». */
 export function DashboardSkeleton() {
-  // Même mise en page que la page (dashboard-layout.ts) : indicateurs puis « Mes offres », dont l'en-tête porte la
-  // recherche et le bouton « Filtres » (le rail de gauche a été retiré le 2026-11-17) ; le panneau d'aperçu, fermé par
-  // défaut depuis le même jour, n'a pas de forme.
+  // Même mise en page que la page à chaque largeur (dashboard-stats.tsx, jobs-list-client.tsx, job-row.tsx,
+  // dashboard-layout.ts) : trois indicateurs (« Score moyen IA » retiré le 2026-12-11), puis « Mes offres » — en-tête
+  // avec recherche, « Filtres » et tri, en-têtes de colonnes dès 1024 px, lignes dont « Diffusion » et les actions
+  // restent visibles sous 1024 px, pied « N offres affichées sur M » — et la ligne du support. Le panneau d'aperçu,
+  // fermé par défaut depuis le 2026-11-17, n'a pas de forme.
   return (
     <SkeletonRegion label="Chargement du tableau de bord…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div className="max-w-6xl min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 sm:py-8 min-[90rem]:py-6 flex flex-col gap-6 sm:gap-7">
         <div className="min-w-0 flex flex-col gap-6 sm:gap-7 min-[90rem]:gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-[20px] overflow-hidden" style={{ background: 'var(--color-border)', border: '1px solid var(--color-border)' }}>
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="px-4 py-4 sm:px-6 sm:py-5 min-[90rem]:px-5 min-[90rem]:py-3.5 space-y-2.5" style={{ background: 'var(--color-surface)' }}>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-px rounded-[20px] overflow-hidden" style={{ background: 'var(--color-border)', border: '1px solid var(--color-border)' }}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className={`px-4 py-4 sm:px-6 sm:py-5 min-[90rem]:px-5 min-[90rem]:py-3.5 space-y-2.5 ${i === 2 ? 'col-span-2 lg:col-span-1' : ''}`}
+                style={{ background: 'var(--color-surface)' }}>
                 <Skeleton className="h-3 w-24" />
                 <Skeleton className="h-8 w-14" />
                 <Skeleton className="h-3 w-32 max-w-full" />
@@ -261,26 +264,64 @@ export function DashboardSkeleton() {
                 <Skeleton className="h-11 sm:h-10 w-36 rounded-xl" />
               </div>
             </div>
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className={`${ROW_GRID} px-4 sm:px-6 py-4 min-[90rem]:px-5 min-[90rem]:py-2.5 gap-y-4 items-center`} style={{ borderTop: '1px solid var(--color-border)' }}>
-                <div className="col-span-2 lg:col-span-1 space-y-2">
-                  <Skeleton className="h-4 w-3/5" />
-                  <Skeleton className="h-3 w-2/5" />
+            {/* En-têtes des colonnes (Offre, Candidatures, Pipeline, Diffusion, Actions), dès 1024 px. */}
+            <div className={`hidden lg:grid ${ROW_GRID} px-6 py-2.5 min-[90rem]:px-5 min-[90rem]:py-2 items-center`}
+              style={{ background: 'color-mix(in srgb, var(--color-text) 2.5%, transparent)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
+              <Skeleton className="h-3 w-10" />
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-3 w-14" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-12 justify-self-end" />
+            </div>
+            <div className="border-t border-(--color-border) lg:border-t-0">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className={`${ROW_GRID} gap-y-4 items-center px-4 sm:px-6 py-4 lg:py-4.5 min-[90rem]:px-5 min-[90rem]:py-2.5`}
+                  style={i === 0 ? undefined : { borderTop: '1px solid var(--color-border)' }}>
+                  {/* Intitulé, puis lieu · contrat · date et le recruteur affecté (une seule ligne dès 1440 px). */}
+                  <div className="col-span-2 lg:col-span-1 min-w-0 flex flex-col gap-2 min-[90rem]:gap-1.5">
+                    <Skeleton className="h-4 w-3/5" />
+                    <div className="flex flex-col gap-1.5 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:gap-3">
+                      <Skeleton className="h-3 w-2/5 min-[90rem]:w-48" />
+                      <Skeleton className="h-7 w-36 rounded-lg min-[90rem]:h-6" />
+                    </div>
+                  </div>
+                  {/* Candidatures. */}
+                  <div className="flex flex-col gap-1.5">
+                    <Skeleton className="h-6 min-[90rem]:h-5 w-24" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                  {/* Pipeline : barre et légende. */}
+                  <div className="min-w-0 flex flex-col gap-2">
+                    <Skeleton className="h-1.5 w-full rounded-full" />
+                    <Skeleton className="h-3 w-3/4" />
+                  </div>
+                  {/* Diffusion. */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Skeleton className="h-8 w-8 shrink-0 rounded-[9px]" />
+                    <div className="flex flex-col gap-1.5 min-w-0">
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  </div>
+                  {/* Aperçu (dès 1800 px), « Voir pipeline » (icône seule sous 1440 px), Matching IA, Modifier, menu. */}
+                  <div className="flex justify-end gap-1">
+                    <Skeleton className="hidden min-[112.5rem]:block h-10 w-10 rounded-[10px]" />
+                    <Skeleton className="h-10 w-10 min-[90rem]:w-30 rounded-[10px]" />
+                    <Skeleton className="h-10 w-10 rounded-[10px]" />
+                    <Skeleton className="h-10 w-10 rounded-[10px]" />
+                    <Skeleton className="h-10 w-10 rounded-[10px]" />
+                  </div>
                 </div>
-                <Skeleton className="h-6 w-16" />
-                <Skeleton className="h-1.5 w-full rounded-full" />
-                <Skeleton className="hidden lg:block h-8 w-36" />
-                {/* « Voir pipeline » (icône seule sous 1440 px), Matching IA, Modifier, menu. */}
-                <div className="hidden lg:flex justify-end gap-1">
-                  <Skeleton className="h-10 w-10 min-[90rem]:w-30 rounded-[10px]" />
-                  <Skeleton className="h-10 w-10 rounded-[10px]" />
-                  <Skeleton className="h-10 w-10 rounded-[10px]" />
-                  <Skeleton className="h-10 w-10 rounded-[10px]" />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            {/* Pied : « N offres affichées sur M ». */}
+            <div className="px-4 sm:px-6 py-4 flex justify-center sm:justify-start" style={{ borderTop: '1px solid var(--color-border)' }}>
+              <Skeleton className="h-3.5 w-44" />
+            </div>
           </div>
         </div>
+        {/* « Une question, un souci ? Contactez le support ». */}
+        <Skeleton className="h-3 w-64 max-w-full mx-auto" />
       </div>
     </SkeletonRegion>
   )
