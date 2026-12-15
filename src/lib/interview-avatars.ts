@@ -17,18 +17,18 @@ export interface InterviewAvatar {
   /** Voix Google ; null pour Alex, dont la voix est réglée par GOOGLE_TTS_VOICE. */
   googleVoice: string | null
   gender: AvatarGender
-  /** Description courte de la voix, montrée au recruteur. */
+  /** Description courte de la voix, montrée au recruteur (deux lignes au plus dans une tuile de 140 px). */
   description: string
 }
 
 export const DEFAULT_AVATAR_ID: AvatarId = 'alex'
 
 const AVATARS: Record<AvatarId, InterviewAvatar> = {
-  alex: { id: 'alex', name: 'Alex', portrait: '/alex-recruiter.png', googleVoice: null, gender: 'male', description: 'Voix masculine posée, l’avatar d’origine' },
-  claire: { id: 'claire', name: 'Claire', portrait: '/interview-avatars/claire.svg', googleVoice: 'fr-FR-Chirp3-HD-Aoede', gender: 'female', description: 'Voix féminine claire et chaleureuse' },
-  thomas: { id: 'thomas', name: 'Thomas', portrait: '/interview-avatars/thomas.svg', googleVoice: 'fr-FR-Chirp3-HD-Orus', gender: 'male', description: 'Voix masculine grave et rassurante' },
+  alex: { id: 'alex', name: 'Alex', portrait: '/alex-recruiter.png', googleVoice: null, gender: 'male', description: 'Voix masculine posée' },
+  claire: { id: 'claire', name: 'Claire', portrait: '/interview-avatars/claire.svg', googleVoice: 'fr-FR-Chirp3-HD-Aoede', gender: 'female', description: 'Voix féminine chaleureuse' },
+  thomas: { id: 'thomas', name: 'Thomas', portrait: '/interview-avatars/thomas.svg', googleVoice: 'fr-FR-Chirp3-HD-Orus', gender: 'male', description: 'Voix masculine grave' },
   lea: { id: 'lea', name: 'Léa', portrait: '/interview-avatars/lea.svg', googleVoice: 'fr-FR-Chirp3-HD-Kore', gender: 'female', description: 'Voix féminine dynamique' },
-  nadia: { id: 'nadia', name: 'Nadia', portrait: '/interview-avatars/nadia.svg', googleVoice: 'fr-FR-Chirp3-HD-Leda', gender: 'female', description: 'Voix féminine douce et posée' },
+  nadia: { id: 'nadia', name: 'Nadia', portrait: '/interview-avatars/nadia.svg', googleVoice: 'fr-FR-Chirp3-HD-Leda', gender: 'female', description: 'Voix féminine douce' },
 }
 
 export const INTERVIEW_AVATARS: readonly InterviewAvatar[] = AVATAR_IDS.map(id => AVATARS[id])

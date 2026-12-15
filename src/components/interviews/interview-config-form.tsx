@@ -4,8 +4,8 @@
 // /recruiter/interviews/new, repris tel quel par la fenêtre « Entretien IA » du pipeline (demande du 2026-11-21, ADR 0054).
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Square, Volume2 } from 'lucide-react'
-import { INTERVIEW_AVATARS, avatarRole, type AvatarId } from '@/lib/interview-avatars'
+import { Check, Loader2, Square, Volume2 } from 'lucide-react'
+import { DEFAULT_AVATAR_ID, INTERVIEW_AVATARS, avatarRole, type AvatarId } from '@/lib/interview-avatars'
 
 export interface InterviewConfig {
   candidateName: string
@@ -168,31 +168,46 @@ function AvatarPicker({ value, onChange }: { value: AvatarId; onChange: (id: Ava
   return (
     <fieldset>
       <legend className={labelClass} style={{ color: 'var(--color-text-muted)' }}>Avatar de l&apos;entretien</legend>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Avatar de l'entretien">
+      {/* Tuiles verticales (demande du 2026-12-15) : en ligne, le bouton « Écouter » recouvrait le texte dans la colonne étroite. */}
+      <div className="grid items-stretch gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }} role="radiogroup" aria-label="Avatar de l'entretien">
         {INTERVIEW_AVATARS.map(avatar => {
           const selected = avatar.id === value
           const state = playing?.id === avatar.id ? playing.state : null
           return (
-            <div key={avatar.id} className="relative flex items-center gap-3 rounded-xl p-3 transition-colors"
+            <div key={avatar.id} className="relative flex flex-col items-center gap-2 rounded-2xl px-3 pb-3 pt-8 text-center transition-colors"
               style={selected
-                ? { background: 'color-mix(in srgb, var(--color-primary) 8%, transparent)', border: '1.5px solid var(--color-primary)' }
-                : { background: 'rgba(11,29,81,0.03)', border: '1.5px solid var(--color-border)' }}>
+                ? { background: 'color-mix(in srgb, var(--color-primary) 7%, var(--color-surface))', border: '1.5px solid var(--color-primary)' }
+                : { background: 'var(--color-surface)', border: '1.5px solid var(--color-border)' }}>
               <input type="radio" name="interview-avatar" id={`interview-avatar-${avatar.id}`} value={avatar.id} checked={selected}
                 onChange={() => onChange(avatar.id)} className="sr-only peer" />
+              {avatar.id === DEFAULT_AVATAR_ID && (
+                <span className="absolute left-2 top-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-secondary, rgba(0,0,0,0.05))', color: 'var(--color-text-muted)' }}>
+                  Par défaut
+                </span>
+              )}
+              {selected && (
+                <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full" style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg, #fff)' }} aria-hidden="true">
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </span>
+              )}
               {/* eslint-disable-next-line @next/next/no-img-element -- petites images fixes de /public, SVG compris */}
-              <img src={avatar.portrait} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full object-cover" style={{ objectPosition: 'center top' }} />
-              <label htmlFor={`interview-avatar-${avatar.id}`} className="min-w-0 flex-1 cursor-pointer after:absolute after:inset-0 after:rounded-xl peer-focus-visible:after:outline peer-focus-visible:after:outline-2 peer-focus-visible:after:outline-offset-2"
+              <img src={avatar.portrait} alt="" width={64} height={64} className="h-16 w-16 rounded-full object-cover"
+                style={{ objectPosition: 'center top', boxShadow: selected ? '0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary)' : '0 0 0 1px var(--color-border)' }} />
+              <label htmlFor={`interview-avatar-${avatar.id}`} className="w-full cursor-pointer after:absolute after:inset-0 after:rounded-2xl peer-focus-visible:after:outline peer-focus-visible:after:outline-2 peer-focus-visible:after:outline-offset-2"
                 style={{ outlineColor: 'var(--color-primary)' }}>
-                <span className="block text-sm font-semibold" style={{ color: 'var(--color-text)' }}>{avatar.name} · {avatarRole(avatar)}</span>
-                <span className="block text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>{avatar.description}</span>
+                <span className="block text-sm font-semibold leading-tight" style={{ color: 'var(--color-text)' }}>{avatar.name}</span>
+                <span className="mt-0.5 block text-[11px] font-medium uppercase tracking-wide" style={{ color: 'var(--color-text-muted)' }}>{avatarRole(avatar)}</span>
+                <span className="mt-1.5 min-h-[2.4rem] text-[13px] leading-snug line-clamp-2" style={{ color: 'var(--color-text-muted)' }}>{avatar.description}</span>
               </label>
-              <button type="button" onClick={() => listen(avatar.id)} aria-label={state ? `Arrêter l’écoute de ${avatar.name}` : `Écouter la voix de ${avatar.name}`}
-                className="relative z-10 flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold"
-                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+              <button type="button" onClick={() => listen(avatar.id)} aria-pressed={state !== null} aria-label={state ? `Arrêter l’écoute de ${avatar.name}` : `Écouter la voix de ${avatar.name}`}
+                className="relative z-10 mt-auto flex h-8 w-full items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-colors"
+                style={state
+                  ? { background: 'var(--color-primary)', border: '1px solid var(--color-primary)', color: 'var(--color-primary-fg, #fff)' }
+                  : { background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
                 {state === 'loading' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  : state === 'playing' ? <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                  : state === 'playing' ? <Square className="h-3 w-3" aria-hidden="true" />
                   : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                <span className="hidden sm:inline">{state ? 'Arrêter' : 'Écouter'}</span>
+                {state === 'loading' ? 'Chargement…' : state ? 'Arrêter' : 'Écouter'}
               </button>
             </div>
           )
