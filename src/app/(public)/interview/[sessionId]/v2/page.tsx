@@ -2,10 +2,25 @@ import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import type { InterviewQuestion } from '@/app/recruiter/interviews/actions'
+import { CheckCircle2 } from 'lucide-react'
 import { VoiceInterviewRoom } from './voice-interview-room'
 
+/** Nom de l'organisation qui fait passer l'entretien, montré au candidat ; le nom du site s'il est illisible. */
+async function organisationNameOf(tenantId: unknown): Promise<string> {
+  if (typeof tenantId !== 'string' || !tenantId || tenantId === 'admin') return 'MyBestConsultant'
+  try {
+    const tenant = await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId)
+    const name = typeof tenant.name === 'string' ? tenant.name.trim() : ''
+    return name ? name.slice(0, 100) : 'MyBestConsultant'
+  } catch (err) {
+    // Le nom n'est qu'un repère pour le candidat : l'entretien s'ouvre quand même.
+    console.error('[interview v2] organisation illisible', err instanceof Error ? err.message : String(err))
+    return 'MyBestConsultant'
+  }
+}
+
 // Entretien vocal sans clic (ADR 0035) : même entretien et même lien d'invitation que /interview/<session>, avec /v2.
-// La salle actuelle (../page.tsx) reste inchangée.
+// La salle actuelle (../page.tsx) reste inchangée. Avatar et fond de caméra : ADR 0075.
 export default async function VoiceInterviewPage({
   params, searchParams,
 }: {
@@ -30,13 +45,15 @@ export default async function VoiceInterviewPage({
 
   if (session.status === 'completed' || session.status === 'analysed') {
     return (
-      <div style={{ minHeight: '100vh', background: '#0A0C10', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center', padding: '3rem' }}>
-          <div style={{ fontSize: 56, marginBottom: '1.5rem' }}>✅</div>
-          <h1 style={{ color: 'white', fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.75rem' }}>
+      <div style={{ minHeight: '100vh', background: '#1F1F21', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem 1rem' }}>
+        <div style={{ maxWidth: 480, textAlign: 'center' }}>
+          <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(52,211,153,0.12)', border: '2px solid rgba(52,211,153,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 2rem' }}>
+            <CheckCircle2 style={{ width: 36, height: 36, color: '#34d399' }} aria-hidden="true" />
+          </div>
+          <h1 style={{ color: 'white', fontSize: '1.6rem', fontWeight: 300, marginBottom: '0.75rem' }}>
             Entretien terminé
           </h1>
-          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.9rem' }}>
+          <p style={{ color: 'rgba(255,255,255,0.62)', fontSize: '0.9rem', lineHeight: 1.7 }}>
             Merci {session.candidateName as string}. Votre entretien a bien été enregistré.<br />
             Vous serez contacté prochainement par le recruteur.
           </p>
@@ -54,6 +71,8 @@ export default async function VoiceInterviewPage({
       sessionId={session.$id}
       candidateName={session.candidateName as string}
       jobTitle={session.jobTitle as string}
+      organisationName={await organisationNameOf(session.tenantId)}
+      avatarId={typeof session.avatarId === 'string' ? session.avatarId : ''}
       questions={questions}
       mediaMode={mediaMode}
     />
