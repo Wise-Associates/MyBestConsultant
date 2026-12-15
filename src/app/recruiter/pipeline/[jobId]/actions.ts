@@ -7,7 +7,7 @@ import { updateApplicationStatus, updateApplicationCard, deleteApplication, getJ
 import { logFunnelEvent, getFunnelEvents, getStagesForJob, replaceStages, ensureColumns, funnelMoveRefusal } from '@/lib/appwrite/funnel'
 import {
   alignToColumn, columnOf, currentIndex, customizedFunnel, FUNNEL_LIMITS, funnelForCandidate, KO_DESTINATIONS, koStep,
-  sanitizeFunnel, serializeFunnel, stepColumn, withKo, withoutKo, type FunnelStep, type StepResult, type StepStatus,
+  sanitizeFunnel, serializeFunnel, stepColumn, validationRefusal, withKo, withoutKo, type FunnelStep, type StepResult, type StepStatus,
 } from '@/lib/candidate-funnel'
 import { callLLM } from '@/lib/ai/llm-router'
 import { addCandidateToVivier } from '@/lib/candidate-vivier-store'
@@ -403,16 +403,15 @@ export async function validateStepAction(applicationId: string, jobId: string, s
     if (idx < 0) return { error: 'Étape introuvable.' }
     if (idx !== currentIndex(f.steps)) return { error: 'Seule l’étape en cours peut être validée.' }
     const merged = applyPatch(f.steps[idx], patch)
-    if (!merged.result) return { error: 'Choisissez un résultat (favorable, réservé ou défavorable) avant de valider.' }
-    // Compte rendu obligatoire (2026-11-17) : il dit pourquoi le candidat avance et forme la synthèse de la réponse client.
-    if (!merged.report) return { error: 'Rédigez le compte rendu de l’étape (pourquoi le candidat avance) avant de la valider.' }
+    const refusal = validationRefusal(merged)
+    if (refusal) return { error: refusal }
     const who = `${user.firstName} ${user.lastName}`.trim()
     const steps = f.steps.map((s, i) => (i === idx ? { ...merged, status: 'validated' as StepStatus, validatedAt: new Date().toISOString(), validatedBy: who } : s))
     const stages = await persist(applicationId, jobId, user.tenantId!, steps)
     const ni = currentIndex(steps)
     const nextStep = ni >= 0 ? steps[ni] : null
     const column = nextStep ? stepColumn(nextStep, stages) : null
-    await logFunnelEvent(applicationId, stepColumn(merged, stages), 'stage_change', `Étape validée : ${merged.label} (${merged.result === 'positive' ? 'favorable' : merged.result === 'neutral' ? 'réservé' : 'défavorable'})`, who)
+    await logFunnelEvent(applicationId, stepColumn(merged, stages), 'stage_change', `Étape validée : ${merged.label} (${merged.result === 'positive' ? 'favorable' : 'réservé'})`, who)
     return {
       funnel: steps, stages,
       next: nextStep && column ? { id: nextStep.id, label: nextStep.label, column, autoAction: stages.find(s => s.slug === column)?.autoAction } : null,

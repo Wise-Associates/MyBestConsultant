@@ -119,18 +119,35 @@ export const hasReport = (step: FunnelStep) => !!step.report?.trim()
  * Compte rendu obligatoire (demande du 2026-11-17) : un candidat ne quitte l'étape en cours de son funnel qu'une fois son
  * compte rendu rédigé (« pourquoi il avance »), quel que soit le déplacement : étape suivante, embauche, mais aussi refus,
  * vivier ou mise en attente (choix du 2026-11-17). Restent libres : rejoindre la colonne de l'étape en cours (arrivée en
- * Screening) et un parcours terminé. Renvoie l'étape qui bloque le passage de `from` à `to`, sinon null.
+ * Screening) et un parcours terminé. Avec un avis défavorable, il ne peut pas non plus avancer (demande du 2026-12-15) :
+ * l'échec se note avec « KO ». Renvoie l'étape qui bloque le passage de `from` à `to`, sinon null.
  */
 export function stepBlockingMove(steps: FunnelStep[], stages: Pick<FunnelStage, 'slug' | 'autoAction'>[], from: string, to: string): FunnelStep | null {
   if (from === to) return null
   const i = currentIndex(steps)
-  if (i < 0 || hasReport(steps[i])) return null
-  return stepColumn(steps[i], stages) === to ? null : steps[i]
+  if (i < 0 || stepColumn(steps[i], stages) === to) return null
+  if (!hasReport(steps[i])) return steps[i]
+  const forward = to === STEP_TYPES.hired.column || steps.slice(i + 1).some(s => stepColumn(s, stages) === to)
+  return isUnfavourable(steps[i]) && forward ? steps[i] : null
+}
+
+/** Avis défavorable à l'étape : le candidat n'avance pas, l'échec se note avec « KO ». */
+export const isUnfavourable = (step: FunnelStep) => step.result === 'negative'
+
+const unfavourableMessage = (step: FunnelStep) =>
+  `L’avis de l’étape « ${step.label} » est défavorable : le candidat ne peut pas avancer. Notez l’échec avec « KO », ou changez le résultat de l’étape.`
+
+/** Validation d'une étape refusée : raison affichée telle quelle, ou null. Un avis réservé laisse avancer. */
+export function validationRefusal(step: FunnelStep): string | null {
+  if (!step.result) return 'Choisissez un résultat (favorable ou réservé) avant de valider.'
+  if (isUnfavourable(step)) return unfavourableMessage(step)
+  // Compte rendu obligatoire (2026-11-17) : il dit pourquoi le candidat avance et forme la synthèse de la réponse client.
+  return hasReport(step) ? null : 'Rédigez le compte rendu de l’étape (pourquoi le candidat avance) avant de la valider.'
 }
 
 /** Refus d'un déplacement bloqué par `stepBlockingMove`, affiché tel quel (pipeline et serveur). */
-export const reportRequiredMessage = (step: FunnelStep) =>
-  `Rédigez d’abord le compte rendu de l’étape « ${step.label} » (bouton « Funnel » de la carte) : il explique pourquoi le candidat avance.`
+export const moveRefusalMessage = (step: FunnelStep) => (hasReport(step) ? unfavourableMessage(step) :
+  `Rédigez d’abord le compte rendu de l’étape « ${step.label} » (bouton « Funnel » de la carte) : il explique pourquoi le candidat avance.`)
 
 /** Après un échec (KO), ce que devient le candidat : mis au vivier de l'organisation, ou gardé comme candidat de l'offre. */
 export const KO_DESTINATIONS = ['vivier', 'candidate'] as const
