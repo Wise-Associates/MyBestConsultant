@@ -2,23 +2,28 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { CheckCircle2, Loader2, Mic, Video, AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Camera, Check, CheckCircle2, Circle, ImageIcon, Loader2, Mic, Video } from 'lucide-react'
 import {
   attachRecordingToInterview, reportRecordingFailure, saveInterviewProgress,
 } from '../actions'
 import { interviewCompleted, transcribeInterviewAnswer } from './actions'
 import { uploadRecording } from '@/lib/upload-client'
 import { TURN_RULES, fallbackVoiceIndex, feedLevel, lineText, startTurn, type SpeechLine } from '@/lib/voice-turn'
+import { avatarRole, resolveAvatar, type InterviewAvatar } from '@/lib/interview-avatars'
+import {
+  BACKGROUND_OPTIONS, BACKGROUND_STORAGE_KEY, parseBackgroundChoice, type BackgroundId,
+} from '@/lib/camera-background'
+import { createCompositor, type CameraCompositor } from '@/lib/camera-background-engine'
 import type { InterviewQuestion, TranscriptEntry } from '@/app/recruiter/interviews/actions'
 
-// Entretien vocal sans clic (ADR 0035). Le candidat autorise caméra et micro, clique sur « Commencer », puis n'a plus
-// rien à faire : Alex pose chaque question à voix haute (route /api/interview/<id>/speech, ADR 0052 : la voix d'une
-// question est préparée pendant la précédente, et son texte s'affiche quand elle commence), le navigateur écoute la
-// réponse et détecte sa fin par le silence (src/lib/voice-turn.ts), puis passe aussitôt à la question suivante : la
-// réponse, gardée dans le navigateur, est transcrite en arrière-plan (transcribeInterviewAnswer) et la retranscription
-// n'est enregistrée qu'à la fin (ADR 0053 : sans relance ni réponse de l'IA pendant l'entretien, plus aucune attente
-// entre deux questions). Un enregistrement continu (micro + voix d'Alex + caméra) est envoyé à la fin, comme dans la
-// salle actuelle. Seule exception au « sans clic » : si le micro n'enregistre pas, la réponse s'écrit.
+// Entretien vocal sans clic (ADR 0035, 0075). Le candidat prépare caméra, micro et fond, accepte l'enregistrement, clique
+// sur « Commencer », puis n'a plus rien à faire : l'avatar choisi par le recruteur pose chaque question à voix haute
+// (route /api/interview/<id>/speech, ADR 0052 : la voix d'une question est préparée pendant la précédente, et son texte
+// s'affiche quand elle commence), le navigateur écoute la réponse et détecte sa fin par le silence
+// (src/lib/voice-turn.ts), puis passe aussitôt à la question suivante : la réponse, gardée dans le navigateur, est
+// transcrite en arrière-plan (transcribeInterviewAnswer) et la retranscription n'est enregistrée qu'à la fin (ADR 0053).
+// Un enregistrement continu (micro + voix de l'avatar + caméra avec son fond) est envoyé à la fin, comme dans la salle
+// actuelle. Seule exception au « sans clic » : si le micro n'enregistre pas, la réponse s'écrit.
 
 const CAT_LABELS: Record<InterviewQuestion['category'], string> = {
   intro: 'Introduction', technical: 'Technique', behavioral: 'Comportemental', motivation: 'Motivation', closing: 'Clôture',
@@ -29,13 +34,23 @@ const UNTRANSCRIBED = '(Réponse orale non transcrite : voir l’enregistrement 
 // Débits de l'enregistrement continu : le bucket des enregistrements refuse les fichiers trop lourds (voir la salle actuelle).
 const RECORDING_AUDIO_BPS = 32_000
 const RECORDING_VIDEO_BPS = 80_000
-// Délais au-delà desquels l'entretien continue sans attendre (une action bloquée ne doit jamais le figer) : voix d'Alex
-// (sinon voix du navigateur), transcriptions encore en cours à la fin, relance du contexte audio.
+// Délais au-delà desquels l'entretien continue sans attendre (une action bloquée ne doit jamais le figer) : voix de
+// l'avatar (sinon voix du navigateur), transcriptions encore en cours à la fin, relance du contexte audio.
 const SPEECH_TIMEOUT_MS = 20_000
-// Nouvel essai d'une voix en échec ou trop lente, avant la voix du navigateur (dont le timbre diffère de celle d'Alex).
+// Nouvel essai d'une voix en échec ou trop lente, avant la voix du navigateur (dont le timbre diffère de celle de l'avatar).
 const SPEECH_RETRY_TIMEOUT_MS = 12_000
 const TRANSCRIPTION_WAIT_MS = 90_000
 const RESUME_TIMEOUT_MS = 1_500
+// Niveau du micro (RMS) à partir duquel l'écran de préparation considère qu'il capte la voix.
+const MIC_HEARD_LEVEL = 0.03
+
+const ALEX = resolveAvatar('alex')
+// Couleurs de la marque (AGENTS.md › Design System) : anthracite et orange, indépendants du modèle du site choisi par
+// l'organisation — une salle de visioconférence reste sombre quel que soit le thème, comme la salle précédente.
+const PAGE_BG = '#1F1F21'
+const ACCENT = 'var(--color-brand-orange, #F97316)'
+// L'onde du micro est dessinée dans un canvas, qui ne lit pas les variables CSS : l'orange de la marque, en clair.
+const WAVE_COLOR = '#F97316'
 
 /** `saving` : entretien fini, enregistrement en cours d'envoi puis écran de fin (selon `upload`). */
 type Stage = 'setup' | 'ready' | 'running' | 'saving'
@@ -52,8 +67,32 @@ interface Props {
   sessionId: string
   candidateName: string
   jobTitle: string
+  organisationName: string
+  /** Avatar enregistré sur l'entretien (identifiant inconnu ou absent : Alex). */
+  avatarId: string
   questions: InterviewQuestion[]
   mediaMode: 'audio' | 'video'
+}
+
+/** Premiers mots d'une question, pour le déroulé (le texte complet est sous la scène). */
+function shortLabel(text: string): string {
+  const words = text.trim().split(/\s+/)
+  return words.length <= 6 ? words.join(' ') : `${words.slice(0, 6).join(' ')}…`
+}
+
+function storedBackground(): BackgroundId {
+  if (typeof window === 'undefined') return 'none'
+  try {
+    return parseBackgroundChoice(window.localStorage.getItem(BACKGROUND_STORAGE_KEY))
+  } catch (err) {
+    console.warn('Choix du fond illisible :', err)
+    return 'none'
+  }
+}
+
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
 function rms(samples: Float32Array<ArrayBuffer>): number {
@@ -81,7 +120,7 @@ function drawWave(canvas: HTMLCanvasElement, samples: Float32Array<ArrayBuffer>,
   ctx.clearRect(0, 0, width, height)
   ctx.lineWidth = 2
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = level > 0.02 ? '#10b981' : 'rgba(255,255,255,0.35)'
+  ctx.strokeStyle = level > 0.02 ? WAVE_COLOR : 'rgba(255,255,255,0.35)'
   ctx.beginPath()
   const step = samples.length / width
   for (let x = 0; x < width; x++) {
@@ -119,12 +158,30 @@ function deviceErrorMessage(err: unknown): string {
   return 'Le micro n’a pas pu être activé. Réessayez, ou utilisez Google Chrome, Microsoft Edge, Firefox ou Safari à jour.'
 }
 
-export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questions, mediaMode }: Props) {
+export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, organisationName, avatarId, questions, mediaMode }: Props) {
+  const chosenAvatar = resolveAvatar(avatarId)
   const [stage, setStage] = useState<Stage>('setup')
   const [activity, setActivity] = useState<Activity>('speaking')
   const [deviceError, setDeviceError] = useState<string | null>(null)
   const [enabling, setEnabling] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const [hasVideo, setHasVideo] = useState(false)
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null)
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([])
+  const [cameraId, setCameraId] = useState('')
+  const [micId, setMicId] = useState('')
+  const [micHeard, setMicHeard] = useState(false)
+  // Fond gardé dans le navigateur lors d'un entretien précédent, appliqué une fois la caméra ouverte (le sélecteur n'est
+  // affiché qu'après : pas d'écart avec le rendu du serveur).
+  const [backgroundId, setBackgroundId] = useState<BackgroundId>(storedBackground)
+  const [backgroundBusy, setBackgroundBusy] = useState(false)
+  const [backgroundMessage, setBackgroundMessage] = useState<string | null>(null)
+  const [avatar, setAvatar] = useState<InterviewAvatar>(chosenAvatar)
+  const [voiceState, setVoiceState] = useState<'idle' | 'pending' | 'ready' | 'failed'>('idle')
+  const [consent, setConsent] = useState(false)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [elapsed, setElapsed] = useState(0)
   const [qIndex, setQIndex] = useState(0)
   const [prompt, setPrompt] = useState('')
   const [spokenLine, setSpokenLine] = useState('')
@@ -136,6 +193,9 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
   const [uploadPct, setUploadPct] = useState(0)
 
   const streamRef = useRef<MediaStream | null>(null)
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
+  const compositorRef = useRef<CameraCompositor | null>(null)
+  const backgroundRef = useRef<BackgroundId>(backgroundId)
   const ctxRef = useRef<AudioContext | null>(null)
   const levelAnalyserRef = useRef<AnalyserNode | null>(null)
   const destRef = useRef<MediaStreamAudioDestinationNode | null>(null)
@@ -143,17 +203,26 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
   const recorderChunksRef = useRef<Blob[]>([])
   const turnsRef = useRef<Turn[]>([])
   const stoppedRef = useRef(false)
+  const startedRef = useRef(false)
   const finishAnswerRef = useRef<(() => void) | null>(null)
   const typedResolveRef = useRef<((text: string) => void) | null>(null)
   const meterRef = useRef<HTMLDivElement | null>(null)
+  const liveMeterRef = useRef<HTMLDivElement | null>(null)
   const waveRef = useRef<HTMLCanvasElement | null>(null)
   const speakingRef = useRef(false)
+  const micHeardRef = useRef(false)
+  // Avatar qui parle (Alex si la voix de l'avatar choisi n'a pas pu être préparée avant le début) et passage à Alex
+  // annoncé au serveur : lus par les fonctions asynchrones de l'entretien, qui ne voient pas l'état React à jour.
+  const speakerRef = useRef<InterviewAvatar>(chosenAvatar)
+  const voiceAlexRef = useRef(false)
   // Voix préparées à l'avance (ADR 0052), par phrase : MP3 reçu, ou la cause de l'échec.
   const speechRef = useRef(new Map<string, Promise<PreparedSpeech>>())
   const reportedRef = useRef(new Set<string>())
   // Bruit de fond le plus bas mesuré depuis l'écran de test du micro : donné à chaque écoute, pour qu'un candidat qui
   // répond dès la fin de la question ne fasse pas prendre sa voix pour du bruit de fond (voice-turn.ts).
   const noiseFloorRef = useRef<number | null>(null)
+
+  useEffect(() => { backgroundRef.current = backgroundId }, [backgroundId])
 
   // Page quittée : plus rien ne doit parler, écouter ni enregistrer. (Remis à false au montage : en mode strict, React
   // démonte puis remonte une fois le composant en développement.)
@@ -163,6 +232,7 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
       stoppedRef.current = true
       finishAnswerRef.current?.()
       if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
+      compositorRef.current?.stop()
       streamRef.current?.getTracks().forEach(t => t.stop())
       ctxRef.current?.close().catch(err => console.error('Fermeture du contexte audio impossible :', err))
     }
@@ -178,6 +248,13 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
+  // Durée de l'entretien affichée dans l'en-tête.
+  useEffect(() => {
+    if (stage !== 'running' || startedAt === null) return
+    const timer = setInterval(() => setElapsed(Date.now() - startedAt), 1000)
+    return () => clearInterval(timer)
+  }, [stage, startedAt])
+
   // Jauge du micro (vidéo) ou onde (audio) : mise à jour directe du DOM (60 fois par seconde, un setState serait trop coûteux).
   useEffect(() => {
     if (stage !== 'ready' && stage !== 'running') return
@@ -190,7 +267,13 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
       const level = rms(buf)
       // Un zéro exact est un micro pas encore prêt (premières images), pas un bruit de fond.
       if (level > 0) noiseFloorRef.current = noiseFloorRef.current === null ? level : Math.min(noiseFloorRef.current, level)
-      if (meterRef.current) meterRef.current.style.width = `${Math.min(100, Math.round(level * 900))}%`
+      if (!micHeardRef.current && level >= MIC_HEARD_LEVEL) {
+        micHeardRef.current = true
+        setMicHeard(true)
+      }
+      const width = `${Math.min(100, Math.round(level * 900))}%`
+      if (meterRef.current) meterRef.current.style.width = width
+      if (liveMeterRef.current) liveMeterRef.current.style.width = width
       if (waveRef.current) drawWave(waveRef.current, buf, level)
       raf = requestAnimationFrame(tick)
     }
@@ -215,10 +298,42 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
     const ctx = ctxRef.current ?? new Ctor()
     ctxRef.current = ctx
     const resuming = ctx.resume()
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    const ok = await acquireDevices(cameraId, micId)
+    await resuming.catch(err => console.error('Contexte audio non démarré :', err))
+    setEnabling(false)
+    if (!ok) return
+    setStage('ready')
+    // Voix de la première question préparée pendant que le candidat vérifie son micro, avant « Commencer » ; si elle
+    // échoue pour un autre avatar qu'Alex, la salle passe à Alex pour tout l'entretien (ADR 0075).
+    if (questions.length > 0) void checkFirstVoice()
+    // Chrome charge la liste de ses voix après la première demande : prête si la voix du navigateur doit servir.
+    window.speechSynthesis?.getVoices()
+  }
+
+  /**
+   * Ouvre le micro et la caméra choisis (ceux par défaut au premier appel), branche le micro sur la mesure du niveau et
+   * sur l'enregistrement, et la caméra sur le fond (camera-background-engine.ts). Rappelée quand le candidat change
+   * d'appareil, avant le début de l'entretien seulement. false si le micro reste indisponible (message affiché).
+   */
+  async function acquireDevices(cameraDeviceId: string, micDeviceId: string): Promise<boolean> {
+    const ctx = ctxRef.current
+    if (!ctx) return false
+    const audio: MediaTrackConstraints = {
+      echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
+    }
+    const videoConstraints: MediaTrackConstraints = {
+      width: { ideal: 640 }, height: { ideal: 480 },
+      ...(cameraDeviceId ? { deviceId: { exact: cameraDeviceId } } : {}),
+    }
+    // L'appareil précédent est libéré avant d'en ouvrir un autre (certaines caméras refusent deux ouvertures).
+    compositorRef.current?.stop()
+    compositorRef.current = null
+    streamRef.current?.getTracks().forEach(t => t.stop())
+    sourceRef.current?.disconnect()
     let stream: MediaStream | null = null
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio, video: mediaMode === 'video' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false })
+      stream = await navigator.mediaDevices.getUserMedia({ audio, video: mediaMode === 'video' ? videoConstraints : false })
     } catch (err) {
       if (mediaMode === 'video') {
         // Caméra refusée ou absente : l'entretien se passe en audio plutôt que de bloquer, comme dans la salle actuelle.
@@ -233,36 +348,104 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
         console.error('Micro indisponible :', err)
         reportOnce(`micro refusé ou absent : ${err instanceof Error ? `${err.name} ${err.message}` : String(err)}`)
         setDeviceError(deviceErrorMessage(err))
-        setEnabling(false)
-        return
+        return false
       }
     }
-    await resuming.catch(err => console.error('Contexte audio non démarré :', err))
     streamRef.current = stream
     const source = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()))
-    const analyser = ctx.createAnalyser()
+    const analyser = levelAnalyserRef.current ?? ctx.createAnalyser()
     analyser.fftSize = 1024
     source.connect(analyser)
-    const dest = ctx.createMediaStreamDestination()
+    // Même destination d'un appareil à l'autre : l'enregistrement garde sa piste audio.
+    const dest = destRef.current ?? ctx.createMediaStreamDestination()
     source.connect(dest)
+    sourceRef.current = source
     levelAnalyserRef.current = analyser
     destRef.current = dest
-    setHasVideo(stream.getVideoTracks().length > 0)
-    setEnabling(false)
-    setStage('ready')
-    // Voix de la première question préparée pendant que le candidat vérifie son micro, avant « Commencer ».
-    if (questions.length > 0) void prepareSpeech({ kind: 'question', index: 0 })
-    // Chrome charge la liste de ses voix après la première demande : prête si la voix du navigateur doit servir.
-    window.speechSynthesis?.getVoices()
+
+    const camera = stream.getVideoTracks()[0]
+    setHasVideo(Boolean(camera))
+    setPreviewStream(null)
+    if (camera) {
+      try {
+        const compositor = await createCompositor(camera, message => {
+          setBackgroundId('none')
+          setBackgroundMessage(message)
+          reportOnce(`fond de caméra retiré : ${message}`)
+        })
+        compositorRef.current = compositor
+        setPreviewStream(compositor.stream)
+        if (backgroundRef.current !== 'none') void applyBackground(backgroundRef.current)
+      } catch (err) {
+        // Canvas impossible : l'aperçu et l'enregistrement prennent la caméra brute.
+        console.error('Traitement de la caméra impossible, caméra brute :', err)
+        setPreviewStream(new MediaStream([camera]))
+      }
+    }
+    // Noms des appareils lisibles une fois l'accès accordé.
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      setCameras(devices.filter(d => d.kind === 'videoinput' && d.deviceId))
+      setMics(devices.filter(d => d.kind === 'audioinput' && d.deviceId))
+    } catch (err) {
+      console.error('Liste des appareils illisible :', err)
+    }
+    setCameraId(camera?.getSettings().deviceId ?? '')
+    setMicId(stream.getAudioTracks()[0]?.getSettings().deviceId ?? '')
+    return true
+  }
+
+  async function switchDevice(kind: 'camera' | 'mic', deviceId: string) {
+    setDeviceError(null)
+    setSwitching(true)
+    await acquireDevices(kind === 'camera' ? deviceId : cameraId, kind === 'mic' ? deviceId : micId)
+    setSwitching(false)
+  }
+
+  /** Fond choisi par le candidat, gardé dans son navigateur ; refusé sur cet appareil : message, caméra brute. */
+  async function applyBackground(id: BackgroundId) {
+    setBackgroundId(id)
+    setBackgroundMessage(null)
+    try {
+      window.localStorage.setItem(BACKGROUND_STORAGE_KEY, id)
+    } catch (err) {
+      // Stockage bloqué (navigation privée) : le choix vaut pour cet entretien seulement.
+      console.warn('Choix du fond non gardé :', err)
+    }
+    const compositor = compositorRef.current
+    if (!compositor) return
+    setBackgroundBusy(true)
+    const refused = await compositor.setBackground(id)
+    setBackgroundBusy(false)
+    if (refused) {
+      setBackgroundId('none')
+      setBackgroundMessage(refused)
+    }
+  }
+
+  /** Voix de la première question, préparée avant « Commencer » ; en échec pour un autre avatar, passage à Alex. */
+  async function checkFirstVoice() {
+    setVoiceState('pending')
+    let prepared = await prepareSpeech({ kind: 'question', index: 0 })
+    if ('error' in prepared && chosenAvatar.id !== 'alex' && !startedRef.current) {
+      // Le visage ne change jamais pendant l'entretien : seulement avant son début (ADR 0075).
+      reportOnce(`voix de l'avatar ${chosenAvatar.id} indisponible avant le début (${prepared.error}) : entretien mené par Alex`)
+      voiceAlexRef.current = true
+      speakerRef.current = ALEX
+      setAvatar(ALEX)
+      speechRef.current.clear()
+      prepared = await prepareSpeech({ kind: 'question', index: 0 })
+    }
+    setVoiceState('error' in prepared ? 'failed' : 'ready')
   }
 
   function attachPreview(el: HTMLVideoElement | null) {
-    if (el && streamRef.current && el.srcObject !== streamRef.current) el.srcObject = streamRef.current
+    if (el && previewStream && el.srcObject !== previewStream) el.srcObject = previewStream
   }
 
-  // ── Voix d'Alex ──
+  // ── Voix de l'avatar ──
   /**
-   * Contexte audio en marche (lecture de la voix d'Alex, mesure du micro). Borné : hors d'un geste ou pendant une
+   * Contexte audio en marche (lecture de la voix de l'avatar, mesure du micro). Borné : hors d'un geste ou pendant une
    * interruption audio (appel, Siri), Safari peut laisser resume() en attente sans fin.
    */
   async function audioRunning(): Promise<boolean> {
@@ -296,10 +479,10 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
       const safety = setTimeout(() => { synth.cancel(); resolve() }, readingMs + 4000)
       const utt = new SpeechSynthesisUtterance(text)
       utt.lang = 'fr-FR'
-      // Voix française masculine si le navigateur en a une, comme celle d'Alex ; sinon sa voix française par défaut.
+      // Voix française du genre de l'avatar si le navigateur en a une ; sinon sa voix française par défaut.
       const voices = synth.getVoices()
-      const male = fallbackVoiceIndex(voices)
-      if (male >= 0) utt.voice = voices[male]
+      const match = fallbackVoiceIndex(voices, speakerRef.current.gender)
+      if (match >= 0) utt.voice = voices[match]
       const done = () => { clearTimeout(safety); resolve() }
       utt.onend = done
       utt.onerror = done
@@ -315,7 +498,8 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
    */
   function prepareSpeech(line: SpeechLine): Promise<PreparedSpeech> {
     const cache = speechRef.current
-    const key = JSON.stringify(line)
+    // Salle passée à Alex avant le début (ADR 0075) : chaque demande le dit, le serveur n'accepte que ce passage.
+    const key = JSON.stringify(voiceAlexRef.current ? { ...line, voice: 'alex' } : line)
     let pending = cache.get(key)
     if (!pending) {
       // La phrase est désignée (question n, fin, relance) et construite par le serveur : aucun texte n'est envoyé.
@@ -337,17 +521,17 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
   }
 
   /**
-   * Alex dit `line`. Pendant l’attente de sa voix, « Alex réfléchit… » ; `onStart` (texte de la question, compteur)
+   * L'avatar dit `line`. Pendant l’attente de sa voix, « <avatar> réfléchit… » ; `onStart` (texte de la question, compteur)
    * s'applique quand elle commence, pour que le texte n'apparaisse pas avant la voix.
    */
   async function say(line: SpeechLine, onStart?: () => void): Promise<void> {
     setActivity('thinking')
     const text = textOf(line)
-    const key = JSON.stringify(line)
+    const key = JSON.stringify(voiceAlexRef.current ? { ...line, voice: 'alex' } : line)
     let prepared = await withTimeout(prepareSpeech(line), SPEECH_TIMEOUT_MS, () => ({ error: 'voix trop lente à générer' }))
     if ('error' in prepared && !stoppedRef.current) {
-      // Un nouvel essai plutôt que la voix du navigateur tout de suite : elle n'a pas le timbre d'Alex (souvent féminine).
-      console.warn('Voix d’Alex en échec, nouvel essai :', prepared.error)
+      // Un nouvel essai plutôt que la voix du navigateur tout de suite : elle n'a pas le timbre de l'avatar.
+      console.warn('Voix de l’avatar en échec, nouvel essai :', prepared.error)
       speechRef.current.delete(key)
       prepared = await withTimeout(prepareSpeech(line), SPEECH_RETRY_TIMEOUT_MS, () => ({ error: 'voix trop lente à générer (nouvel essai)' }))
     }
@@ -374,11 +558,11 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
       } catch (err) {
         // Page quittée pendant le décodage (contexte fermé) : rien à signaler ni à dire.
         if (stoppedRef.current) return
-        console.error('Voix d’Alex illisible, voix du navigateur à la place :', err)
+        console.error('Voix de l’avatar illisible, voix du navigateur à la place :', err)
       }
     }
-    console.error('Voix d’Alex indisponible, voix du navigateur à la place :', failure)
-    reportOnce(`voix d'Alex indisponible : ${failure}`)
+    console.error('Voix de l’avatar indisponible, voix du navigateur à la place :', failure)
+    reportOnce(`voix de l'avatar ${speakerRef.current.id} indisponible : ${failure}`)
     start()
     await speakWithBrowser(text)
   }
@@ -392,7 +576,7 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
 
   /** Texte de `line`, calculé comme par la route de la voix (lineText) : affiché, et lu par le navigateur en secours. */
   function textOf(line: SpeechLine): string {
-    return lineText(line, { questions: questions.map(q => q.text), candidateName }) ?? ''
+    return lineText(line, { questions: questions.map(q => q.text), candidateName, speaker: speakerRef.current }) ?? ''
   }
 
   function addTurn(role: TranscriptEntry['role'], content: string | Promise<string>) {
@@ -588,13 +772,14 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
     return false
   }
 
-  // ── Enregistrement continu (micro + voix d'Alex + caméra), envoyé à la fin comme dans la salle actuelle ──
+  // ── Enregistrement continu (micro + voix de l'avatar + caméra avec son fond), envoyé à la fin comme dans la salle actuelle ──
   function startRecording() {
     const stream = streamRef.current
     const dest = destRef.current
     if (!stream || !dest) return
     try {
-      const video = stream.getVideoTracks()
+      // Caméra avec le fond choisi (canvas) : le recruteur voit ce que le candidat voit.
+      const video = (compositorRef.current?.stream ?? stream).getVideoTracks()
       const mimeType = firstSupported(video.length
         ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
         : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'])
@@ -620,6 +805,7 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
     mr.onstop = () => {
       const blob = new Blob(recorderChunksRef.current, { type: mr.mimeType || (isVideo ? 'video/webm' : 'audio/webm') })
       recorderChunksRef.current = []
+      compositorRef.current?.stop()
       streamRef.current?.getTracks().forEach(t => t.stop())
       if (blob.size <= 500) {
         reportOnce(`enregistrement quasi vide (${blob.size} octets)`)
@@ -660,7 +846,9 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
     const ctx = ctxRef.current
     // Dans le clic : relance le contexte audio s'il s'est suspendu entre-temps (navigateurs stricts sur la lecture).
     if (ctx && ctx.state !== 'running') ctx.resume().catch(err => console.error('Contexte audio non relancé :', err))
+    startedRef.current = true
     startRecording()
+    setStartedAt(Date.now())
     setStage('running')
     runInterview().catch(err => {
       console.error('Entretien vocal interrompu :', err)
@@ -675,265 +863,457 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, questio
   }
 
   // ── Écrans ──
-  const page: React.CSSProperties = { minHeight: '100vh', background: '#050709', color: 'white' }
-
-  if (stage === 'setup' || stage === 'ready') return (
-    <div style={{ ...page, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem 1rem' }}>
-      <div style={{ maxWidth: 560, width: '100%', textAlign: 'center' }}>
-        <AlexAvatar speaking={false} size={112} />
-        <p style={{ marginTop: '1.75rem', fontSize: 10, fontWeight: 700, letterSpacing: '0.2em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase' }}>
-          Entretien vocal · {jobTitle}
-        </p>
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0.6rem 0 0.75rem' }}>Bonjour {candidateName}</h1>
-        <p style={{ color: 'rgba(255,255,255,0.55)', lineHeight: 1.75, fontSize: '0.92rem', marginBottom: '1.5rem' }}>
-          Alex, votre recruteur IA, va vous poser <strong style={{ color: 'white' }}>{questions.length} questions</strong> à voix haute.
-          Répondez simplement en parlant : dès que vous avez terminé, Alex passe à la suite. Aucun clic n’est nécessaire pendant l’entretien.
-        </p>
-        <ul style={{ textAlign: 'left', listStyle: 'none', padding: 0, margin: '0 0 1.75rem', display: 'grid', gap: '0.5rem' }}>
-          {[
-            'Installez-vous dans un endroit calme ; un casque ou des écouteurs évitent l’écho.',
-            `Après ${TURN_RULES.endSilenceMs / 1000} secondes de silence, votre réponse est considérée comme terminée.`,
-            'Comptez 15 à 20 minutes. Gardez cette page ouverte jusqu’à la fin.',
-            'Vos réponses orales sont envoyées à notre sous-traitant OpenAI pour être transcrites, et la voix d’Alex est produite par un service de synthèse vocale (Google ou OpenAI) ; le texte et l’enregistrement de l’entretien sont transmis au recruteur.',
-          ].map(tip => (
-            <li key={tip} style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.6)', padding: '0.65rem 0.9rem', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              {tip}
-            </li>
-          ))}
-        </ul>
-
-        {stage === 'ready' && (
-          <div style={{ marginBottom: '1.5rem', padding: '1rem', borderRadius: 16, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-            {hasVideo && (
-              <video ref={attachPreview} autoPlay muted playsInline aria-label="Aperçu de votre caméra"
-                style={{ display: 'block', width: '100%', maxWidth: 320, aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12, transform: 'scaleX(-1)', background: '#111', margin: '0 auto 0.9rem' }} />
-            )}
-            <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', marginBottom: '0.5rem' }}>
-              {hasVideo ? 'Dites quelques mots : la jauge doit bouger.' : 'Dites quelques mots : l’onde doit bouger.'}
-            </p>
-            {hasVideo ? (
-              <div style={{ height: 6, borderRadius: 6, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                <div ref={meterRef} style={{ width: '0%', height: '100%', background: '#10b981', transition: 'width 80ms linear' }} />
-              </div>
-            ) : (
-              <canvas ref={waveRef} aria-hidden="true" style={{ display: 'block', width: '100%', height: 72, borderRadius: 12, background: 'rgba(255,255,255,0.04)' }} />
-            )}
-            {mediaMode === 'video' && !hasVideo && (
-              <p style={{ fontSize: '0.75rem', color: '#fbbf24', marginTop: '0.75rem' }}>
-                Caméra indisponible : l’entretien se déroulera en audio seulement.
-              </p>
-            )}
+  const role = avatarRole(avatar)
+  const minutes = Math.max(5, Math.round(questions.length * 1.5))
+  const header = (
+    <header className="vr-header">
+      <div className="vr-header-inner">
+        <div style={{ minWidth: 0 }}>
+          <p className="vr-eyebrow">{organisationName}</p>
+          <p className="vr-header-title">Entretien · {jobTitle}</p>
+        </div>
+        {stage === 'running' && (
+          <div className="vr-rec" aria-label={`Enregistrement en cours, ${formatElapsed(elapsed)}`}>
+            <span data-vr-motion className="vr-rec-dot" aria-hidden="true" />
+            <span>Enregistrement</span>
+            <span className="vr-timer" aria-hidden="true">{formatElapsed(elapsed)}</span>
           </div>
-        )}
-
-        {deviceError && (
-          <div role="alert" style={{ marginBottom: '1.25rem', padding: '0.85rem 1rem', borderRadius: 12, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)', textAlign: 'left' }}>
-            <p style={{ color: '#fbbf24', fontSize: '0.82rem', lineHeight: 1.6 }}>{deviceError}</p>
-            <a href={`/interview/${sessionId}${mediaMode === 'audio' ? '?mode=audio' : '?mode=video'}`}
-              style={{ display: 'inline-block', marginTop: '0.5rem', fontSize: '0.8rem', color: '#c4b5fd', textDecoration: 'underline' }}>
-              Passer à l’entretien avec réponses écrites
-            </a>
-          </div>
-        )}
-
-        {stage === 'setup' ? (
-          <button type="button" onClick={enableDevices} disabled={enabling}
-            style={{ width: '100%', padding: '1rem 1.5rem', borderRadius: 16, background: 'linear-gradient(135deg,#6d28d9,#7c3aed)', color: 'white', fontWeight: 700, fontSize: '1rem', border: 'none', cursor: enabling ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', opacity: enabling ? 0.7 : 1 }}>
-            {enabling ? <Loader2 style={{ width: 18, height: 18, animation: 'vr-spin 1s linear infinite' }} /> : mediaMode === 'video' ? <Video style={{ width: 18, height: 18 }} /> : <Mic style={{ width: 18, height: 18 }} />}
-            {mediaMode === 'video' ? 'Activer la caméra et le micro' : 'Activer le micro'}
-          </button>
-        ) : (
-          <button type="button" onClick={begin}
-            style={{ width: '100%', padding: '1rem 1.5rem', borderRadius: 16, background: 'linear-gradient(135deg,#6d28d9,#7c3aed)', color: 'white', fontWeight: 700, fontSize: '1rem', border: 'none', cursor: 'pointer', boxShadow: '0 8px 24px rgba(124,58,237,0.4)' }}>
-            Commencer l’entretien
-          </button>
         )}
       </div>
-      <style>{KEYFRAMES}</style>
-    </div>
+    </header>
   )
+
+  if (stage === 'setup' || stage === 'ready') {
+    const checks = [
+      {
+        ok: mediaMode === 'audio' ? stage === 'ready' : hasVideo,
+        label: mediaMode === 'audio' ? 'Entretien audio : pas de caméra' : hasVideo ? 'Caméra détectée' : stage === 'ready' ? 'Caméra indisponible : entretien en audio' : 'Caméra détectée',
+      },
+      { ok: micHeard, label: micHeard ? 'Le micro capte votre voix' : 'Dites quelques mots pour tester le micro' },
+      {
+        ok: voiceState === 'ready',
+        label: voiceState === 'ready' ? `Voix de ${avatar.name} prête`
+          : voiceState === 'failed' ? `Voix de ${avatar.name} indisponible : celle du navigateur prendra le relais`
+          : voiceState === 'pending' ? `Préparation de la voix de ${avatar.name}…` : `Voix de ${avatar.name}`,
+      },
+    ]
+    return (
+      <div className="vr-page">
+        {header}
+        <main className="vr-setup">
+          <section className="vr-setup-media" aria-label="Votre caméra et votre micro">
+            <div className="vr-preview">
+              {stage === 'ready' && hasVideo ? (
+                <video ref={attachPreview} autoPlay muted playsInline aria-label="Aperçu de votre caméra" className="vr-preview-video" />
+              ) : stage === 'ready' ? (
+                <canvas ref={waveRef} aria-hidden="true" style={{ display: 'block', width: '86%', height: '40%' }} />
+              ) : (
+                <div className="vr-preview-empty">
+                  {mediaMode === 'video' ? <Camera aria-hidden="true" style={{ width: 32, height: 32 }} /> : <Mic aria-hidden="true" style={{ width: 32, height: 32 }} />}
+                  <p>{mediaMode === 'video' ? 'Votre caméra s’affichera ici.' : 'L’onde de votre voix s’affichera ici.'}</p>
+                </div>
+              )}
+              {stage === 'ready' && (
+                <div className="vr-meter" aria-hidden="true"><div ref={meterRef} className="vr-meter-fill" /></div>
+              )}
+              {switching && <div className="vr-preview-busy"><Loader2 data-vr-motion style={{ width: 22, height: 22, animation: 'vr-spin 1s linear infinite' }} aria-hidden="true" /></div>}
+            </div>
+
+            {stage === 'setup' ? (
+              <button type="button" onClick={enableDevices} disabled={enabling} className="vr-btn vr-btn-primary">
+                {enabling ? <Loader2 data-vr-motion style={{ width: 18, height: 18, animation: 'vr-spin 1s linear infinite' }} aria-hidden="true" /> : mediaMode === 'video' ? <Video style={{ width: 18, height: 18 }} aria-hidden="true" /> : <Mic style={{ width: 18, height: 18 }} aria-hidden="true" />}
+                {mediaMode === 'video' ? 'Activer la caméra et le micro' : 'Activer le micro'}
+              </button>
+            ) : (
+              <div className="vr-devices">
+                {hasVideo && cameras.length > 0 && (
+                  <label className="vr-field">
+                    <span>Caméra</span>
+                    <select value={cameraId} disabled={switching} onChange={e => void switchDevice('camera', e.target.value)}>
+                      {cameras.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Caméra ${i + 1}`}</option>)}
+                    </select>
+                  </label>
+                )}
+                {mics.length > 0 && (
+                  <label className="vr-field">
+                    <span>Micro</span>
+                    <select value={micId} disabled={switching} onChange={e => void switchDevice('mic', e.target.value)}>
+                      {mics.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Micro ${i + 1}`}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+
+            {stage === 'ready' && hasVideo && <BackgroundPicker value={backgroundId} busy={backgroundBusy} onChange={id => void applyBackground(id)} />}
+            {backgroundMessage && <p role="status" className="vr-note">{backgroundMessage}</p>}
+          </section>
+
+          <section className="vr-setup-info" aria-labelledby="vr-hello">
+            <h1 id="vr-hello" className="vr-hello">Bonjour {candidateName}</h1>
+            <div className="vr-avatar-card">
+              <AvatarPortrait avatar={avatar} speaking={false} size={56} />
+              <div>
+                <p className="vr-avatar-name">{avatar.name} · {role}</p>
+                <p className="vr-muted">{avatar.gender === 'female' ? 'Elle' : 'Il'} vous posera les questions à voix haute ; répondez simplement en parlant.</p>
+              </div>
+            </div>
+            <ul className="vr-facts">
+              <li><strong>{questions.length}</strong> questions</li>
+              <li>≈ <strong>{minutes}</strong> min</li>
+              <li>{mediaMode === 'video' ? 'Vidéo' : 'Audio'}</li>
+            </ul>
+            <ul className="vr-checks" aria-label="Vérifications">
+              {checks.map(c => (
+                <li key={c.label} className={c.ok ? 'is-ok' : ''}>
+                  {c.ok ? <CheckCircle2 aria-hidden="true" /> : <Circle aria-hidden="true" />}
+                  <span>{c.label}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="vr-muted">
+              Installez-vous dans un endroit calme ; un casque évite l’écho. Après {TURN_RULES.endSilenceMs / 1000} secondes de
+              silence, votre réponse est considérée comme terminée. Gardez cette page ouverte jusqu’à la fin.
+            </p>
+            <label className="vr-consent">
+              <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+              <span>
+                J’accepte que l’entretien soit enregistré ({mediaMode === 'video' ? 'audio et vidéo' : 'audio'}) et transmis au recruteur.
+                Mes réponses orales sont envoyées à notre sous-traitant OpenAI pour être transcrites, et la voix de {avatar.name} est
+                produite par un service de synthèse vocale (Google ou OpenAI). Le fond de caméra est calculé sur mon appareil.
+              </span>
+            </label>
+
+            {deviceError && (
+              <div role="alert" className="vr-alert">
+                <p>{deviceError}</p>
+                <a href={`/interview/${sessionId}${mediaMode === 'audio' ? '?mode=audio' : '?mode=video'}`}>Passer à l’entretien avec réponses écrites</a>
+              </div>
+            )}
+
+            <button type="button" onClick={begin} disabled={stage !== 'ready' || !consent} className="vr-btn vr-btn-primary">
+              Commencer l’entretien
+            </button>
+            {stage === 'ready' && !consent && <p className="vr-muted" style={{ textAlign: 'center' }}>Cochez la case ci-dessus pour commencer.</p>}
+          </section>
+        </main>
+        <style>{STYLES}</style>
+      </div>
+    )
+  }
 
   if (stage === 'saving') {
     // L'écran de fin n'annonce rien avant que la fin soit enregistrée et l'enregistrement envoyé (en succès ou non).
     const sending = upload === 'idle' || upload === 'uploading' || finalized === 'pending'
     return (
-      <div style={{ ...page, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem 1rem' }}>
-        <div style={{ maxWidth: 460, width: '100%', textAlign: 'center' }} aria-live="polite">
+      <div className="vr-page">
+        {header}
+        <main className="vr-end" aria-live="polite">
           {sending ? (<>
             <div style={{ position: 'relative', width: 120, height: 120, margin: '0 auto 2rem' }}>
               <svg viewBox="0 0 36 36" style={{ width: 120, height: 120, transform: 'rotate(-90deg)' }} aria-hidden="true">
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="2" />
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#a78bfa" strokeWidth="2" strokeDasharray={`${uploadPct} 100`} strokeLinecap="round" />
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="2" />
+                <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="2" style={{ stroke: ACCENT }} strokeDasharray={`${uploadPct} 100`} strokeLinecap="round" />
               </svg>
-              <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: '#a78bfa' }}>{uploadPct}%</span>
+              <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: 'white' }}>{uploadPct}%</span>
             </div>
-            <h1 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: '0.75rem' }}>Envoi de votre entretien…</h1>
-            <p style={{ color: 'rgba(255,255,255,0.5)', lineHeight: 1.8, fontSize: '0.9rem' }}>
-              Merci {candidateName}. Ne fermez pas cette page, la sauvegarde se termine.
-            </p>
+            <h1 className="vr-end-title">Envoi de votre entretien…</h1>
+            <p className="vr-muted">Merci {candidateName}. Ne fermez pas cette page, la sauvegarde se termine.</p>
           </>) : (<>
+            <div className={`vr-end-icon ${finalized === 'ok' ? 'is-ok' : 'is-warn'}`}>
+              {finalized === 'ok' ? <CheckCircle2 aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
+            </div>
+            <h1 className="vr-end-title">Entretien terminé</h1>
             {finalized === 'ok' ? (
-              <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(16,185,129,0.1)', border: '2px solid rgba(16,185,129,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 2rem' }}>
-                <CheckCircle2 style={{ width: 36, height: 36, color: '#10b981' }} aria-hidden="true" />
-              </div>
-            ) : (
-              <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'rgba(245,158,11,0.1)', border: '2px solid rgba(245,158,11,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 2rem' }}>
-                <AlertTriangle style={{ width: 34, height: 34, color: '#fbbf24' }} aria-hidden="true" />
-              </div>
-            )}
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.75rem' }}>Entretien terminé</h1>
-            {finalized === 'ok' ? (
-              <p style={{ color: 'rgba(255,255,255,0.5)', lineHeight: 1.8, fontSize: '0.9rem' }}>
-                Merci {candidateName} pour votre temps. Vos réponses ont été enregistrées ;
-                le recruteur vous contactera prochainement.
+              <p className="vr-muted">
+                Merci {candidateName} pour votre temps. Vos réponses ont été enregistrées ; le recruteur vous contactera prochainement.
               </p>
             ) : (
-              <p role="alert" style={{ color: '#fbbf24', lineHeight: 1.7, fontSize: '0.88rem' }}>
+              <p role="alert" className="vr-warn-text">
                 Merci {candidateName}. La fin de votre entretien n’a pas pu être enregistrée : prévenez le recruteur qui
                 vous a invité, en lui indiquant que l’entretien est allé jusqu’au bout.
               </p>
             )}
             {upload === 'error' && (
-              <p style={{ marginTop: '1.25rem', color: 'rgba(248,113,113,0.85)', fontSize: '0.8rem', lineHeight: 1.6 }}>
+              <p className="vr-warn-text" style={{ marginTop: '1.25rem', fontSize: '0.8rem' }}>
                 L’enregistrement audio{hasVideo ? '/vidéo' : ''} n’a pas pu être sauvegardé{finalized === 'ok' ? ' — vos réponses restent enregistrées' : ''}.
               </p>
             )}
           </>)}
-        </div>
+        </main>
+        <style>{STYLES}</style>
       </div>
     )
   }
 
   // ── Entretien en cours ──
-  const status = activity === 'speaking' ? 'Alex parle…'
+  const status = activity === 'speaking' ? `${avatar.name} parle…`
     : activity === 'listening' ? (candidateSpeaking ? 'Je vous écoute…' : 'À vous — répondez à voix haute')
-    : activity === 'thinking' ? 'Alex réfléchit…'
+    : activity === 'thinking' ? `${avatar.name} prépare la question…`
     : 'Écrivez votre réponse'
-  const statusColor = activity === 'listening' ? '#10b981' : activity === 'speaking' ? '#a78bfa' : '#f59e0b'
   const current = questions[qIndex]
+  const steps = (
+    <ol className="vr-steps">
+      {questions.map((q, i) => {
+        const state = i < qIndex ? 'done' : i === qIndex ? 'current' : 'next'
+        return (
+          <li key={q.id} className={`vr-step is-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="vr-step-mark" aria-hidden="true">{state === 'done' ? <Check /> : i + 1}</span>
+            <span className="vr-step-text">
+              <span className="vr-step-cat">{CAT_LABELS[q.category] ?? 'Question'}</span>
+              {state !== 'next' && <span className="vr-step-label">{shortLabel(q.text)}</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
 
   return (
-    <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', padding: '0.75rem 1rem' }}>
-        <div style={{ maxWidth: 960, margin: '0 auto', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <p style={{ flex: 1, fontSize: 10, fontWeight: 700, letterSpacing: '0.15em', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            Alex · Recruteur IA · {jobTitle}
-          </p>
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-            Question {qIndex + 1} / {questions.length}
-          </span>
-          <div style={{ width: 72, height: 3, borderRadius: 3, background: 'rgba(255,255,255,0.08)' }} aria-hidden="true">
-            <div style={{ width: `${Math.round((qIndex / questions.length) * 100)}%`, height: '100%', borderRadius: 3, background: '#a78bfa', transition: 'width 0.4s ease' }} />
+    <div className="vr-page">
+      {header}
+      <main className="vr-live">
+        <div className="vr-live-main">
+          <div className={`vr-stage${activity === 'speaking' ? ' is-speaking' : ''}`}>
+            <AvatarPortrait avatar={avatar} speaking={activity === 'speaking'} size={176} />
+            <span className="vr-chip">{avatar.name} · {role}</span>
+            <div className={`vr-pip${candidateSpeaking ? ' is-speaking' : ''}`}>
+              {hasVideo ? (
+                <video ref={attachPreview} autoPlay muted playsInline aria-label="Votre caméra" className="vr-preview-video" />
+              ) : (
+                // Entretien audio : l'onde de la voix, sans caméra.
+                <canvas ref={waveRef} aria-hidden="true" style={{ display: 'block', width: '86%', height: '50%' }} />
+              )}
+              <span className="vr-chip vr-chip-small">Vous</span>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <main style={{ flex: 1, width: '100%', maxWidth: 960, margin: '0 auto', padding: '1.5rem 1rem 3rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
-          <div style={{ position: 'relative', aspectRatio: '4 / 3', borderRadius: 20, background: 'linear-gradient(160deg,#120f2a,#1e1b4b)', border: `2px solid ${activity === 'speaking' ? 'rgba(167,139,250,0.6)' : 'rgba(255,255,255,0.06)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'border-color 0.3s' }}>
-            <AlexAvatar speaking={activity === 'speaking'} size={128} />
-            <span style={TILE_LABEL}>Alex · Recruteur IA</span>
+          <div aria-live="polite" className="vr-status">
+            <span data-vr-motion className={`vr-status-dot is-${activity}`} aria-hidden="true" />
+            <p>{status}</p>
+            {activity === 'thinking' && <Loader2 data-vr-motion style={{ width: 14, height: 14, animation: 'vr-spin 1s linear infinite' }} aria-hidden="true" />}
           </div>
-          <div style={{ position: 'relative', aspectRatio: '4 / 3', borderRadius: 20, overflow: 'hidden', background: '#0d0f14', border: `2px solid ${candidateSpeaking ? 'rgba(16,185,129,0.7)' : 'rgba(255,255,255,0.06)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'border-color 0.2s' }}>
-            {hasVideo ? (<>
-              <video ref={attachPreview} autoPlay muted playsInline aria-label="Votre caméra"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
-              <div style={{ position: 'absolute', left: 12, right: 12, bottom: 10, height: 4, borderRadius: 4, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }} aria-hidden="true">
-                <div ref={meterRef} style={{ width: '0%', height: '100%', background: '#10b981', transition: 'width 80ms linear' }} />
-              </div>
-            </>) : (
-              // Entretien audio : l'onde de la voix, sans caméra.
-              <canvas ref={waveRef} aria-hidden="true" style={{ display: 'block', width: '86%', height: '40%' }} />
-            )}
-            <span style={TILE_LABEL}>Vous</span>
-          </div>
-        </div>
 
-        <div aria-live="polite" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-          <span data-vr-motion style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor, animation: 'vr-pulse 1.2s infinite' }} aria-hidden="true" />
-          <p style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.75)' }}>{status}</p>
-          {activity === 'thinking' && (
-            <Loader2 style={{ width: 14, height: 14, color: '#f59e0b', animation: 'vr-spin 1s linear infinite' }} aria-hidden="true" />
+          {prompt && current && (
+            <section aria-label="Question en cours" className="vr-caption">
+              <p className="vr-caption-meta">{CAT_LABELS[current.category] ?? 'Question'} · Question {qIndex + 1} sur {questions.length}</p>
+              <p className="vr-caption-text">{prompt}</p>
+            </section>
           )}
-        </div>
+          {activity === 'speaking' && spokenLine && spokenLine !== prompt && (
+            <p className="vr-muted" style={{ textAlign: 'center', fontStyle: 'italic' }}>« {spokenLine} »</p>
+          )}
 
-        {prompt && current && (
-          <section aria-label="Question en cours" style={{ borderRadius: 20, padding: '1.4rem 1.5rem', background: 'rgba(124,58,237,0.07)', border: '1px solid rgba(124,58,237,0.22)' }}>
-            <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a78bfa', marginBottom: '0.6rem' }}>
-              {CAT_LABELS[current.category] ?? 'Question'}
-            </p>
-            <p style={{ fontSize: '1.05rem', color: 'rgba(255,255,255,0.92)', lineHeight: 1.7 }}>{prompt}</p>
-          </section>
-        )}
+          {activity === 'typing' && typedReason && (
+            <form onSubmit={e => { e.preventDefault(); submitTyped() }} className="vr-typed">
+              <p role="alert" className="vr-warn-text" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+                <AlertTriangle style={{ width: 16, height: 16, flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                {typedReason}
+              </p>
+              <label htmlFor="vr-typed" className="vr-muted">Votre réponse</label>
+              <textarea id="vr-typed" value={typedText} onChange={e => setTypedText(e.target.value)} rows={5} autoFocus maxLength={8000} />
+              <button type="submit" disabled={!typedText.trim()} className="vr-btn vr-btn-primary" style={{ alignSelf: 'flex-end', width: 'auto' }}>
+                Envoyer et continuer
+              </button>
+            </form>
+          )}
 
-        {activity === 'speaking' && spokenLine && spokenLine !== prompt && (
-          <p style={{ textAlign: 'center', fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)', fontStyle: 'italic' }}>« {spokenLine} »</p>
-        )}
+          {deviceError && <div role="alert" className="vr-alert"><p>{deviceError}</p></div>}
 
-        {activity === 'listening' && (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
-            <p style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.45)', textAlign: 'center' }}>
-              Alex passe à la suite après {TURN_RULES.endSilenceMs / 1000} secondes de silence.
-            </p>
-            {candidateSpeaking && (
-              <button type="button" onClick={() => finishAnswerRef.current?.()}
-                style={{ padding: '0.55rem 1.1rem', borderRadius: 12, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.8)', border: '1px solid rgba(255,255,255,0.14)', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600 }}>
+          <div className="vr-controls" role="group" aria-label="Commandes">
+            <div className="vr-control-mic">
+              <Mic aria-hidden="true" style={{ width: 16, height: 16 }} />
+              <span>Micro actif</span>
+              <span className="vr-meter vr-meter-inline" aria-hidden="true"><span ref={liveMeterRef} className="vr-meter-fill" /></span>
+            </div>
+            {hasVideo && (
+              <label className="vr-field vr-field-inline">
+                <ImageIcon aria-hidden="true" style={{ width: 16, height: 16 }} />
+                <span className="sr-only">Fond de caméra</span>
+                <select value={backgroundId} disabled={backgroundBusy} onChange={e => void applyBackground(e.target.value as BackgroundId)} aria-label="Fond de caméra">
+                  {BACKGROUND_OPTIONS.map(o => <option key={o.id} value={o.id}>Fond : {o.label}</option>)}
+                </select>
+              </label>
+            )}
+            {activity === 'listening' && candidateSpeaking && (
+              <button type="button" onClick={() => finishAnswerRef.current?.()} className="vr-btn vr-btn-primary vr-btn-small">
                 J’ai terminé ma réponse
               </button>
             )}
           </div>
-        )}
-
-        {activity === 'typing' && typedReason && (
-          <form onSubmit={e => { e.preventDefault(); submitTyped() }}
-            style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '1rem', borderRadius: 16, background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.22)' }}>
-            <p role="alert" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: '#fbbf24', fontSize: '0.82rem', lineHeight: 1.55 }}>
-              <AlertTriangle style={{ width: 16, height: 16, flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-              {typedReason}
+          {activity === 'listening' && (
+            <p className="vr-muted" style={{ textAlign: 'center', fontSize: '0.78rem' }}>
+              {avatar.name} passe à la suite après {TURN_RULES.endSilenceMs / 1000} secondes de silence.
             </p>
-            <label htmlFor="vr-typed" style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>Votre réponse</label>
-            <textarea id="vr-typed" value={typedText} onChange={e => setTypedText(e.target.value)} rows={5} autoFocus maxLength={8000}
-              style={{ width: '100%', padding: '0.9rem 1rem', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1.5px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.9)', fontSize: '0.9rem', lineHeight: 1.6, resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }} />
-            <button type="submit" disabled={!typedText.trim()}
-              style={{ alignSelf: 'flex-end', padding: '0.7rem 1.4rem', borderRadius: 12, background: typedText.trim() ? 'linear-gradient(135deg,#6d28d9,#7c3aed)' : 'rgba(255,255,255,0.06)', color: typedText.trim() ? 'white' : 'rgba(255,255,255,0.3)', border: 'none', cursor: typedText.trim() ? 'pointer' : 'not-allowed', fontWeight: 700, fontSize: '0.88rem' }}>
-              Envoyer et continuer
-            </button>
-          </form>
-        )}
+          )}
+          {backgroundMessage && <p role="status" className="vr-note" style={{ textAlign: 'center' }}>{backgroundMessage}</p>}
+        </div>
 
-        {deviceError && (
-          <div role="alert" style={{ padding: '0.85rem 1rem', borderRadius: 12, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)' }}>
-            <p style={{ color: '#fca5a5', fontSize: '0.82rem', lineHeight: 1.6 }}>{deviceError}</p>
-          </div>
-        )}
+        <aside className="vr-rail" aria-label="Déroulé de l'entretien">
+          <p className="vr-rail-title">Déroulé</p>
+          {steps}
+        </aside>
+        <details className="vr-rail-mobile">
+          <summary>Déroulé · question {qIndex + 1} sur {questions.length}</summary>
+          {steps}
+        </details>
       </main>
-      <style>{KEYFRAMES}</style>
+      <style>{STYLES}</style>
     </div>
   )
 }
 
-const TILE_LABEL: React.CSSProperties = {
-  position: 'absolute', top: 10, left: 12, fontSize: 11, fontWeight: 700, color: 'white',
-  background: 'rgba(0,0,0,0.45)', padding: '3px 9px', borderRadius: 20,
+function BackgroundPicker({ value, busy, onChange }: { value: BackgroundId; busy: boolean; onChange: (id: BackgroundId) => void }) {
+  return (
+    <fieldset className="vr-bg">
+      <legend>Fond de caméra {busy && <Loader2 data-vr-motion style={{ width: 12, height: 12, display: 'inline', animation: 'vr-spin 1s linear infinite' }} aria-hidden="true" />}</legend>
+      <div className="vr-bg-grid">
+        {BACKGROUND_OPTIONS.map(o => (
+          <label key={o.id} className={`vr-bg-item${value === o.id ? ' is-selected' : ''}`}>
+            <input type="radio" name="vr-background" value={o.id} checked={value === o.id} disabled={busy} onChange={() => onChange(o.id)} className="sr-only" />
+            <span className="vr-bg-thumb" aria-hidden="true" style={
+              o.effect.kind === 'image' ? { backgroundImage: `url(${o.effect.src})` }
+                : o.effect.kind === 'color' ? { background: o.effect.color }
+                : o.effect.kind === 'blur' ? { background: 'linear-gradient(135deg,#8a94a6,#c9ced6)', filter: `blur(${o.id === 'blur-strong' ? 3 : 1.5}px)` }
+                : { background: 'repeating-linear-gradient(45deg,rgba(255,255,255,0.08) 0 6px,transparent 6px 12px)' }
+            } />
+            <span className="vr-bg-label">{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
-const KEYFRAMES = `
+function AvatarPortrait({ avatar, speaking, size }: { avatar: InterviewAvatar; speaking: boolean; size: number }) {
+  return (
+    <div style={{ position: 'relative', width: size, height: size, margin: '0 auto', flexShrink: 0 }}>
+      {speaking && (<>
+        <div data-vr-motion style={{ position: 'absolute', inset: -16, borderRadius: '50%', border: `2px solid ${ACCENT}`, opacity: 0.45, animation: 'vr-ring 1.6s ease-out infinite' }} />
+        <div data-vr-motion style={{ position: 'absolute', inset: -7, borderRadius: '50%', border: `2px solid ${ACCENT}`, opacity: 0.7, animation: 'vr-ring 1.6s ease-out infinite 0.3s' }} />
+      </>)}
+      <div style={{ position: 'relative', width: size, height: size, borderRadius: '50%', overflow: 'hidden', background: '#3A3A3D', border: `3px solid ${speaking ? ACCENT : 'rgba(255,255,255,0.18)'}`, transition: 'border-color 0.3s' }}>
+        <Image src={avatar.portrait} alt={`${avatar.name}, ${avatarRole(avatar).toLowerCase()}`} fill sizes={`${size}px`} unoptimized={avatar.portrait.endsWith('.svg')}
+          style={{ objectFit: 'cover', objectPosition: 'center top' }} priority />
+      </div>
+    </div>
+  )
+}
+
+const STYLES = `
+  .vr-page { min-height: 100vh; background: ${PAGE_BG}; color: white; font-family: var(--font-body, 'Inter', system-ui, sans-serif); }
+  .vr-header { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 0.75rem 1rem; }
+  .vr-header-inner { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .vr-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: ${ACCENT}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vr-header-title { font-size: 0.9rem; font-weight: 600; color: rgba(255,255,255,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vr-rec { display: flex; align-items: center; gap: 0.45rem; font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.85); white-space: nowrap; }
+  .vr-rec-dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; animation: vr-pulse 1.4s infinite; }
+  .vr-timer { font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.6); }
+  .vr-muted { color: rgba(255,255,255,0.62); font-size: 0.85rem; line-height: 1.65; }
+  .vr-note { color: #fcd34d; font-size: 0.8rem; line-height: 1.55; }
+  .vr-warn-text { color: #fcd34d; font-size: 0.88rem; line-height: 1.65; }
+  .vr-btn { display: flex; width: 100%; align-items: center; justify-content: center; gap: 0.6rem; padding: 0.95rem 1.4rem; border-radius: 14px; font-weight: 700; font-size: 1rem; border: none; cursor: pointer; }
+  .vr-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .vr-btn:focus-visible, .vr-field select:focus-visible, .vr-consent input:focus-visible, .vr-bg-item:focus-within, .vr-rail-mobile summary:focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
+  .vr-btn-primary { background: white; color: #2C2C2E; }
+  .vr-btn-small { width: auto; padding: 0.55rem 1rem; font-size: 0.85rem; border-radius: 12px; }
+  .vr-alert { padding: 0.85rem 1rem; border-radius: 12px; background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3); color: #fcd34d; font-size: 0.85rem; line-height: 1.6; }
+  .vr-alert a { display: inline-block; margin-top: 0.4rem; color: white; text-decoration: underline; }
+
+  .vr-setup { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1.5rem; }
+  .vr-setup-media, .vr-setup-info { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .vr-preview { position: relative; aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; }
+  .vr-preview-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #0b0f1a; }
+  .vr-preview-empty { text-align: center; color: rgba(255,255,255,0.5); display: flex; flex-direction: column; align-items: center; gap: 0.6rem; font-size: 0.85rem; padding: 1rem; }
+  .vr-preview-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.45); }
+  .vr-meter { position: absolute; left: 12px; right: 12px; bottom: 10px; height: 5px; border-radius: 5px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  .vr-meter-fill { display: block; width: 0%; height: 100%; background: ${ACCENT}; transition: width 80ms linear; }
+  .vr-devices { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .vr-field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; color: rgba(255,255,255,0.6); min-width: 0; }
+  .vr-field select { width: 100%; padding: 0.6rem 0.7rem; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: white; font-size: 0.85rem; }
+  .vr-field select option { color: #111; }
+  .vr-bg { border: none; padding: 0; margin: 0; }
+  .vr-bg legend { font-size: 0.75rem; color: rgba(255,255,255,0.6); margin-bottom: 0.5rem; }
+  .vr-bg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+  .vr-bg-item { display: flex; flex-direction: column; gap: 0.3rem; cursor: pointer; border-radius: 10px; padding: 4px; border: 2px solid transparent; }
+  .vr-bg-item.is-selected { border-color: ${ACCENT}; }
+  .vr-bg-thumb { display: block; aspect-ratio: 16 / 10; border-radius: 7px; background-size: cover; background-position: center; border: 1px solid rgba(255,255,255,0.12); }
+  .vr-bg-label { font-size: 0.72rem; color: rgba(255,255,255,0.8); text-align: center; }
+  .vr-hello { font-size: 1.75rem !important; font-weight: 300 !important; line-height: 1.2; color: white; margin: 0; }
+  .vr-avatar-card { display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem 1rem; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); }
+  .vr-avatar-name { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.15rem; }
+  .vr-facts { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
+  .vr-facts li { font-size: 0.8rem; padding: 0.35rem 0.75rem; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+  .vr-checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+  .vr-checks li { display: flex; gap: 0.55rem; align-items: center; font-size: 0.85rem; color: rgba(255,255,255,0.6); }
+  .vr-checks li svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .vr-checks li.is-ok { color: white; }
+  .vr-checks li.is-ok svg { color: #34d399; }
+  .vr-consent { display: flex; gap: 0.65rem; align-items: flex-start; font-size: 0.8rem; line-height: 1.6; color: rgba(255,255,255,0.75); padding: 0.85rem 1rem; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); cursor: pointer; }
+  .vr-consent input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; accent-color: ${ACCENT}; }
+
+  .vr-live { max-width: 1200px; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; display: grid; gap: 1.25rem; }
+  .vr-live-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .vr-stage { position: relative; aspect-ratio: 16 / 10; border-radius: 22px; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.08), rgba(0,0,0,0.25)); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; transition: border-color 0.3s; }
+  .vr-stage.is-speaking { border-color: color-mix(in srgb, ${ACCENT} 60%, transparent); }
+  .vr-chip { position: absolute; top: 12px; left: 12px; font-size: 12px; font-weight: 700; color: white; background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 999px; }
+  .vr-chip-small { top: 8px; left: 8px; font-size: 11px; padding: 2px 8px; }
+  .vr-pip { position: absolute; right: 12px; bottom: 12px; width: 32%; max-width: 260px; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #0b0f1a; border: 2px solid rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; transition: border-color 0.2s; }
+  .vr-pip.is-speaking { border-color: #34d399; }
+  .vr-status { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.85rem; font-weight: 600; color: rgba(255,255,255,0.85); }
+  .vr-status-dot { width: 8px; height: 8px; border-radius: 50%; background: ${ACCENT}; animation: vr-pulse 1.2s infinite; }
+  .vr-status-dot.is-listening { background: #34d399; }
+  .vr-status-dot.is-typing { background: #f59e0b; }
+  .vr-caption { border-radius: 18px; padding: 1.1rem 1.3rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); }
+  .vr-caption-meta { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${ACCENT}; margin-bottom: 0.45rem; }
+  .vr-caption-text { font-size: 1.05rem; line-height: 1.65; color: rgba(255,255,255,0.95); }
+  .vr-typed { display: flex; flex-direction: column; gap: 0.7rem; padding: 1rem; border-radius: 16px; background: rgba(245,158,11,0.07); border: 1px solid rgba(245,158,11,0.25); }
+  .vr-typed textarea { width: 100%; padding: 0.85rem 1rem; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.15); color: white; font-size: 0.9rem; line-height: 1.6; resize: vertical; font-family: inherit; box-sizing: border-box; }
+  .vr-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; padding: 0.7rem; border-radius: 16px; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.08); }
+  .vr-control-mic { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: rgba(255,255,255,0.8); }
+  .vr-meter-inline { position: static; display: inline-block; width: 56px; }
+  .vr-field-inline { flex-direction: row; align-items: center; gap: 0.4rem; color: rgba(255,255,255,0.8); }
+  .vr-field-inline select { width: auto; padding: 0.45rem 0.6rem; }
+  .vr-rail { display: none; }
+  .vr-rail-title { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-bottom: 0.75rem; }
+  .vr-rail-mobile { border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); padding: 0.75rem 1rem; }
+  .vr-rail-mobile summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+  .vr-rail-mobile .vr-steps { margin-top: 0.75rem; }
+  .vr-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+  .vr-step { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.55rem; border-radius: 10px; font-size: 0.8rem; color: rgba(255,255,255,0.5); }
+  .vr-step.is-current { background: rgba(255,255,255,0.07); color: white; }
+  .vr-step.is-done { color: rgba(255,255,255,0.72); }
+  .vr-step-mark { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; border: 1px solid rgba(255,255,255,0.25); }
+  .vr-step-mark svg { width: 13px; height: 13px; }
+  .vr-step.is-done .vr-step-mark { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.5); color: #34d399; }
+  .vr-step.is-current .vr-step-mark { background: ${ACCENT}; border-color: ${ACCENT}; color: white; }
+  .vr-step-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+  .vr-step-cat { font-weight: 600; }
+  .vr-step-label { font-size: 0.75rem; opacity: 0.8; overflow-wrap: anywhere; }
+
+  .vr-end { max-width: 480px; margin: 0 auto; padding: 4rem 1rem; text-align: center; }
+  .vr-end-title { font-size: 1.6rem !important; font-weight: 300 !important; margin: 0 0 0.75rem; color: white; }
+  .vr-end-icon { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 2rem; }
+  .vr-end-icon svg { width: 36px; height: 36px; }
+  .vr-end-icon.is-ok { background: rgba(52,211,153,0.12); border: 2px solid rgba(52,211,153,0.35); color: #34d399; }
+  .vr-end-icon.is-warn { background: rgba(245,158,11,0.12); border: 2px solid rgba(245,158,11,0.35); color: #fcd34d; }
+
+  @media (min-width: 900px) {
+    .vr-setup { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; padding-top: 2.5rem; gap: 2.5rem; }
+    .vr-bg-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+  @media (min-width: 1024px) {
+    .vr-live { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
+    .vr-rail { display: block; position: sticky; top: 1rem; border-radius: 18px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); padding: 1rem; }
+    .vr-rail-mobile { display: none; }
+  }
+  @media (max-width: 599px) {
+    .vr-stage { aspect-ratio: 4 / 5; }
+    .vr-pip { width: 38%; }
+    .vr-hello { font-size: 1.45rem !important; }
+  }
   @keyframes vr-ring { 0%{transform:scale(1);opacity:.6} 100%{transform:scale(1.45);opacity:0} }
   @keyframes vr-pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
   @keyframes vr-spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
   @media (prefers-reduced-motion: reduce) { [data-vr-motion] { animation: none !important } }
 `
-
-function AlexAvatar({ speaking, size }: { speaking: boolean; size: number }) {
-  return (
-    <div style={{ position: 'relative', width: size, height: size, margin: '0 auto' }}>
-      {speaking && (<>
-        <div data-vr-motion style={{ position: 'absolute', inset: -14, borderRadius: '50%', border: '2px solid rgba(167,139,250,0.35)', animation: 'vr-ring 1.6s ease-out infinite' }} />
-        <div data-vr-motion style={{ position: 'absolute', inset: -6, borderRadius: '50%', border: '2px solid rgba(167,139,250,0.5)', animation: 'vr-ring 1.6s ease-out infinite 0.3s' }} />
-      </>)}
-      <div style={{ position: 'relative', width: size, height: size, borderRadius: '50%', overflow: 'hidden', background: 'linear-gradient(135deg,#1e1b4b,#4c1d95)', border: '3px solid rgba(124,58,237,0.45)' }}>
-        <Image src="/alex-recruiter.png" alt="Alex, recruteur IA" fill sizes={`${size}px`} style={{ objectFit: 'cover', objectPosition: 'center top' }} priority />
-      </div>
-    </div>
-  )
-}
