@@ -4,7 +4,7 @@ import { getJobById, getApplicationsByJob, countMatchesByJob } from '@/lib/appwr
 import { foundForJob } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { funnelForCandidate } from '@/lib/candidate-funnel'
-import { resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
+import { outStatuses, resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { resolveCandidateIdentities } from '@/lib/candidate-identity'
 import { normalizeWhatsApp } from '@/lib/whatsapp'
 import { createAdminClient } from '@/lib/appwrite/client'
@@ -21,6 +21,7 @@ import { isJobWeightsConfigured, loadWeightsForJob } from '@/lib/scoring-weights
 import { candidateWeightsKey, displayedScreening, withOverride } from '@/lib/scoring-weights'
 import { stepApp } from '@/lib/recruitment-steps'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
+import { candidatesInVivier } from '@/lib/candidate-vivier-store'
 
 // Every interview per application (a recruiter can launch as many as they want for the
 // same candidate) — shown as sub-card results on the Kanban card, most recent first. Carries
@@ -110,6 +111,7 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
       whatsapp: info?.whatsapp || normalizeWhatsApp(info?.phone ?? '').e164 || undefined,
       whatsappConfirmed: !!info?.whatsapp,
       hunterName: info?.hunter?.name,
+      shared: (a.tenantId ?? '') !== user.tenantId && job.tenantId !== user.tenantId,
       cvFileId: a.cvFileId || undefined,
       // Statut rattaché à l'étape actuelle du funnel (une étape recréée sous un autre identifiant
       // ne doit pas faire apparaître les anciennes candidatures dans une colonne en double).
@@ -131,6 +133,14 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
     }
   })
 
+  // Candidats mis au vivier (KO, ADR 0077) : leur CV y est-il vraiment ? Illisible : la page ne l'affirme pas. Le profil d'un
+  // chasseur reste chez lui (l'e-mail affiché est celui du chasseur).
+  const vivierStatus = outStatuses(stages).vivier
+  const sentToVivier = candidates.filter(c => c.status === vivierStatus && !c.hunterName)
+  const inVivier = await candidatesInVivier(user.tenantId, sentToVivier.map(c => ({ candidateId: c.candidateId, email: c.candidateEmail })))
+    .then(found => sentToVivier.filter(c => found.has(c.candidateId)).map(c => c.appId))
+    .catch((err: unknown) => { console.error('[pipeline] viviers illisibles', err instanceof Error ? err.message : err); return null })
+
   // Une offre peut changer de pipeline : les candidatures dont la phase n'existe pas dans le nouveau pipeline
   // gardent une colonne (sinon elles disparaîtraient du tableau).
   const boardStages: FunnelStage[] = withOrphanStages(stages, candidates.map(c => c.status)).map(s =>
@@ -138,5 +148,5 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
 
   // Remonté quand le recruteur change ses poids (router.refresh) : les cartes, gardées dans l'état du client, reprennent leurs scores.
   return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} atClient={apps.filter(a => stepApp(a).atClient).map(a => a.$id)} found={found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
-    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} />
+    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} />
 }

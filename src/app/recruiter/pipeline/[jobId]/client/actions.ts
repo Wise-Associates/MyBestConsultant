@@ -7,7 +7,7 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { ensureColumns, getStagesForJob, logFunnelEvent } from '@/lib/appwrite/funnel'
 import { applicationOfOrganisation } from '@/lib/screening-core'
 import { funnelForCandidate, serializeFunnel } from '@/lib/candidate-funnel'
-import { resolveStatus } from '@/lib/funnel-stage-utils'
+import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
 import { getJobById } from '@/lib/appwrite/jobs'
 import { viewerCanOpenJob, type OfferViewer } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
@@ -64,7 +64,7 @@ export async function sendToClientAction(input: unknown): Promise<{ sent: string
         if (!application) { refused.push('candidature introuvable'); continue }
         const status = resolveStatus(stages, application.status as string)
         const steps = funnelForCandidate(application.funnelJson, status).steps
-        const next = newSubmission(steps, status, parseClientSubmission(application.clientJson), who, new Date())
+        const next = newSubmission(steps, Object.values(outStatuses(stages)).includes(status), parseClientSubmission(application.clientJson), who, new Date())
         if ('error' in next) { refused.push(next.error); continue }
         await databases.updateDocument(DB_ID, COLLECTIONS.APPLICATIONS, applicationId, { clientJson: serializeClientSubmission(next.submission) })
         sent.push(applicationId)

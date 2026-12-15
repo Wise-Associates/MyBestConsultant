@@ -6,10 +6,10 @@ import { foundForJob } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { resolveCandidateIdentities } from '@/lib/candidate-identity'
 import { funnelForCandidate } from '@/lib/candidate-funnel'
-import { resolveStatus } from '@/lib/funnel-stage-utils'
+import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { parseClientSubmission, REJECTED_COLUMN, sentSteps, synthesisSteps, type ClientSubmission } from '@/lib/client-response'
+import { parseClientSubmission, sentSteps, synthesisSteps, type ClientSubmission } from '@/lib/client-response'
 import { buildClientSheet, type ClientSheet } from '@/lib/client-sheet'
 import { getJobClient, isJobClientsConfigured } from '@/lib/appwrite/job-clients'
 import type { JobClient } from '@/lib/client-response'
@@ -41,7 +41,7 @@ export interface ClientRow {
   score?: number
   /** Phase actuelle dans le funnel. */
   stageLabel: string
-  /** Dans « Refusé » : pas proposé au client. */
+  /** En échec (KO : au vivier ou gardé comme candidat) : pas proposé au client. */
   rejected: boolean
   /** Candidature directe à une offre de la plateforme : son envoi serait commun à toutes les organisations, refusé (actions.ts). */
   shared: boolean
@@ -94,7 +94,7 @@ async function loadClientData(jobId: string) {
       email: info?.email ?? '',
       score: a.aiScore == null ? undefined : personalScore(a.aiScore, a.aiSummary ?? '', weightsOf(a.$id)),
       stageLabel: stages.find(s => s.slug === status)?.label ?? status,
-      rejected: status === REJECTED_COLUMN,
+      rejected: Object.values(outStatuses(stages)).includes(status),
       shared: (a.tenantId ?? '') !== tenantId && job.tenantId !== tenantId,
       submission,
       sentOn: submission ? formatDateFr(submission.sentAt) : undefined,

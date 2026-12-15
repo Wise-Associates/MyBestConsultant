@@ -9,7 +9,7 @@ import {
   FileText, ArrowDownWideNarrow, ArrowUpWideNarrow, Settings2, Plus, X,
   Brain, Video, Pencil, Trash2, History, Loader2, GripVertical, Tag as TagIcon,
   StickyNote, CheckCircle2, ChevronDown, ChevronUp, Sparkles, AlertCircle,
-  Archive, ThumbsUp, ThumbsDown, Mail, Copy, ExternalLink, Send, ChevronRight, GitBranch, Search, ChartColumn, Lock, ArrowRight,
+  ThumbsUp, Mail, Copy, ExternalLink, Send, ChevronRight, GitBranch, Search, ChartColumn, Lock,
   SlidersHorizontal, PenLine,
 } from 'lucide-react'
 import {
@@ -29,8 +29,9 @@ import { InterviewQuestionsEditor } from '@/components/interviews/interview-ques
 import { InterviewDetailModal } from '@/app/admin/interviews/interview-detail-modal'
 import { getInterviewDetailForRecruiter, analyzeInterviewForRecruiter } from './interview-detail-actions'
 import type { FunnelStage, FunnelEvent } from '@/types'
-import { withOrphanStages } from '@/lib/funnel-stage-utils'
+import { outStatuses, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { FunnelModal } from './funnel-modal'
+import { KO_SHARED, KoDialog, KoList, type KoResult } from './ko-section'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
 import { getRecruiterCvExportVersions } from '@/app/recruiter/cvtheque/actions'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
@@ -72,6 +73,8 @@ export interface PipelineCandidate {
   whatsappConfirmed?: boolean
   /** Renseigné pour un profil proposé par un chasseur de têtes. */
   hunterName?: string
+  /** Candidature directe à une offre de la plateforme : commune à toutes les organisations, son échec n'est pas noté ici. */
+  shared?: boolean
   cvFileId?: string
   status: string
   /** Statut à l'intérieur de la phase (ex. « Planifié »). */
@@ -123,8 +126,8 @@ function getStageAutoAction(stage: FunnelStage | undefined): FunnelStage['autoAc
 
 // A card can't be dragged backward past a step it has actually completed — once screened,
 // it can no longer sit in the pre-screening column; once an interview was sent, it can no
-// longer sit in the pre-interview column. Manual decisions (Accepter/Refuser/Vivier) go
-// through onQuickMove instead, which bypasses this gate — those are always allowed.
+// longer sit in the pre-interview column. Manual decisions (Accepter, KO) go
+// through onQuickMove or « KO » instead, which bypass this gate — those are always allowed.
 function minAllowedOrder(candidate: PipelineCandidate, stages: FunnelStage[]): number {
   const interviewStage = stages.find(s => getStageAutoAction(s) === 'interview')
   const screeningStage = stages.find(s => getStageAutoAction(s) === 'screening')
@@ -237,7 +240,7 @@ function CardLoader({ label, color }: { label: string; color: string }) {
 function CandidateCard({
   candidate, jobId, jobTitle, stages, stageColor, suggestedAction, autoOpenInterview, onAutoOpened, interviewTargetStage,
   busyLabel, onRunScreening, onInterviewSent, onRenameInterview, onEmailSent, onQuickMove,
-  onDragStart, onOpenEdit, onOpenHistory, onDelete, onOpenProcess, onNextStep, cabinetCv, ownWeights = false, weightsEnabled = false,
+  onDragStart, onOpenEdit, onOpenHistory, onDelete, onOpenProcess, onNextStep, onKo, cabinetCv, ownWeights = false, weightsEnabled = false,
 }: {
   candidate: PipelineCandidate
   /** Score calculé avec les poids propres au candidat (ADR 0049) ; `weightsEnabled` : la fenêtre « Modifier » les règle. */
@@ -264,6 +267,8 @@ function CandidateCard({
   onOpenProcess: () => void
   /** « Étape suivante » : valide l'étape en cours (compte rendu rédigé), sinon ouvre le funnel du candidat. */
   onNextStep: () => void
+  /** « KO » : échec du candidat, quelle que soit son étape (fenêtre KoDialog). */
+  onKo: () => void
   /** Candidat embauché : « CV format cabinet » ouvre l'export ; 'setup' : modèle du cabinet à déposer d'abord (CV Thèque). */
   cabinetCv?: (() => void) | 'setup'
 }) {
@@ -293,6 +298,13 @@ function CandidateCard({
   const hasResults = candidate.aiSummary || candidate.interviews.length > 0
   const stepLabel = candidate.funnel && candidate.funnel.length > 0 ? (funnelProgress(candidate.funnel).current ? `Étape ${funnelCurrent(candidate.funnel) + 1}/${candidate.funnel.length} · ${funnelProgress(candidate.funnel).current!.label}` : 'Parcours terminé') : null
   const currentStep = candidate.funnel ? candidate.funnel[funnelCurrent(candidate.funnel)] : undefined
+  const followingStep = candidate.funnel && currentStep ? candidate.funnel[funnelCurrent(candidate.funnel) + 1] : undefined
+  const nextLabel = currentStep?.type === 'hired' ? 'Clôturer' : followingStep?.type === 'hired' ? 'Retenir' : 'Étape suivante'
+  const koButton = (
+    <button type="button" onClick={onKo} disabled={!!busyLabel || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
+      className="shrink-0 inline-flex items-center justify-center h-8 px-2 rounded-lg text-[11.5px] font-semibold cursor-pointer bg-transparent transition-colors hover:bg-[rgba(185,28,28,0.06)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--color-text)"
+      style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
+  )
   const screeningDone = candidate.aiScore !== undefined
   const latestInterview = candidate.interviews[0]
   const interviewInProgress = candidate.interviews.some(i => i.status === 'pending' || i.status === 'in_progress' || i.status === 'completed')
@@ -420,19 +432,20 @@ function CandidateCard({
             </button>
           )}
           <div className="flex gap-1.5">
-            <button type="button" onClick={onOpenProcess} title="Funnel de recrutement du candidat : étapes, comptes rendus, personnalisation"
-              className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[11.5px] font-semibold transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
+            <button type="button" onClick={onOpenProcess} title="Funnel de recrutement du candidat : étapes, comptes rendus, personnalisation" aria-label="Funnel du candidat"
+              className="shrink-0 inline-flex items-center justify-center h-8 w-8 rounded-lg transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
               style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-              <GitBranch className="h-3 w-3" aria-hidden />Funnel
+              <GitBranch className="h-3.5 w-3.5" aria-hidden />
             </button>
             <button type="button" onClick={onNextStep} disabled={!hasReport(currentStep) || !!busyLabel}
               title={hasReport(currentStep) ? `Valider « ${currentStep.label} » et passer à l’étape suivante` : `Rédigez d’abord le compte rendu de « ${currentStep.label} »`}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[11.5px] font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
+              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 h-8 px-1.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
               style={hasReport(currentStep)
                 ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }
                 : { background: 'transparent', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}>
-              {hasReport(currentStep) ? <>Étape suivante<ArrowRight className="h-3 w-3" aria-hidden /></> : <><Lock className="h-3 w-3" aria-hidden />Étape suivante</>}
+              {nextLabel}
             </button>
+            {koButton}
           </div>
         </div>
       )}
@@ -632,21 +645,12 @@ function CandidateCard({
           style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981' }}>
           <Video className="h-3.5 w-3.5" />
         </button>
-        <button onClick={() => onQuickMove(candidate.appId, 'on_hold')} title="Mettre en vivier"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-          style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
-          <Archive className="h-3.5 w-3.5" />
-        </button>
         <button onClick={() => onQuickMove(candidate.appId, 'accepted')} title="Valider / accepter"
           className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
           style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981' }}>
           <ThumbsUp className="h-3.5 w-3.5" />
         </button>
-        <button onClick={() => onQuickMove(candidate.appId, 'rejected')} title="Refuser"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-          style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
-          <ThumbsDown className="h-3.5 w-3.5" />
-        </button>
+        {!currentStep && koButton}
         <button onClick={() => setEmailModalOpen(true)} title="Envoyer un email personnalisé"
           className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
           style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>
@@ -1143,7 +1147,7 @@ function EmailCard({ candidate, emails, onReplied }: {
 }
 
 export function PipelineClient({
-  jobId, offer, initialCandidates, initialStages, initialEmails, atClient, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport,
+  jobId, offer, initialCandidates, initialStages, initialEmails, atClient, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier,
 }: {
   jobId: string; tenantId: string
   offer: OfferHeader
@@ -1158,6 +1162,8 @@ export function PipelineClient({
   savedWeightsUnreadable?: boolean
   /** Export « CV format cabinet » de l'organisation ; null : indisponible (stockage non configuré ou état illisible). */
   cvExport: CvExportAccess | null
+  /** Candidatures mises au vivier dont le CV est dans les viviers de l'organisation ; null : viviers illisibles. */
+  initialInVivier: string[] | null
 }) {
   const jobTitle = offer.title
   const [candidates, setCandidates] = useState(initialCandidates)
@@ -1192,6 +1198,9 @@ export function PipelineClient({
   const [dragOverStage, setDragOverStage] = useState<string | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
   const [processFor, setProcessFor] = useState<string | null>(null)
+  const [koFor, setKoFor] = useState<{ appId: string; report?: string } | null>(null)
+  // Candidats mis au vivier dont le CV y est vraiment (null : viviers illisibles).
+  const [inVivier, setInVivier] = useState<ReadonlySet<string> | null>(() => initialInVivier && new Set(initialInVivier))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
   // Grand écran (demande du 2026-11-06) : recherche du rail, phases vides réduites à une bande (dépliées une à une au
@@ -1273,7 +1282,7 @@ export function PipelineClient({
     }).finally(() => setCardBusy(appId, null))
   }
 
-  // Shared by drag-and-drop and the card's quick-action buttons (Vivier/Accepter/Refuser) —
+  // Shared by drag-and-drop and the card's quick-action button (Accepter) —
   // optimistic update with rollback if the server call fails. If the target stage has a
   // suggested action configured, drop it straight into that action instead of leaving the
   // recruiter to notice and click a separate suggestion pill.
@@ -1306,7 +1315,7 @@ export function PipelineClient({
     // When a screening follows, its loader takes over the card (and clears itself) — the
     // plain move only shows its own loader when nothing longer is about to run.
     if (!screeningFollows) setCardBusy(appId, 'Déplacement en cours')
-    moveApplicationStage(appId, jobId, stageSlug).then(res => {
+    moveApplicationStage(appId, jobId, stageSlug, true).then(res => {
       if (res.error) {
         setGlobalError(res.error)
         if (previousStatus) handleMoved(appId, previousStatus)
@@ -1372,6 +1381,7 @@ export function PipelineClient({
       : c))
   }
 
+  const koCandidate = koFor ? candidates.find(c => c.appId === koFor.appId) ?? null : null
   const processCandidate = processFor ? candidates.find(c => c.appId === processFor) ?? null : null
   const interviewTargetStage = stages.find(s => getStageAutoAction(s) === 'interview')?.slug ?? 'interview'
 
@@ -1387,6 +1397,22 @@ export function PipelineClient({
       setCandidates(cs => cs.filter(c => c.appId !== appId))
     }).finally(() => setCardBusy(appId, null))
   }
+
+  // Échec (KO, ADR 0077) : le candidat quitte les colonnes pour la liste affichée dessous.
+  const out = outStatuses(stages)
+  const boardStages = stages.filter(s => s.slug !== out.vivier && s.slug !== out.candidate)
+  function showError(message: string) {
+    setGlobalError(message)
+    setTimeout(() => setGlobalError(null), 8000)
+  }
+  function handleKo(appId: string, result: KoResult) {
+    setKoFor(null)
+    setSelectedId(id => (id === appId ? null : id))
+    setCandidates(cs => cs.map(c => (c.appId === appId ? { ...c, status: result.status, stageStatus: undefined, funnel: result.funnel } : c)))
+    if (result.inVivier) markInVivier(appId)
+    if (result.notice) showError(result.notice)
+  }
+  const markInVivier = (appId: string) => setInVivier(prev => prev && new Set(prev).add(appId))
 
   const byStage = useMemo(() => {
     const map = new Map<string, PipelineCandidate[]>()
@@ -1528,7 +1554,7 @@ export function PipelineClient({
           </div>
         )}
         <div className="flex gap-4 min-[90rem]:gap-2.5 overflow-x-auto pb-4 snap-x snap-mandatory mbc-board">
-          {stages.map((stage, stageIndex) => {
+          {boardStages.map((stage, stageIndex) => {
             const isFirstStage = stageIndex === 0
             const list = byStage.get(stage.slug) ?? []
             const scored = list.filter(c => c.aiScore !== undefined)
@@ -1599,7 +1625,7 @@ export function PipelineClient({
                       onAutoOpened={() => setAutoOpenInterviewFor(null)}
                       interviewTargetStage={interviewTargetStage}
                       busyLabel={busy[c.appId]} onRunScreening={appId => triggerScreening(appId)} onInterviewSent={handleInterviewSent} onRenameInterview={handleRenameInterview} onEmailSent={handleEmailSent}
-                      onQuickMove={moveCard} onDragStart={setDragging}
+                      onQuickMove={moveCard} onKo={() => setKoFor({ appId: c.appId })} onDragStart={setDragging}
                       onOpenEdit={() => setEditingId(c.appId)} onOpenHistory={() => setHistoryId(c.appId)}
                       onOpenProcess={() => setProcessFor(c.appId)} onNextStep={() => nextStep(c.appId)}
                       // Profil d'un chasseur : pas de compte candidat, l'export ne le connaît pas (loadCandidate).
@@ -1615,9 +1641,12 @@ export function PipelineClient({
           })}
           <EmailsColumn candidates={candidates} emails={emails} onReplied={handleEmailReplied} className="min-[90rem]:hidden" />
         </div>
+        <KoList jobId={jobId} candidates={[...new Set([out.candidate, out.vivier])].flatMap(slug => byStage.get(slug) ?? [])} vivierStatus={out.vivier} inVivier={inVivier}
+          onRestored={(appId, res) => { handleFunnelChange(appId, res.funnel, res.stages); handleMoved(appId, res.status) }}
+          onAddedToVivier={markInVivier} onDelete={handleDelete} onError={showError} />
         </div>
         {selected ? (
-          <CandidatePanel key={selected.appId} candidate={selected} stages={stages} busyLabel={busy[selected.appId]}
+          <CandidatePanel key={selected.appId} candidate={selected} stages={stages} targets={boardStages} onKo={() => setKoFor({ appId: selected.appId })} busyLabel={busy[selected.appId]}
             ownWeights={hasOwnWeights(selected)} weightsEnabled={!!candidateWeights}
             onMove={slug => moveFromPanel(selected.appId, slug)}
             onOpenProcess={() => setProcessFor(selected.appId)} onOpenEdit={() => setEditingId(selected.appId)} onClose={() => setSelectedId(null)} />
@@ -1647,7 +1676,11 @@ export function PipelineClient({
         <FunnelModal key={processCandidate.appId} jobId={jobId} candidate={processCandidate} stages={stages} pipelineName={pipeline?.name ?? 'Pipeline par défaut'}
           onClose={() => setProcessFor(null)}
           onFunnelChange={handleFunnelChange}
-          onMoveTo={(column, autoAction) => moveFromFunnel(processCandidate.appId, column, autoAction)} />
+          onMoveTo={(column, autoAction) => moveFromFunnel(processCandidate.appId, column, autoAction)}
+          onKo={report => { setProcessFor(null); setKoFor({ appId: processCandidate.appId, report }) }} />
+      )}
+      {koCandidate && (
+        <KoDialog key={koCandidate.appId} jobId={jobId} candidate={koCandidate} report={koFor?.report} onClose={() => setKoFor(null)} onDone={res => handleKo(koCandidate.appId, res)} />
       )}
       {editingCandidate && (
         <EditCardModal jobId={jobId} candidate={editingCandidate} onClose={() => setEditingId(null)}
@@ -1837,9 +1870,11 @@ function EditCardModal({ jobId, candidate, onClose, onSaved, weightsPanel }: {
 // Panneau du candidat choisi, à droite du tableau dès 1800 px (demande du 2026-11-06) : phase, score, résumé de l'IA,
 // déplacements possibles, historique, CV et fiche. Les actions de la carte (screening, entretien, e-mail…) restent sur
 // la carte ; « Processus » et « Modifier » ouvrent les mêmes fenêtres qu'elle.
-function CandidatePanel({ candidate, stages, busyLabel, onMove, onOpenProcess, onOpenEdit, onClose, ownWeights = false, weightsEnabled = false }: {
+function CandidatePanel({ candidate, stages, targets, onKo, busyLabel, onMove, onOpenProcess, onOpenEdit, onClose, ownWeights = false, weightsEnabled = false }: {
   ownWeights?: boolean; weightsEnabled?: boolean
   candidate: PipelineCandidate; stages: FunnelStage[]; busyLabel?: string
+  /** Colonnes du tableau : les seules proposées par « Déplacer vers » (un échec passe par « KO »). */
+  targets: FunnelStage[]; onKo: () => void
   onMove: (stageSlug: string) => void; onOpenProcess: () => void; onOpenEdit: () => void; onClose: () => void
 }) {
   const [events, setEvents] = useState<FunnelEvent[] | null>(null)
@@ -1848,7 +1883,7 @@ function CandidatePanel({ candidate, stages, busyLabel, onMove, onOpenProcess, o
     getEventsAction(candidate.appId).then(list => { if (!ignore) setEvents(list) })
     return () => { ignore = true }
   }, [candidate.appId, candidate.status])
-  const sorted = [...stages].sort((a, b) => a.order - b.order)
+  const sorted = [...targets].sort((a, b) => a.order - b.order)
   const current = stages.find(s => s.slug === candidate.status)
   const minOrder = minAllowedOrder(candidate, stages)
   const reco = candidate.aiRecommendation ? RECO_LABEL[candidate.aiRecommendation] : undefined
@@ -1935,6 +1970,9 @@ function CandidatePanel({ candidate, stages, busyLabel, onMove, onOpenProcess, o
             </button>
           )
         })}
+        <button type="button" disabled={!!busyLabel || candidate.shared} onClick={onKo} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
+          className="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-transparent disabled:opacity-40 hover:bg-[rgba(185,28,28,0.06)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
+          style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
       </div>
 
       <h3 className={heading} style={headingStyle}>Historique</h3>

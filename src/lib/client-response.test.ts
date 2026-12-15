@@ -16,26 +16,26 @@ describe('envoi au client', () => {
   const funnel = [validated('scr', 'screening', '7 ans d’AMOA.'), validated('ia', 'ai_interview', 'Réponses précises.'), step('tel', 'phone', { report: 'Brouillon' }), step('emb', 'hired')]
 
   it('reprend les seules étapes validées avec un compte rendu', () => {
-    const r = newSubmission(funnel, 'interview', null, 'Camille Exemple', now)
+    const r = newSubmission(funnel, false, null, 'Camille Exemple', now)
     assert.ok('submission' in r)
     assert.deepEqual(r.submission, { sentAt: now.toISOString(), sentBy: 'Camille Exemple', stepIds: ['scr', 'ia'], response: 'pending' })
   })
 
   it('envoie un candidat du funnel sans compte rendu, mais jamais un candidat refusé', () => {
-    const r = newSubmission([validated('scr', 'screening'), step('tel', 'phone', { report: 'Brouillon' })], 'pending', null, 'Camille', now)
+    const r = newSubmission([validated('scr', 'screening'), step('tel', 'phone', { report: 'Brouillon' })], false, null, 'Camille', now)
     assert.ok('submission' in r)
     assert.deepEqual(r.submission.stepIds, [])
-    assert.deepEqual(newSubmission(funnel, 'rejected', null, 'Camille', now), { error: 'candidat refusé' })
+    assert.deepEqual(newSubmission(funnel, true, null, 'Camille', now), { error: 'candidat en échec' })
   })
 
   it('refuse un second envoi', () => {
-    const first = newSubmission(funnel, 'interview', null, 'Camille', now)
+    const first = newSubmission(funnel, false, null, 'Camille', now)
     assert.ok('submission' in first)
-    assert.deepEqual(newSubmission(funnel, 'interview', first.submission, 'Camille', now), { error: 'déjà envoyé au client' })
+    assert.deepEqual(newSubmission(funnel, false, first.submission, 'Camille', now), { error: 'déjà envoyé au client' })
   })
 
   it('garde la synthèse envoyée même si le funnel avance', () => {
-    const sent = newSubmission(funnel, 'interview', null, 'Camille', now)
+    const sent = newSubmission(funnel, false, null, 'Camille', now)
     assert.ok('submission' in sent)
     const later = [...funnel.slice(0, 2), validated('tel', 'phone', 'Mobilité confirmée.'), step('emb', 'hired')]
     assert.deepEqual(sentSteps(later, sent.submission).map(s => s.id), ['scr', 'ia'])

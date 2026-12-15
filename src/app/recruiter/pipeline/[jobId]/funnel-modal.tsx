@@ -13,6 +13,7 @@ import {
   type FunnelStep, type StepResult, type StepStatus, type StepType,
 } from '@/lib/candidate-funnel'
 import { generateStepReportAction, saveCandidateFunnelAction, saveStepProgressAction, validateStepAction } from './actions'
+import { KO_SHARED } from './ko-section'
 import type { PipelineCandidate } from './pipeline-client'
 
 const ICON: Record<StepType, React.ElementType> = { screening: Brain, ai_interview: Bot, phone: Phone, video: Video, onsite: Users, other: ClipboardList, hired: BadgeCheck }
@@ -39,7 +40,7 @@ function StepBadge({ type, size = 36, done }: { type: StepType; size?: number; d
  * validation humaine) et sa personnalisation — étapes dans l'ordre et en nombre libres (ex. 3 entretiens IA). Une fois validé,
  * le funnel est enregistré et le pipeline se met à jour.
  */
-export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, onFunnelChange, onMoveTo }: {
+export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, onFunnelChange, onMoveTo, onKo }: {
   jobId: string
   candidate: PipelineCandidate
   stages: FunnelStage[]
@@ -47,6 +48,8 @@ export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, o
   onClose: () => void
   onFunnelChange: (appId: string, steps: FunnelStep[], stages?: FunnelStage[]) => void
   onMoveTo: (column: string, autoAction?: string) => void
+  /** Échec (KO) à l'étape en cours, avec le compte rendu déjà rédigé ici (vide s'il est favorable). */
+  onKo: (report: string) => void
 }) {
   const initial = candidate.funnel ?? defaultFunnel()
   const [steps, setSteps] = useState<FunnelStep[]>(initial)
@@ -254,7 +257,10 @@ export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, o
                                 </div>
                               </div>
                               <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-                                <button type="button" onClick={saveProgress} disabled={pending} className="px-4 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Enregistrer</button>
+                                <div className="flex gap-2">
+                                  <button type="button" onClick={saveProgress} disabled={pending} className="px-4 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Enregistrer</button>
+                                  <button type="button" onClick={() => onKo(form.result === 'positive' ? '' : form.report)} disabled={pending || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'} className="px-4 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
+                                </div>
                                 <button type="button" onClick={validate} disabled={pending || !form.result || !form.report.trim()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 transition-opacity hover:opacity-90" style={{ background: '#1c1c1e', color: 'white' }}
                                   title={!form.result ? 'Choisissez un résultat pour valider' : !form.report.trim() ? 'Rédigez le compte rendu pour valider' : ''}>
                                   {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}

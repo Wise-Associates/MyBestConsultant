@@ -17,8 +17,6 @@ export type ClientAnswer = Exclude<ClientResponse, 'pending'>
 export const CLIENT_RESPONSE_LABEL: Record<ClientResponse, string> = {
   pending: 'En attente', interview: 'Entretien demandé', rejected: 'Refusé', retained: 'Retenu',
 }
-/** Colonne « Refusé » : ses candidats ne sont pas proposés au client. */
-export const REJECTED_COLUMN = 'rejected'
 /** Commentaire du client ; candidats envoyés en une fois. */
 export const CLIENT_LIMITS = { comment: 500, batch: 50 } as const
 
@@ -87,14 +85,14 @@ export const sentSteps = (steps: FunnelStep[], submission: ClientSubmission) =>
   synthesisSteps(steps).filter(s => submission.stepIds.includes(s.id))
 
 /**
- * Envoi d'une candidature au client : tout candidat du funnel de l'offre, sauf un candidat refusé (choix du 2026-11-17 ; le
+ * Envoi d'une candidature au client : tout candidat du funnel de l'offre, sauf un candidat en échec (`out`, ADR 0077 ; le
  * compte rendu n'est plus exigé : la fiche présente aussi le profil et l'adéquation au poste). Refusé s'il a déjà été envoyé.
  * Les étapes validées avec un compte rendu sont notées : elles forment la partie « comptes rendus » de la fiche.
  */
-export function newSubmission(steps: FunnelStep[], column: string, existing: ClientSubmission | null, who: string, now: Date):
+export function newSubmission(steps: FunnelStep[], out: boolean, existing: ClientSubmission | null, who: string, now: Date):
   { submission: ClientSubmission } | { error: string } {
   if (existing) return { error: 'déjà envoyé au client' }
-  if (column === REJECTED_COLUMN) return { error: 'candidat refusé' }
+  if (out) return { error: 'candidat en échec' }
   return { submission: { sentAt: now.toISOString(), sentBy: who.slice(0, 100), stepIds: synthesisSteps(steps).map(s => s.id), response: 'pending' } }
 }
 

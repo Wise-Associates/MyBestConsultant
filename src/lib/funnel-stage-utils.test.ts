@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { stageLabel, withOrphanStages } from './funnel-stage-utils'
+import { outStatuses, stageLabel, withOrphanStages } from './funnel-stage-utils'
 import { STAGE_TEMPLATES } from './funnel-config'
 
 describe('libellé de la colonne de l\'entretien IA', () => {
@@ -29,5 +29,17 @@ describe('libellé de la colonne de l\'entretien IA', () => {
     assert.equal(stages.find(s => s.autoAction === 'interview')?.label, 'Entretien IA')
     assert.equal(stages.find(s => s.slug === 'video_interview')?.label, 'Entretien visio')
     assert.equal(new Set(stages.map(s => s.slug)).size, stages.length)
+  })
+})
+
+describe('statuts des candidats sortis du funnel', () => {
+  it('suit les colonnes « Vivier » et « Refusé » du pipeline, même recréées sous un autre identifiant', () => {
+    const stage = (slug: string, label: string) => ({ slug, label, color: '#000', order: 0 })
+    assert.deepEqual(outStatuses([stage('on_hold', 'Réserve'), stage('rejected', 'Écartés')]), { vivier: 'on_hold', candidate: 'rejected' })
+    assert.deepEqual(outStatuses([stage('vivier_2', 'Vivier'), stage('refuse', 'refusé')]), { vivier: 'vivier_2', candidate: 'refuse' })
+  })
+
+  it('garde un statut quand le pipeline n\'a pas ces colonnes', () => {
+    assert.deepEqual(outStatuses([]), { vivier: 'on_hold', candidate: 'rejected' })
   })
 })
