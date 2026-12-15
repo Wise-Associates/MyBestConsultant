@@ -51,6 +51,8 @@ affiche sans photo, non mise en cache.
 
 **Coût borné** : la clé OpenAI de Config IA paie chaque photo (et sert aussi à la lecture des scans des appels
 d'offres) ; 10 photos par organisation et 100 pour la plateforme par jour (`takeDailySlot`, places atomiques).
+Depuis le 2026-12-15, la plateforme elle-même (offres de ses boîtes d'AO) a 30 photos par jour au lieu de 10 : des
+publications partaient sans photo les jours où elle publiait plus de 10 offres (`sceneDailyLimit`).
 Au-delà, l'affiche part sans photo. L'intitulé et les compétences, fournis par le recruteur, sont insérés dans la
 consigne sans guillemets ni caractères de contrôle.
 

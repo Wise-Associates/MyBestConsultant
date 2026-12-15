@@ -1,3 +1,4 @@
+import { PLATFORM_TENANT_ID } from '../ao/tenancy'
 import type { PostImage } from '../social-content'
 
 // Affiche des publications sur les réseaux (ADR 0015) : règles pures, testées dans rules.test.ts. La plateforme dessine
@@ -9,9 +10,16 @@ export const POSTER_HEIGHT = 1350
 
 /**
  * Photos payées par la clé OpenAI de Config IA (la même sert à la lecture des scans des appels d'offres) : bornées par
- * jour (UTC), par organisation et pour toute la plateforme. Au-delà, l'affiche part sans photo.
+ * jour (UTC), par organisation et pour toute la plateforme. Au-delà, l'affiche part sans photo. La plateforme elle-même
+ * (offres de ses boîtes d'AO, publiées par l'admin) a sa propre limite, plus haute (`platformTenant`, décision du
+ * 2026-12-15 : 10 ne suffisaient pas les jours où elle publie beaucoup d'offres) ; `platform` borne le total.
  */
-export const SCENE_DAILY_LIMITS = { perTenant: 10, platform: 100 } as const
+export const SCENE_DAILY_LIMITS = { perTenant: 10, platformTenant: 30, platform: 100 } as const
+
+/** Photos du jour permises à une organisation ; sans organisation, la publication est celle de la plateforme. */
+export function sceneDailyLimit(tenantId: string): number {
+  return !tenantId || tenantId === PLATFORM_TENANT_ID ? SCENE_DAILY_LIMITS.platformTenant : SCENE_DAILY_LIMITS.perTenant
+}
 
 /**
  * Une publication « queued » (photo puis envoi à Make, en arrière-plan) se termine en 300 s au plus (maxDuration) :

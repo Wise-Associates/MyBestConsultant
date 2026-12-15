@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  QUEUED_MAX_MS, isQueuedOverdue, parsePosterImage, posterCacheControl, posterTarget, posterUrl, sceneFailureReason, scenePrompt, sceneTimeoutMs,
+  QUEUED_MAX_MS, isQueuedOverdue, parsePosterImage, posterCacheControl, posterTarget, posterUrl, sceneDailyLimit, sceneFailureReason, scenePrompt, sceneTimeoutMs,
   PANEL_TEXT_WIDTH, UPPERCASE_CHAR_EM, factRows, panelTitleFontSize, posterFacts, titleFontSize,
 } from './rules'
 import { SAMPLE_JOB, conditionLines } from '../social-content'
@@ -188,6 +188,16 @@ describe('sceneTimeoutMs', () => {
   })
   it('renonce à la photo s\'il ne reste pas assez de temps', () => {
     assert.equal(sceneTimeoutMs(now + 50_000, now), null)
+  })
+})
+
+describe('sceneDailyLimit', () => {
+  it('donne 30 photos par jour à la plateforme, avec ou sans organisation sur la publication', () => {
+    assert.equal(sceneDailyLimit('admin'), 30)
+    assert.equal(sceneDailyLimit(''), 30)
+  })
+  it('garde 10 photos par jour pour une organisation cliente', () => {
+    assert.equal(sceneDailyLimit('6a1f0c2e0012ab34cd56'), 10)
   })
 })
 
