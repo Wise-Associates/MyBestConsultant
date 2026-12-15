@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { expiresInDays, jobFacts, jobState, summarize, type DashboardApp } from './recruiter-dashboard'
+import { expiresInDays, jobFacts, jobState, summarize, type DashboardApp, type IndicatorApp } from './recruiter-dashboard'
 
 const now = new Date('2026-11-02T10:00:00Z')
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString()
 const inDays = (n: number) => new Date(now.getTime() + n * 86_400_000).toISOString()
-const keys = { newStatus: 'pending', acceptedStatus: 'accepted' }
-const app = (status: string, ageDays: number, aiScore?: number): DashboardApp => ({ status, createdAt: daysAgo(ageDays), aiScore })
+const keys = { newStatus: 'pending', acceptedStatus: 'accepted', outStatuses: ['rejected', 'on_hold'] }
+const app = (status: string, aiScore?: number): DashboardApp => ({ status, aiScore })
 
 describe('état d\'une offre', () => {
   it('distingue en ligne, expirée et archivée', () => {
@@ -29,7 +29,7 @@ describe('état d\'une offre', () => {
 
 describe('faits d\'une ligne de « Mes offres »', () => {
   it('compte candidatures, nouvelles et score moyen', () => {
-    const facts = jobFacts({ isActive: true }, [app('pending', 1, 80), app('pending', 2), app('interview', 9, 61)], keys, undefined, now)
+    const facts = jobFacts({ isActive: true }, [app('pending', 80), app('pending'), app('interview', 61)], keys, undefined, now)
     assert.deepEqual(facts, { state: 'online', expiresInDays: null, applications: 3, newApplications: 2, avgScore: 71, diffusionFailed: false })
   })
 
@@ -40,39 +40,52 @@ describe('faits d\'une ligne de « Mes offres »', () => {
   })
 
   it('n\'a pas de score sans candidature notée', () => {
-    assert.equal(jobFacts({ isActive: true }, [app('pending', 1)], keys, undefined, now).avgScore, null)
+    assert.equal(jobFacts({ isActive: true }, [app('pending')], keys, undefined, now).avgScore, null)
   })
 })
 
 describe('indicateurs du tableau de bord', () => {
-  it('compte toutes les offres : en ligne d\'un côté, archivées et expirées de l\'autre', () => {
-    const jobs = [
-      ...Array.from({ length: 140 }, () => ({ isActive: true })),
-      { isActive: true, expiresAt: daysAgo(2) },
-      { isActive: false },
-    ]
-    assert.deepEqual(summarize(jobs, [], keys, now).jobs, { total: 142, online: 140, offline: 2 })
+  const online = (id: string) => ({ $id: id, isActive: true })
+  const person = (candidateId: string, status: string, sentToClient = false): IndicatorApp => ({ candidateId, status, sentToClient })
+
+  it('compte les AO ouverts sans les offres archivées ni expirées', () => {
+    const jobs = [...Array.from({ length: 140 }, (_, i) => online(`o${i}`)), { $id: 'exp', isActive: true, expiresAt: daysAgo(2) }, { $id: 'arc', isActive: false }]
+    assert.equal(summarize(jobs, {}, keys, new Set(), now).openJobs, 140)
   })
 
-  it('calcule candidatures, semaines, taux de sélection et nouvelles', () => {
-    const byJob = [
-      [app('pending', 0.5, 90), app('pending', 3), app('accepted', 8, 70)],
-      [app('rejected', 20, 40), app('pending', 100)],
-      [app('interview', 6.9)],
-    ]
-    const { applications } = summarize([], byJob, keys, now)
-    assert.equal(applications.total, 6)
-    // Semaine 0 = les 7 derniers jours (3 candidatures), semaine 1 (8 j), semaine 2 (20 j) ; 100 j est hors graphique.
-    assert.deepEqual(applications.weekly, [0, 0, 0, 0, 0, 1, 1, 3])
-    assert.equal(applications.accepted, 1)
-    assert.equal(applications.selectionRate, 17)
-    assert.equal(applications.new, 3)
-    assert.equal(applications.jobsWithNew, 2)
+  it('compte les personnes du funnel une fois, sans embauchés, refusés ni vivier', () => {
+    const { funnel } = summarize([online('a'), online('b'), online('c')], {
+      a: [person('c1', 'pending'), person('c2', 'interview'), person('c3', 'rejected'), person('c4', 'on_hold')],
+      b: [person('c1', 'screening')],
+      c: [person('c5', 'accepted')],
+    }, keys, new Set(), now)
+    assert.equal(funnel.people, 2)
+    assert.equal(funnel.jobs, 2)
   })
 
-  it('n\'invente aucun chiffre sans candidature', () => {
-    const { applications } = summarize([{ isActive: true }], [], keys, now)
-    assert.equal(applications.selectionRate, null)
-    assert.deepEqual(applications.weekly, [0, 0, 0, 0, 0, 0, 0, 0])
+  it('ne compte pas dans le funnel les candidats d\'une offre archivée ou expirée', () => {
+    const jobs = [{ $id: 'arc', isActive: false }, { $id: 'exp', isActive: true, expiresAt: daysAgo(1) }]
+    const { funnel } = summarize(jobs, { arc: [person('c1', 'interview')], exp: [person('c2', 'interview')] }, keys, new Set(['c1', 'c2']), now)
+    assert.deepEqual(funnel, { people: 0, jobs: 0, readyAnswers: 0 })
+  })
+
+  it('compte une réponse prête : CV format cabinet enregistré, pas encore envoyée, toujours dans le funnel', () => {
+    const { funnel } = summarize([online('a'), online('b')], {
+      a: [person('pret', 'interview'), person('envoye', 'interview', true), person('sansCv', 'interview'), person('refuse', 'rejected')],
+      b: [person('envoye', 'pending')],
+    }, keys, new Set(['pret', 'envoye', 'refuse']), now)
+    assert.equal(funnel.readyAnswers, 2, '« pret » pour a, « envoye » pour b seulement')
+  })
+
+  it('ne donne aucun chiffre de réponses prêtes quand les CV n\'ont pas pu être lus', () => {
+    assert.equal(summarize([online('a')], { a: [person('c1', 'interview')] }, keys, null, now).funnel.readyAnswers, null)
+  })
+
+  it('compte les recrues de toutes les offres, archivées comprises, et les offres avec une nouvelle candidature', () => {
+    const { applications } = summarize([online('a'), { $id: 'arc', isActive: false }], {
+      a: [person('c1', 'pending'), person('c2', 'pending')],
+      arc: [person('c3', 'accepted'), person('c4', 'rejected')],
+    }, keys, new Set(), now)
+    assert.deepEqual(applications, { total: 4, accepted: 1, jobsWithNew: 1 })
   })
 })

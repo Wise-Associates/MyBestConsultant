@@ -233,7 +233,7 @@ export function VivierSkeleton() {
 /** Tableau de bord : indicateurs séparés par un filet, tuiles « À traiter », puis « Mes offres ». */
 export function DashboardSkeleton() {
   // Même mise en page que la page à chaque largeur (dashboard-stats.tsx, jobs-list-client.tsx, job-row.tsx,
-  // dashboard-layout.ts) : trois indicateurs (« Score moyen IA » retiré le 2026-12-11), puis « Mes offres » — en-tête
+  // dashboard-layout.ts) : quatre indicateurs, puis « Mes offres » — en-tête
   // avec recherche, « Filtres » et tri, en-têtes de colonnes dès 1024 px, lignes dont « Diffusion » et les actions
   // restent visibles sous 1024 px, pied « N offres affichées sur M » — et la ligne du support. Le panneau d'aperçu,
   // fermé par défaut depuis le 2026-11-17, n'a pas de forme.
@@ -241,9 +241,9 @@ export function DashboardSkeleton() {
     <SkeletonRegion label="Chargement du tableau de bord…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div className="max-w-6xl min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 sm:py-8 min-[90rem]:py-6 flex flex-col gap-6 sm:gap-7">
         <div className="min-w-0 flex flex-col gap-6 sm:gap-7 min-[90rem]:gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-px rounded-[20px] overflow-hidden" style={{ background: 'var(--color-border)', border: '1px solid var(--color-border)' }}>
-            {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className={`px-4 py-4 sm:px-6 sm:py-5 min-[90rem]:px-5 min-[90rem]:py-3.5 space-y-2.5 ${i === 2 ? 'col-span-2 lg:col-span-1' : ''}`}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-[20px] overflow-hidden" style={{ background: 'var(--color-border)', border: '1px solid var(--color-border)' }}>
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="px-4 py-4 sm:px-6 sm:py-5 min-[90rem]:px-5 min-[90rem]:py-3.5 space-y-2.5"
                 style={{ background: 'var(--color-surface)' }}>
                 <Skeleton className="h-3 w-24" />
                 <Skeleton className="h-8 w-14" />

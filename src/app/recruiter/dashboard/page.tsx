@@ -9,13 +9,15 @@ import { resolveStatus } from '@/lib/funnel-stage-utils'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
-import { jobFacts, summarize } from '@/lib/recruiter-dashboard'
+import { jobFacts, summarize, type IndicatorApp } from '@/lib/recruiter-dashboard'
+import { parseClientSubmission } from '@/lib/client-response'
+import { listCandidatesWithExport } from '@/lib/cv-export/store'
 import { formatDateFr } from '@/lib/format-date'
 import { listTenantRecruiters, recruiterOptions } from '@/lib/recruiter-assignment'
 import { parseRecruiterSelection } from '@/lib/recruiter-job-filters'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { aoOfferHref, aoOfferIdOfJob } from '@/lib/job-origin'
-import { existingAoOfferIdsOf } from '@/lib/ao/repo'
+import { countAoOffersToReview, existingAoOfferIdsOf } from '@/lib/ao/repo'
 import type { CandidateApp } from './applications-panel'
 import { JobsListClient, type DashboardJobRow } from './jobs-list-client'
 import { DashboardStats } from './dashboard-stats'
@@ -99,7 +101,7 @@ export default async function RecruiterDashboard({ searchParams }: {
     console.error('[dashboard] appels d’offres d’origine non lus', e instanceof Error ? e.message : e)
     return new Set<string>()
   })
-  const [selection, [jobs, allApplications], matchCountByJob, funnelStages, socialPosts, recruiters, aoOfferIds] = await Promise.all([
+  const [selection, [jobs, allApplications], matchCountByJob, funnelStages, socialPosts, recruiters, aoOfferIds, aoToReview, exportedCandidates] = await Promise.all([
     selectionRead,
     jobsAndApplications,
     countMatchesByJob(tenantId),
@@ -111,6 +113,16 @@ export default async function RecruiterDashboard({ searchParams }: {
     }),
     recruitersRead,
     aoOffersRead,
+    // Lien « N AO à valider » : illisible, il n'est pas affiché.
+    countAoOffersToReview(tenantId).catch((e: unknown) => {
+      console.error('[dashboard] AO à valider non comptés', e instanceof Error ? e.message : e)
+      return 0
+    }),
+    // Illisibles : « Réponses prêtes à envoyer » affiche « — », jamais un zéro faux.
+    listCandidatesWithExport(tenantId).catch((e: unknown) => {
+      console.error('[dashboard] CV format cabinet non lus', e instanceof Error ? e.message : e)
+      return null
+    }),
   ])
 
   const candidateMap = await resolveCandidateNames(allApplications)
@@ -144,8 +156,18 @@ export default async function RecruiterDashboard({ searchParams }: {
 
   const now = new Date()
   // « pending » : statut de toute candidature à sa création (createApplication) ; « accepted » : embauché.
-  const keys = { newStatus: resolveStatus(funnelStages, 'pending'), acceptedStatus: resolveStatus(funnelStages, 'accepted') }
-  const summary = summarize(jobs, Object.values(appsByJobRecord), keys, now)
+  const keys = {
+    newStatus: resolveStatus(funnelStages, 'pending'), acceptedStatus: resolveStatus(funnelStages, 'accepted'),
+    outStatuses: ['rejected', 'on_hold'].map(status => resolveStatus(funnelStages, status)),
+  }
+  const indicatorApps: Record<string, IndicatorApp[]> = {}
+  for (const [jobId, jobApps] of appsByJob) {
+    indicatorApps[jobId] = jobApps.map(app => ({
+      status: resolveStatus(funnelStages, app.status), candidateId: app.candidateId,
+      sentToClient: parseClientSubmission(app.clientJson) !== null,
+    }))
+  }
+  const summary = summarize(jobs, indicatorApps, keys, exportedCandidates, now)
   const rows: DashboardJobRow[] = jobs.map(job => {
     const post = socialPosts?.[job.$id]
     const aoOfferId = aoOfferIdOfJob(job.$id)
@@ -181,7 +203,8 @@ export default async function RecruiterDashboard({ searchParams }: {
           <Link href="/recruiter/dashboard" className="font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>Tous les recruteurs</Link>
         </p>
       )}
-      <DashboardStats summary={summary} />
+      {/* AO à valider : ceux de toute l'organisation, donc pas sous un filtre par recruteur. */}
+      <DashboardStats summary={summary} aoToReview={selection ? 0 : aoToReview} />
     </>
   )
 
