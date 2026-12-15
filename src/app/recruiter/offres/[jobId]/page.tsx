@@ -1,17 +1,18 @@
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
-import { Brain, ExternalLink, FileText, Inbox, Kanban, Share2 } from 'lucide-react'
-import { BackLink } from '@/components/recruiter/back-link'
-import { jobMetaLine } from '@/components/recruiter/job-tabs'
+import { Check, Globe, Inbox, Share2 } from 'lucide-react'
+import { RecruitmentHeader, StepFooter, offerHeader } from '@/components/recruiter/recruitment-header'
 import { JobDescription } from '@/components/shared/job-description'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getJobById, getApplicationsByJob, countMatchesByJob } from '@/lib/appwrite/jobs'
+import { foundForJob } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { jobState, type JobState } from '@/lib/recruiter-dashboard'
+import { jobState } from '@/lib/recruiter-dashboard'
+import { recruitmentProgress, stepApp } from '@/lib/recruitment-steps'
 import { listTenantRecruiters } from '@/lib/recruiter-assignment'
 import { diffusionText } from '@/lib/social-content'
 import { parseClientSubmission } from '@/lib/client-response'
@@ -21,19 +22,16 @@ import { jobOriginView } from '@/lib/job-origin'
 import { loadJobOrigin } from '@/lib/job-origin-store'
 import { EditJobButton } from './edit-job-button'
 
-// Détail d'une offre (demande du 2026-11-17) : ouvert par le titre d'une offre dans « Mes offres ». Description, suivi
-// (candidatures, correspondances IA, candidats par phase), informations clés, origine (2026-11-24, job-origin.ts) et
-// diffusion ; liens vers le Matching IA et le funnel de l'offre. Mêmes règles d'accès que le funnel : offre de l'organisation ou offre partagée de la plateforme,
+// « Mon annonce », première étape du recrutement (2026-12-15) : ouverte par le titre d'une offre dans « Mes offres ». Où
+// l'annonce est diffusée, sa description, le suivi (candidatures, correspondances IA, candidats par phase), les
+// informations clés et l'origine (2026-11-24, job-origin.ts). Mêmes règles d'accès que le funnel : offre de l'organisation ou offre partagée de la plateforme,
 // candidatures d'une autre organisation jamais comptées.
 
 const CONTRACT: Record<string, string> = { cdi: 'CDI', cdd: 'CDD', freelance: 'Freelance', mission: 'Mission' }
 const REMOTE: Record<string, string> = { onsite: 'Sur site', hybrid: 'Hybride', remote: 'Télétravail' }
-const STATE_BADGES: Record<JobState, { label: string; style: CSSProperties }> = {
-  online: { label: 'En ligne', style: { background: '#04785714', color: '#047857' } },
-  expired: { label: 'Expirée', style: { background: '#b4530914', color: '#b45309' } },
-  archived: { label: 'Archivée', style: { background: 'color-mix(in srgb, var(--color-text) 7%, transparent)', color: 'var(--color-text)' } },
-}
 
+/** Largeur et marges de la page, bandeau compris. */
+const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
 const muted: CSSProperties = { color: 'var(--color-text-muted)' }
 const card = 'rounded-[20px] p-5 sm:p-6'
 const cardStyle: CSSProperties = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
@@ -41,7 +39,6 @@ const cardStyle: CSSProperties = { background: 'var(--color-surface)', border: '
 const headingStyle: CSSProperties = { ...muted, fontSize: 11, letterSpacing: '0.06em', lineHeight: 1.4 }
 const heroButton = 'h-10 px-3.5 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hero-fg)'
 const heroButtonStyle: CSSProperties = { background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }
-const primaryStyle: CSSProperties = { background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }
 const cardButton = 'h-10 px-3.5 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
 
 export default async function JobDetailPage({ params }: { params: Promise<{ jobId: string }> }) {
@@ -83,7 +80,6 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
   const peak = Math.max(1, ...stageCounts.map(s => s.count))
 
   const state = jobState(job, new Date())
-  const badge = STATE_BADGES[state]
   const post = posts?.[jobId]
   const diffusion = posts === undefined ? 'État de la diffusion illisible : rechargez la page dans quelques instants.'
     : diffusionText(post && { status: post.status, results: post.results, stale: post.stale, sentOn: formatDateFr(post.sentAt ?? post.createdAt) }, shared, state)
@@ -98,43 +94,58 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
     { label: 'Publiée le', value: formatDateFr(job.createdAt) },
     ...(job.expiresAt ? [{ label: state === 'expired' ? 'Expirée le' : 'Expire le', value: formatDateFr(job.expiresAt) }] : []),
   ]
+  // Diffusion : une coche seulement pour ce qui est confirmé, jamais pour une donnée absente ou illisible.
+  const online = state === 'online'
+  const channels = [
+    {
+      name: 'Offre publique', Icon: Globe, ok: online, newTab: true, href: `/jobs/${jobId}`, link: 'Voir l’offre',
+      detail: online ? `En ligne depuis le ${formatDateFr(job.createdAt)}${job.expiresAt ? `, jusqu’au ${formatDateFr(job.expiresAt)}` : ''}`
+        : state === 'expired' && job.expiresAt ? `Plus en ligne : expirée le ${formatDateFr(job.expiresAt)}` : 'Plus en ligne : archivée',
+    },
+    {
+      name: 'Réseaux sociaux', Icon: Share2, ok: online && post?.status === 'published', newTab: false, detail: diffusion,
+      // La diffusion se lance et se relance depuis la ligne de l'offre ; hors ligne ou partagée, il n'y a rien à y faire.
+      href: online && !shared ? `/recruiter/dashboard?offre=${jobId}` : null, link: 'Gérer la diffusion',
+    },
+  ]
   const originView = jobOriginView(origin)
-  const pipelineHref = `/recruiter/pipeline/${jobId}`
-  const matchingHref = `/recruiter/pipeline/${jobId}/matching`
   const matches = matchCounts[jobId] ?? 0
+  const found = await foundForJob(tenantId, jobId, apps.length, matches)
   const sentToClient = apps.filter(a => parseClientSubmission(a.clientJson)).length
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <header style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-4">
-          <BackLink fallbackHref="/recruiter/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2 no-underline transition-opacity hover:opacity-80"
-            style={{ color: 'var(--hero-fg-muted)' }} />
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="min-w-0">
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest mb-1" style={{ color: 'var(--hero-fg-muted)' }}>
-                <FileText className="h-3.5 w-3.5" aria-hidden />Détail de l’offre
-              </p>
-              <h1 style={{ color: 'var(--hero-fg)', fontWeight: 300, fontSize: '1.375rem', lineHeight: 1.3 }}>{job.title}</h1>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{jobMetaLine(job)}</p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold" style={badge.style}>
-                <span aria-hidden className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />{badge.label}
-              </span>
-              <a href={`/jobs/${jobId}`} target="_blank" rel="noopener noreferrer" className={heroButton} style={heroButtonStyle}>
-                <ExternalLink className="h-4 w-4" aria-hidden />Voir l’offre publiée<span className="sr-only"> (nouvel onglet)</span>
-              </a>
-              {!shared && <EditJobButton job={job} className={heroButton} style={heroButtonStyle} />}
-              <Link href={matchingHref} className={heroButton} style={heroButtonStyle}><Brain className="h-4 w-4" aria-hidden />Matching IA</Link>
-              <Link href={pipelineHref} className={heroButton} style={primaryStyle}><Kanban className="h-4 w-4" aria-hidden />Voir pipeline</Link>
-            </div>
-          </div>
-        </div>
-      </header>
+      <RecruitmentHeader offer={offerHeader(job)} current="offre" progress={recruitmentProgress(apps.map(stepApp), stages, found)} width={width}
+        actions={!shared && <EditJobButton job={job} className={heroButton} style={heroButtonStyle} />} />
 
-      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[minmax(0,1fr)_400px] items-start">
+      <div className={`${width} mx-auto py-6`}>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[minmax(0,1fr)_400px] items-start">
+        <div className="min-w-0 flex flex-col gap-5">
+        <section aria-labelledby="diffusion" className={card} style={cardStyle}>
+          <h2 id="diffusion" className="font-bold" style={{ color: 'var(--color-text)', fontSize: 18 }}>Où est diffusée mon annonce ?</h2>
+          <ul className="mt-3">
+            {channels.map(({ name, detail, ok, href, link, newTab, Icon }) => (
+              <li key={name} className="flex items-center gap-3 py-3" style={{ borderTop: '1px solid var(--color-border)' }}>
+                <span aria-hidden className="w-7 h-7 shrink-0 rounded-full inline-flex items-center justify-center"
+                  style={ok ? { background: '#04785714', color: '#047857' } : { background: 'color-mix(in srgb, var(--color-text) 6%, transparent)', color: 'var(--color-text-muted)' }}>
+                  {ok ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <Icon className="h-3.5 w-3.5" />}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>{name}</p>
+                  <p className="text-[13px]" style={muted}>{detail}</p>
+                </div>
+                {href && (
+                  <Link href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener noreferrer' : undefined}
+                    className="shrink-0 text-[13px] font-semibold no-underline hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
+                    style={{ color: 'var(--color-primary)' }}>
+                    {link}{newTab && <span className="sr-only"> (nouvel onglet)</span>}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <article aria-label="Description de l’offre" className={card} style={cardStyle}>
           <JobDescription description={job.description} />
           {job.skills.length > 0 && (
@@ -148,6 +159,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
             </section>
           )}
         </article>
+        </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-[84px]">
           <section aria-labelledby="suivi" className={card} style={cardStyle}>
@@ -179,12 +191,6 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
                 ))}
               </ul>
             )}
-            <div className="grid grid-cols-2 gap-2 mt-4">
-              <Link href={pipelineHref} className={cardButton} style={primaryStyle}><Kanban className="h-4 w-4" aria-hidden />Voir pipeline</Link>
-              <Link href={matchingHref} className={cardButton} style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                <Brain className="h-4 w-4" aria-hidden />Matching IA
-              </Link>
-            </div>
           </section>
 
           <section aria-labelledby="informations" className={card} style={cardStyle}>
@@ -220,15 +226,9 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
               </Link>
             )}
           </section>
-
-          <section aria-labelledby="diffusion" className={card} style={cardStyle}>
-            <h2 id="diffusion" className="font-semibold uppercase mb-2.5" style={headingStyle}>Diffusion</h2>
-            <p className="flex items-center gap-2.5 text-[13px]" style={{ color: 'var(--color-text)' }}>
-              <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden style={muted} />
-              <span>{diffusion}</span>
-            </p>
-          </section>
         </aside>
+      </div>
+      <StepFooter jobId={jobId} current="offre" />
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import { Query, type Models } from 'node-appwrite'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { listAllDocuments } from '@/lib/appwrite/list-all'
+import { mapLimit } from '@/lib/concurrency'
 import { mergeOfferScores, parseOfferScores, serializeOfferScores, type OfferScore } from '@/lib/vivier-matching'
 import { rowChanges, wantedRows, type VivierOfferMatchRow } from '@/lib/vivier-offer-matches'
 
@@ -90,4 +91,22 @@ export async function listVivierOfferMatches(jobId: string, tenantId: string): P
     Query.equal('jobId', jobId), Query.equal('tenantId', tenantId),
   ])
   return rows.map(docToRow)
+}
+
+/**
+ * Offres de `jobIds` pour lesquelles au moins un CV du vivier général de l'organisation est noté : countMatchesByJob ne le
+ * compte pas. Une ligne lue par offre. Illisible : ensemble vide, journalisé (l'étape du recrutement reste affichée).
+ */
+export async function jobsWithVivierMatches(tenantId: string, jobIds: string[]): Promise<Set<string>> {
+  if (!COLLECTIONS.VIVIER_OFFER_MATCHES || jobIds.length === 0) return new Set()
+  try {
+    const { databases } = createAdminClient()
+    const found = await mapLimit(jobIds, 10, async jobId => (await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_OFFER_MATCHES, [
+      Query.equal('jobId', jobId), Query.equal('tenantId', tenantId), Query.select(['$id']), Query.limit(1),
+    ])).documents.length > 0)
+    return new Set(jobIds.filter((_, i) => found[i]))
+  } catch (e) {
+    console.error('[offres] correspondances du vivier général non lues', e instanceof Error ? e.message : e)
+    return new Set()
+  }
 }

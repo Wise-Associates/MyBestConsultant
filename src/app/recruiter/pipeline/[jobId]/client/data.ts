@@ -1,7 +1,8 @@
 import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getApplicationsByJob, getJobById } from '@/lib/appwrite/jobs'
+import { countMatchesByJob, getApplicationsByJob, getJobById } from '@/lib/appwrite/jobs'
+import { foundForJob } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { resolveCandidateIdentities } from '@/lib/candidate-identity'
 import { funnelForCandidate } from '@/lib/candidate-funnel'
@@ -18,6 +19,7 @@ import { Query } from 'node-appwrite'
 import { loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { candidateWeightsKey, personalScore, withOverride } from '@/lib/scoring-weights'
 import { formatDateFr } from '@/lib/format-date'
+import { recruitmentProgress, stepApp, type RecruitmentProgress } from '@/lib/recruitment-steps'
 import type { Job, UserProfile } from '@/types'
 
 /** Identifiant Appwrite : l'adresse ne doit pas viser un autre chemin de l'API. */
@@ -100,15 +102,17 @@ async function loadClientData(jobId: string) {
         .map(s => ({ id: s.id, label: s.label, report: s.report ?? '', validatedBy: s.validatedBy, validatedAt: s.validatedAt })),
     }
   })
-  return { user, job, apps, rows, weightsOf, client }
+  return { user, tenantId, job, apps, stages, rows, weightsOf, client }
 }
 
 /** Client de l'offre : null s'il n'est pas renseigné ; 'unavailable' : illisible ; 'off' : collection non configurée. */
 export type ClientState = JobClient | null | 'unavailable' | 'off'
 
-export async function loadClientRows(jobId: string): Promise<{ user: UserProfile; job: Job; rows: ClientRow[]; client: ClientState }> {
-  const { user, job, rows, client } = await loadClientData(jobId)
-  return { user, job, rows, client: isJobClientsConfigured() ? client : 'off' }
+export async function loadClientRows(jobId: string): Promise<{ user: UserProfile; job: Job; rows: ClientRow[]; client: ClientState; progress: RecruitmentProgress }> {
+  const { user, tenantId, job, apps, stages, rows, client } = await loadClientData(jobId)
+  const matches = await countMatchesByJob(tenantId, jobId)
+  const found = await foundForJob(tenantId, jobId, apps.length, matches[jobId] ?? 0)
+  return { user, job, rows, client: isJobClientsConfigured() ? client : 'off', progress: recruitmentProgress(apps.map(stepApp), stages, found) }
 }
 
 /**

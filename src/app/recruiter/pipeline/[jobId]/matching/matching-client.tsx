@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { BackLink } from '@/components/recruiter/back-link'
 import {
   RefreshCw, Loader2, Brain, Users, FolderOpen, Send, Check, FileText,
   ExternalLink, UserPlus, CheckCircle2, Kanban, Clock, Target, Search, Sparkles, SlidersHorizontal,
@@ -21,8 +20,9 @@ import { scoreBreakdown, type ScoreBreakdown } from '@/lib/score-breakdown'
 import { candidateWeightsKey, mergeOverride, withOverride, type RecruiterWeights, type ScaleWeights, type WeightsOverride } from '@/lib/scoring-weights'
 import type { ActiveScale } from '@/lib/match-scoring'
 import { ScoreDetail, ScoringGuide, ScoreCriteriaList, criterionTone } from './score-detail'
-import { JobHeaderGrid, JobTabs } from '@/components/recruiter/job-tabs'
-import { JobInfoButton } from '@/components/recruiter/job-info-button'
+import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
+import { matchProfileHref } from '@/lib/found-people'
+import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import { ScoringWeightsButton } from '../scoring-weights-dialog'
 import { CandidateWeightsPanel, JobWeightsPanel } from '../weights-override-panel'
 import { CandidateCriteriaEditor, CriteriaPanel, CriteriaScoreDetail, type MatchingCriteria } from './criteria-detail'
@@ -146,17 +146,13 @@ function cvHref(m: JobMatchResult): string | null {
   return m.cvBucket === 'vivier' ? `/api/vivier-cv/${m.cvFileId}` : `/api/cv/${m.cvFileId}`
 }
 
-function profileHref(m: JobMatchResult): string | null {
-  if (m.source === 'application') return m.applicationId ? `/recruiter/candidates/${m.applicationId}` : null
-  if (m.source === 'pool') return m.candidateId ? `/recruiter/candidate-preview/pool/${m.candidateId}` : null
-  return `/recruiter/candidate-preview/vivier/${m.id}`
-}
-
 /** `now` : heure du rendu par le serveur (ISO), avancée à chaque actualisation de la liste. */
 export function MatchingClient({
-  jobId, jobTitle, jobMeta, jobSkills, initialMatches, tabCounts, weights, weightsUnreadable, globalWeights, jobWeights, criteria, criteriaStart, canEditCriteria, now, reviewEnabled,
+  jobId, offer, progress, jobSkills, initialMatches, weights, weightsUnreadable, globalWeights, jobWeights, criteria, criteriaStart, canEditCriteria, now, reviewEnabled,
 }: {
-  jobId: string; jobTitle: string
+  jobId: string
+  /** Offre et avancement du recrutement : bandeau et barre des étapes. */
+  offer: OfferHeader; progress: RecruitmentProgress | null
   /** Revue des correspondances de la base activée (ADR 0047, AI_AUTO_MATCHING_ENABLED). */
   reviewEnabled: boolean
   /** Poids du recruteur pour cette offre : les scores reçus en tiennent déjà compte, le détail de chaque score aussi. */
@@ -168,11 +164,9 @@ export function MatchingClient({
    * offre et par candidat non activés (collection non configurée).
    */
   jobWeights?: { weights: ScaleWeights | null; unreadable: boolean; candidates: Record<string, WeightsOverride>; candidatesUnreadable: boolean }
-  /** « Paris · CDI · Publiée le 3 nov. 2026 », et compétences de l'offre : rappel de l'offre sur grand écran. */
-  jobMeta: string; jobSkills: string[]
+  /** Compétences de l'offre : rappel de l'offre sur grand écran. */
+  jobSkills: string[]
   initialMatches: JobMatchResult[]; now: string
-  /** Pastilles des onglets Funnel et Réponse client (absentes si illisibles). */
-  tabCounts?: { funnel: number; client: number }
   /**
    * Critères de l'offre et les miens (ADR 0061) : ses scores « matching » sont notés sur eux, leur détail relu avec ceux
    * qui s'appliquent au candidat ; les poids du barème (globaux, par offre, par candidat) ne s'appliquent pas à ces scores.
@@ -529,7 +523,8 @@ export function MatchingClient({
   )
 
   const table = (
-    <div className="hidden min-[90rem]:block rounded-2xl overflow-hidden" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+    // @container : la colonne « Critères » (repris dans le panneau du candidat) cède sa place au nom quand le menu est ouvert.
+    <div className="@container hidden min-[90rem]:block rounded-2xl overflow-hidden" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       <table className="w-full border-collapse table-fixed">
         <caption className="sr-only">Correspondances : cliquez une ligne pour afficher le détail du candidat</caption>
         <thead>
@@ -538,7 +533,7 @@ export function MatchingClient({
             <th scope="col" className="py-2 px-3 font-semibold">Candidat</th>
             <th scope="col" className="w-[140px] min-[112.5rem]:w-[150px] py-2 px-3 font-semibold">Type</th>
             <th scope="col" className="w-[124px] py-2 px-3 font-semibold">Score</th>
-            <th scope="col" className="w-[118px] py-2 px-3 font-semibold" title="Critères du barème : matching ou score final">Critères</th>
+            <th scope="col" className="hidden @[640px]:table-cell w-[118px] py-2 px-3 font-semibold" title="Critères du barème : matching ou score final">Critères</th>
             <th scope="col" className="hidden min-[112.5rem]:table-cell py-2 px-3 font-semibold">Pourquoi</th>
             <th scope="col" className="w-[64px] py-2 pr-4 font-semibold"><span className="sr-only">CV</span></th>
           </tr>
@@ -602,7 +597,7 @@ export function MatchingClient({
                     <span className="text-[11px] font-semibold" style={muted}>Non analysé</span>
                   )}
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="hidden @[640px]:table-cell py-2.5 px-3">
                   {breakdown ? (
                     <span className="flex w-full gap-0.5" title={breakdown.parts.map(p => `${p.label} : ${p.percent} %`).join(' · ')}>
                       {breakdown.parts.map(p => <span key={p.key} aria-hidden className="flex-1 max-w-4 h-2 rounded-[2px]" style={{ background: criterionTone(p.percent) }} />)}
@@ -631,7 +626,7 @@ export function MatchingClient({
 
   const focusedBreakdown = focused && focused.score != null ? scoreBreakdown(focused.reason, rowWeights(focused)) : null
   const focusedCriteria = focused && !focusedBreakdown ? criteriaDetailOf(focused) : null
-  const focusedProfile = focused ? profileHref(focused) : null
+  const focusedProfile = focused ? matchProfileHref(focused) : null
   const focusedCv = focused ? cvHref(focused) : null
   const panelButton = 'h-10 px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold no-underline transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
   const panel = (
@@ -740,38 +735,21 @@ export function MatchingClient({
 
   return (
     <div className={selected.size > 0 || justAdded ? 'pb-[88px] min-[90rem]:pb-0' : undefined} style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div className="sticky top-0 z-20 min-[90rem]:static" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-[1000px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 pt-6 min-[90rem]:pt-4">
-          <JobHeaderGrid
-            back={<BackLink fallbackHref={`/recruiter/offres/${jobId}`}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold mb-3 min-[90rem]:mb-1.5 no-underline transition-opacity hover:opacity-80"
-              style={{ color: 'var(--hero-fg-muted)' }} />}
-            main={<>
-              <h1 className="sr-only">{jobTitle}</h1>
-              <div className="flex items-center gap-2 flex-wrap lg:justify-end">
-                <JobInfoButton view="Matching IA" title={jobTitle} meta={jobMeta} />
-                <button type="button" onClick={refresh} disabled={isRefreshing}
-                  title="Recalcule les scores de la base candidats pour cette offre, puis note les nouveaux candidats. Une candidature se recalcule sur sa carte (« Relancer »)."
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
-                  style={{ background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
-                  {isRefreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
-                  Rafraîchir
-                </button>
-                {/* Poids du barème : sans effet sur une offre notée sur ses critères. */}
-                {!criteria && (
-                  <ScoringWeightsButton scale="matching" weights={globalWeights.matching} unreadable={weightsUnreadable}
-                    label={jobWeights ? 'Pondération globale' : 'Pondération'} />
-                )}
-                <Link href={`/recruiter/pipeline/${jobId}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold no-underline transition-opacity hover:opacity-85"
-                  style={{ background: '#10b981', color: 'white', boxShadow: '0 6px 16px -6px rgba(16,185,129,0.6)' }}>
-                  <Kanban className="h-3.5 w-3.5" /> Passer au funnel
-                </Link>
-              </div>
-            </>}
-            tabs={<JobTabs jobId={jobId} current="matching" counts={tabCounts} />} />
-        </div>
-      </div>
+      <RecruitmentHeader offer={offer} current="analyser" progress={progress} width="max-w-[1000px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8"
+        actions={<>
+          <button type="button" onClick={refresh} disabled={isRefreshing}
+            title="Recalcule les scores de la base candidats pour cette offre, puis note les nouveaux candidats. Une candidature se recalcule sur sa carte (« Relancer »)."
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
+            style={{ background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
+            {isRefreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RefreshCw className="h-3.5 w-3.5" aria-hidden />}
+            Rafraîchir
+          </button>
+          {/* Poids du barème : sans effet sur une offre notée sur ses critères. */}
+          {!criteria && (
+            <ScoringWeightsButton scale="matching" weights={globalWeights.matching} unreadable={weightsUnreadable}
+              label={jobWeights ? 'Pondération globale' : 'Pondération'} />
+          )}
+        </>} />
 
       <div className="max-w-[1000px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 py-8 min-[90rem]:py-5 min-[90rem]:grid min-[90rem]:grid-cols-[240px_minmax(0,1fr)_320px] min-[112.5rem]:grid-cols-[264px_minmax(0,1fr)_360px] min-[90rem]:gap-5 min-[90rem]:items-start">
         {rail}
@@ -868,7 +846,7 @@ export function MatchingClient({
                 const src = SOURCE_LABEL[m.source]
                 const isSelected = selected.has(m.id)
                 const cv = cvHref(m)
-                const profile = profileHref(m)
+                const profile = matchProfileHref(m)
                 const breakdown = m.score != null ? scoreBreakdown(m.reason, rowWeights(m)) : null
                 const work = workOf(m)
                 const criteriaDetail = breakdown ? null : criteriaDetailOf(m)
@@ -1016,6 +994,7 @@ export function MatchingClient({
         </div>
         {panel}
       </div>
+      <div className="max-w-[1000px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 pb-8"><StepFooter jobId={jobId} current="analyser" /></div>
 
       {(selected.size > 0 || justAdded) && (
         // Commence après le menu latéral de l'espace recruteur (--recruiter-sidebar-w, globals.css).

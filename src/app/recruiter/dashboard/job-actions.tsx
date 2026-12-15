@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
 import Link from 'next/link'
-import { Loader2, Pencil, MoreHorizontal, RefreshCw, Archive, ArchiveRestore, Trash2, ExternalLink, Kanban, Brain, Inbox } from 'lucide-react'
+import { Loader2, Pencil, MoreHorizontal, RefreshCw, Archive, ArchiveRestore, Trash2, ExternalLink, Kanban, Brain, Inbox, ArrowRight } from 'lucide-react'
 import { toggleJobStatusAction, deleteJobAction, updateOwnJobAction } from './actions'
 import { JobEditModal } from '@/app/admin/jobs/job-edit-modal'
 import type { JobState } from '@/lib/recruiter-dashboard'
@@ -11,14 +11,16 @@ import type { Job } from '@/types'
 const iconButton = 'w-10 h-10 rounded-[10px] flex items-center justify-center transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text) disabled:opacity-50'
 const item = 'w-full h-[38px] px-2.5 rounded-[9px] flex items-center gap-2.5 text-left text-[13px] font-medium no-underline transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-none focus-visible:bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)]'
 
-// Actions d'une ligne de « Mes offres » : « Voir pipeline » (demande du 2026-11-17 ; une icône seule sous 1440 px), le
-// Matching IA (icône, plus dans le menu : doublon retiré le 2026-11-17), « Modifier » et le menu « Autres actions ». Une
+// Actions d'une ligne de « Mes offres » : « Continuer » à l'étape où en est le recrutement (demande du 2026-12-15, à la place
+// de « Voir pipeline », passé dans le menu ; une icône seule sous 1440 px), le Matching IA (icône, plus dans le menu : doublon retiré le 2026-11-17), « Modifier » et le menu « Autres actions ». Une
 // offre partagée de la plateforme (tenantId '') n'a ni « Modifier » ni archivage : le serveur refuse de la modifier.
 // « Voir l'offre » ouvre la page publique de l'offre (/jobs/<id>, affichée même archivée) dans un nouvel onglet, pour
 // garder la liste filtrée (demande du 2026-11-05). « Voir l'offre originale » (demande du 2026-11-24) : l'appel d'offres
 // dont l'offre a été publiée, dans la même fenêtre, comme les autres pages de l'espace.
-export function JobActions({ job, state, shared, matchingHref, aoHref, canRepublish, onRepublish }: {
+export function JobActions({ job, state, shared, matchingHref, step, aoHref, canRepublish, onRepublish }: {
   job: Job; state: JobState; shared: boolean; matchingHref: string
+  /** Étape où en est le recrutement ; `finished` : une recrue est validée. */
+  step: { href: string; label: string; finished: boolean }
   /** Page de l'appel d'offres d'origine (offre publiée depuis un AO de l'organisation encore présent) ; null sinon. */
   aoHref: string | null
   /** Offre en ligne déjà diffusée, aucune diffusion en cours : « Republier sur les réseaux ». */
@@ -83,11 +85,11 @@ export function JobActions({ job, state, shared, matchingHref, aoHref, canRepubl
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-1">
-        <Link href={`/recruiter/pipeline/${job.$id}`} title="Voir pipeline"
-          className="h-10 w-10 min-[90rem]:w-auto min-[90rem]:px-3 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
+        <Link href={step.href} title={`${step.finished ? 'Ouvrir' : 'Continuer'} : ${step.label}`}
+          className="h-10 px-3 lg:w-10 lg:px-0 min-[90rem]:w-auto min-[90rem]:px-3 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
           style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-          <Kanban className="h-4 w-4" aria-hidden />
-          <span className="sr-only min-[90rem]:not-sr-only">Voir pipeline</span><span className="sr-only"> de l’offre {job.title}</span>
+          <span className="lg:sr-only min-[90rem]:not-sr-only">{step.finished ? 'Ouvrir' : 'Continuer'}</span><span className="sr-only"> : {step.label}, offre {job.title}</span>
+          <ArrowRight className="h-4 w-4" aria-hidden />
         </Link>
         <Link href={matchingHref} aria-label={`Matching IA de l’offre ${job.title}`} title="Matching IA"
           className={iconButton} style={{ color: 'var(--color-text-muted)' }}>
@@ -113,6 +115,9 @@ export function JobActions({ job, state, shared, matchingHref, aoHref, canRepubl
                 style={{ color: 'var(--color-text)' }} onClick={() => setOpen(false)}>
                 <ExternalLink className="h-3.75 w-3.75" aria-hidden />Voir l’offre<span className="sr-only"> (nouvel onglet)</span>
               </a>
+              <Link href={`/recruiter/pipeline/${job.$id}`} role="menuitem" className={item} style={{ color: 'var(--color-text)' }} onClick={() => setOpen(false)}>
+                <Kanban className="h-3.75 w-3.75" aria-hidden />Voir le funnel
+              </Link>
               {aoHref && (
                 <Link href={aoHref} role="menuitem" className={item} style={{ color: 'var(--color-text)' }} onClick={() => setOpen(false)}>
                   <Inbox className="h-3.75 w-3.75" aria-hidden />Voir l’offre originale

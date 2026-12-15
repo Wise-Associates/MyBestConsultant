@@ -1,5 +1,4 @@
 import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
-import { JobHeaderGrid } from '@/components/recruiter/job-tabs'
 import { ROW_GRID } from '@/app/recruiter/dashboard/dashboard-layout'
 
 // Formes de chargement des pages de l'espace recruteur (loading.tsx des routes) : la page en gris, à la place du voile
@@ -8,6 +7,8 @@ import { ROW_GRID } from '@/app/recruiter/dashboard/dashboard-layout'
 // pages d'aide de l'espace candidat (src/app/candidate/loading.tsx), qui sont les mêmes que celles du recruteur.
 
 const card = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
+/** Largeur et marges de « Mon annonce », « Trouver un candidat » et « Réponse client ». */
+const offerWidth = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
 // Formes posées sur un bandeau de page : teinte de son texte (--hero-fg, globals.css), donc grises sur le bandeau clair de
 // l'espace recruteur (2026-11-13) et blanches translucides sur le bandeau sombre des pages d'aide candidat.
 const onHero = { background: 'color-mix(in srgb, var(--hero-fg) 11%, transparent)' }
@@ -264,7 +265,7 @@ export function DashboardSkeleton() {
                 <Skeleton className="h-11 sm:h-10 w-36 rounded-xl" />
               </div>
             </div>
-            {/* En-têtes des colonnes (Offre, Candidatures, Pipeline, Diffusion, Actions), dès 1024 px. */}
+            {/* En-têtes des colonnes (Offre, Candidatures, Étape du recrutement, Diffusion, Actions), dès 1024 px. */}
             <div className={`hidden lg:grid ${ROW_GRID} px-6 py-2.5 min-[90rem]:px-5 min-[90rem]:py-2 items-center`}
               style={{ background: 'color-mix(in srgb, var(--color-text) 2.5%, transparent)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
               <Skeleton className="h-3 w-10" />
@@ -290,23 +291,23 @@ export function DashboardSkeleton() {
                     <Skeleton className="h-6 min-[90rem]:h-5 w-24" />
                     <Skeleton className="h-3 w-20" />
                   </div>
-                  {/* Pipeline : barre et légende. */}
+                  {/* Étape du recrutement : barre, nom et rang de l'étape. */}
                   <div className="min-w-0 flex flex-col gap-2">
                     <Skeleton className="h-1.5 w-full rounded-full" />
                     <Skeleton className="h-3 w-3/4" />
                   </div>
                   {/* Diffusion. */}
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="col-span-2 lg:col-span-1 flex items-center gap-2.5 min-w-0">
                     <Skeleton className="h-8 w-8 shrink-0 rounded-[9px]" />
                     <div className="flex flex-col gap-1.5 min-w-0">
                       <Skeleton className="h-3 w-24" />
                       <Skeleton className="h-3 w-20" />
                     </div>
                   </div>
-                  {/* Aperçu (dès 1800 px), « Voir pipeline » (icône seule sous 1440 px), Matching IA, Modifier, menu. */}
-                  <div className="flex justify-end gap-1">
+                  {/* Aperçu (dès 1800 px), « Continuer » (icône seule de 1024 à 1439 px), Matching IA, Modifier, menu. */}
+                  <div className="col-span-2 lg:col-span-1 flex justify-end gap-1">
                     <Skeleton className="hidden min-[112.5rem]:block h-10 w-10 rounded-[10px]" />
-                    <Skeleton className="h-10 w-10 min-[90rem]:w-30 rounded-[10px]" />
+                    <Skeleton className="h-10 w-30 lg:w-10 min-[90rem]:w-30 rounded-[10px]" />
                     <Skeleton className="h-10 w-10 rounded-[10px]" />
                     <Skeleton className="h-10 w-10 rounded-[10px]" />
                     <Skeleton className="h-10 w-10 rounded-[10px]" />
@@ -435,29 +436,36 @@ export function AoOfferSkeleton() {
 }
 
 /**
- * Bandeau des onglets d'une offre (Matching IA, Funnel, Réponse client) : retour, surtitre, titre, ligne de l'offre, les
- * trois onglets (à toutes les largeurs depuis le 2026-11-17), puis les boutons de la page (`actions` : leurs largeurs).
- * `compact` : bandeau réduit du Funnel ; `pad` : marges de la page.
+ * Bandeau d'une offre (recruitment-header.tsx) : retour, titre et ligne de l'offre, boutons de la page (`actions` : leurs
+ * largeurs), puis la barre des 5 étapes, l'étape affichée (`step`) plus large sous 1024 px. `width` : largeur de la page.
  */
-function JobHeroSkeleton({ narrow, compact, actions = ['w-28', 'w-36'], pad = 'px-6' }: { narrow: string; compact?: boolean; actions?: string[]; pad?: string }) {
+function JobHeroSkeleton({ width, step, actions = [] }: { width: string; step: number; actions?: string[] }) {
   return (
     <div style={{ background: 'var(--hero-bg)' }}>
-      <div className={`${narrow} min-[90rem]:max-w-[1920px] mx-auto ${pad} min-[90rem]:px-8 ${compact ? 'pt-4 min-[90rem]:pt-3' : 'pt-6 min-[90rem]:pt-4'}`}>
-        {/* Même grille que le bandeau (JobHeaderGrid) : retour et sous-menu à gauche, actions à droite dès 1024 px. */}
-        <JobHeaderGrid
-          back={<Skeleton style={onHero} className="h-3 w-36 mb-3 min-[90rem]:mb-2" />}
-          main={
-            // Bouton « i » des détails de l'offre (JobInfoButton), puis les actions de la page.
-            <div className="flex gap-2">
-              <Skeleton style={onHero} className="h-8 w-8 rounded-lg" />
-              {actions.map((width, i) => <Skeleton key={i} style={onHero} className={`h-8 ${width} rounded-lg`} />)}
+      <div className={`${width} mx-auto py-4`}>
+        <Skeleton style={onHero} className="h-3 w-36 mb-3" />
+        <div className="flex items-start justify-between gap-x-6 gap-y-3 flex-wrap">
+          <div className="space-y-2 min-w-0">
+            <Skeleton style={onHero} className="h-7 w-64 sm:w-md max-w-full" />
+            <Skeleton style={onHero} className="h-3 w-56" />
+          </div>
+          {actions.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              {actions.map((w, i) => <Skeleton key={i} style={onHero} className={`h-9 ${w} rounded-[10px]`} />)}
             </div>
-          }
-          tabs={
-            <div className="flex gap-5 sm:gap-7 mt-4 pb-3.5">
-              {['w-24', 'w-20', 'w-32'].map(width => <Skeleton key={width} style={onHero} className={`h-4 ${width}`} />)}
+          )}
+        </div>
+        <div className="mt-4 p-1.5 rounded-[14px] flex gap-1" style={{ border: '1px solid var(--hero-line)' }}>
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className={`min-h-13 px-2 lg:px-3 flex items-center gap-2.5 ${i === step ? 'flex-1' : 'lg:flex-1'}`}>
+              <Skeleton style={onHero} className="h-7 w-7 shrink-0 rounded-full" />
+              <div className={`space-y-1.5 ${i === step ? '' : 'hidden lg:block'}`}>
+                <Skeleton style={onHero} className="h-3 w-24" />
+                <Skeleton style={onHero} className="h-2.5 w-16" />
+              </div>
             </div>
-          } />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -490,7 +498,7 @@ const MATCHING_ROW = 'grid items-center grid-cols-[52px_minmax(0,1fr)_140px_124p
 export function MatchingSkeleton() {
   return (
     <SkeletonRegion label="Chargement du matching…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <JobHeroSkeleton narrow="max-w-[1000px]" actions={['w-24', 'w-28', 'w-36']} />
+      <JobHeroSkeleton width="max-w-[1000px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8" step={2} actions={['w-28', 'w-28']} />
       <div className="max-w-[1000px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 py-8 min-[90rem]:py-5 min-[90rem]:grid min-[90rem]:grid-cols-[240px_minmax(0,1fr)_320px] min-[112.5rem]:grid-cols-[264px_minmax(0,1fr)_360px] min-[90rem]:gap-5 min-[90rem]:items-start">
         <div className="hidden min-[90rem]:flex flex-col gap-3">
           <Skeleton className="h-10 w-full rounded-xl" />
@@ -601,7 +609,7 @@ export function PipelineSkeleton() {
   const columns = [3, 2, 0, 1, 2]
   return (
     <SkeletonRegion label="Chargement du funnel…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <JobHeroSkeleton narrow="max-w-[1400px]" compact actions={['w-28', 'w-24', 'w-20']} />
+      <JobHeroSkeleton width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8" step={3} actions={['w-28', 'w-24', 'w-20']} />
       <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 py-8 min-[90rem]:py-5 min-[90rem]:grid min-[90rem]:grid-cols-[256px_minmax(0,1fr)] min-[112.5rem]:grid-cols-[256px_minmax(0,1fr)_340px] min-[90rem]:gap-5 min-[90rem]:items-start">
         <div className="hidden min-[90rem]:flex flex-col gap-3">
           <Skeleton className="h-10 w-full rounded-xl" />
@@ -701,30 +709,60 @@ export function PublishJobSkeleton() {
 }
 
 /**
- * Détail d'une offre (/recruiter/offres/<id>, 2026-11-17) : bandeau (retour, titre, statut et boutons), description à
- * gauche, suivi, informations clés, origine (2026-11-24) et diffusion à droite dès 1024 px.
+ * « Trouver un candidat » d'une offre (2026-12-15) : chiffres et origine des personnes, puis les meilleures à droite dès
+ * 1024 px.
+ */
+export function FindCandidatesSkeleton() {
+  return (
+    <SkeletonRegion label="Chargement des profils trouvés…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
+      <JobHeroSkeleton width={offerWidth} step={1} />
+      <div className={`${offerWidth} mx-auto py-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] min-[90rem]:grid-cols-[minmax(0,1fr)_520px] items-start`}>
+        <div className="rounded-[20px] p-5 sm:p-6" style={card}>
+          <Skeleton className="h-5 w-64 max-w-full" />
+          <Skeleton className="h-3.5 w-72 max-w-full mt-2" />
+          <div className="grid sm:grid-cols-3 gap-2.5 mt-4">
+            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-26 rounded-xl" />)}
+          </div>
+          <Skeleton className="h-3.5 w-48 mt-6 mb-2" />
+          <Skeleton className="h-3 w-full rounded-full mb-1" />
+          {['w-36', 'w-44', 'w-0'].map((w, i) => (
+            <div key={i} className="min-h-13 py-2 flex items-center justify-between gap-3" style={i === 0 ? undefined : { borderTop: '1px solid var(--color-border)' }}>
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className={`h-9 ${w} rounded-[10px]`} />
+            </div>
+          ))}
+        </div>
+        <div className="rounded-[20px] p-5 sm:p-6" style={card}>
+          <Skeleton className="h-4 w-52 mb-3" />
+          <div className="flex flex-col gap-1.5">
+            {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-13 rounded-xl" />)}
+          </div>
+        </div>
+      </div>
+    </SkeletonRegion>
+  )
+}
+
+/**
+ * « Mon annonce » (/recruiter/offres/<id>) : diffusion et description à gauche ; suivi, informations clés et origine à
+ * droite dès 1024 px.
  */
 export function JobDetailSkeleton() {
   return (
     <SkeletonRegion label="Chargement de l’offre…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div style={{ background: 'var(--hero-bg)' }}>
-        <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-4">
-          <Skeleton style={onHero} className="h-3 w-36 mb-3" />
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="space-y-2 min-w-0">
-              <Skeleton style={onHero} className="h-3 w-32" />
-              <Skeleton style={onHero} className="h-7 w-64 sm:w-md max-w-full" />
-              <Skeleton style={onHero} className="h-3 w-56" />
+      <JobHeroSkeleton width={offerWidth} step={0} actions={['w-28']} />
+      <div className={`${offerWidth} mx-auto py-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[minmax(0,1fr)_400px] items-start`}>
+        <div className="flex flex-col gap-5">
+        <div className="rounded-[20px] p-5 sm:p-6" style={card}>
+          <Skeleton className="h-5 w-64 max-w-full mb-3" />
+          {Array.from({ length: 2 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 py-3" style={{ borderTop: '1px solid var(--color-border)' }}>
+              <Skeleton className="h-7 w-7 rounded-full" />
+              <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-3 w-56 max-w-full" /></div>
+              <Skeleton className="h-3.5 w-24" />
             </div>
-            {/* Statut, « Voir l'offre publiée », « Modifier », « Matching IA », « Voir pipeline ». */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Skeleton style={onHero} className="h-7 w-20 rounded-full" />
-              {['w-44', 'w-28', 'w-32', 'w-32'].map((width, i) => <Skeleton key={i} style={onHero} className={`h-10 ${width} rounded-[10px]`} />)}
-            </div>
-          </div>
+          ))}
         </div>
-      </div>
-      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[minmax(0,1fr)_400px] items-start">
         <div className="rounded-[20px] p-5 sm:p-6 space-y-6" style={card}>
           {[3, 4, 3].map((lines, i) => (
             <div key={i} className="space-y-2.5">
@@ -735,6 +773,7 @@ export function JobDetailSkeleton() {
           <div className="flex flex-wrap gap-2 pt-5" style={{ borderTop: '1px solid var(--color-border)' }}>
             {['w-16', 'w-28', 'w-36', 'w-12', 'w-14', 'w-16'].map((width, i) => <Skeleton key={i} className={`h-7 ${width} rounded-lg`} />)}
           </div>
+        </div>
         </div>
         <div className="flex flex-col gap-4">
           <div className="rounded-[20px] p-5 sm:p-6 space-y-3" style={card}>
@@ -749,10 +788,6 @@ export function JobDetailSkeleton() {
                 <Skeleton className="h-3.5 w-5" />
               </div>
             ))}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <Skeleton className="h-10 rounded-[10px]" />
-              <Skeleton className="h-10 rounded-[10px]" />
-            </div>
           </div>
           <div className="rounded-[20px] p-5 sm:p-6 space-y-2.5" style={card}>
             <Skeleton className="h-3 w-32" />
@@ -767,10 +802,6 @@ export function JobDetailSkeleton() {
             <Skeleton className="h-3 w-32" />
             <Skeleton className="h-3.5 w-2/3" />
           </div>
-          <div className="rounded-[20px] p-5 sm:p-6 space-y-2.5" style={card}>
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-3.5 w-3/4" />
-          </div>
         </div>
       </div>
     </SkeletonRegion>
@@ -784,7 +815,7 @@ export function JobDetailSkeleton() {
 export function ClientResponseSkeleton() {
   return (
     <SkeletonRegion label="Chargement de la réponse client…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <JobHeroSkeleton narrow="max-w-[1400px]" compact pad="px-4 sm:px-6" actions={['w-60']} />
+      <JobHeroSkeleton width={offerWidth} step={4} actions={['w-60']} />
       <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 flex flex-col gap-4">
       {/* Client de l'offre (2026-11-17) : société, contact, e-mail, puis « Écrire au client » et « Modifier ». */}
       <div className="rounded-[20px] px-5 sm:px-6 py-4 flex items-center justify-between gap-3 flex-wrap" style={card}>

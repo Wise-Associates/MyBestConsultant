@@ -4,11 +4,10 @@ import { useState, useTransition, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Building2, Check, FileText, Loader2, Mail, Pencil, Printer, Send, ThumbsUp, X } from 'lucide-react'
-import { BackLink } from '@/components/recruiter/back-link'
-import { JobHeaderGrid, JobTabs } from '@/components/recruiter/job-tabs'
-import { JobInfoButton } from '@/components/recruiter/job-info-button'
+import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CLIENT_LIMITS, CLIENT_RESPONSE_LABEL, clientMailto, type ClientAnswer, type ClientResponse, type JobClient } from '@/lib/client-response'
+import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import { recordClientResponseAction, saveJobClientAction, sendToClientAction } from './actions'
 import type { ClientRow, ClientState } from './data'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
@@ -42,13 +41,14 @@ function ResponseBadge({ response }: { response: ClientResponse }) {
   return <span className="inline-flex text-xs font-semibold rounded-full px-2.5 py-0.5 whitespace-nowrap" style={RESPONSE_STYLE[response]}>{CLIENT_RESPONSE_LABEL[response]}</span>
 }
 
-export function ClientResponseView({ jobId, jobTitle, jobMeta, rows, cvExport, client: initialClient }: {
-  jobId: string; jobTitle: string; jobMeta: string; rows: ClientRow[]
+export function ClientResponseView({ jobId, offer, progress, rows, cvExport, client: initialClient }: {
+  jobId: string; offer: OfferHeader; progress: RecruitmentProgress; rows: ClientRow[]
   /** Export « CV format cabinet » de l'organisation ; null : indisponible (stockage non configuré ou état illisible). */
   cvExport: CvExportAccess | null
   /** Client de l'offre (société, contact, e-mail). */
   client: ClientState
 }) {
+  const jobTitle = offer.title
   const [client, setClient] = useState(initialClient)
   const known = client && typeof client === 'object' ? client : null
   const router = useRouter()
@@ -64,25 +64,13 @@ export function ClientResponseView({ jobId, jobTitle, jobMeta, rows, cvExport, c
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 pt-4">
-          <JobHeaderGrid
-            back={<BackLink fallbackHref={`/recruiter/offres/${jobId}`}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2 no-underline transition-opacity hover:opacity-80"
-              style={{ color: 'var(--hero-fg-muted)' }} />}
-            main={<>
-              <h1 className="sr-only">{jobTitle}</h1>
-              <div className="flex items-center gap-2 flex-wrap lg:justify-end">
-                <JobInfoButton view="Réponse client" title={jobTitle} meta={jobMeta} />
-                <button type="button" onClick={() => { setError(null); setSendOpen(true) }} className={button}
-                  style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }}>
-                  <Send className="h-4 w-4" aria-hidden />Envoyer une sélection au client
-                </button>
-              </div>
-            </>}
-            tabs={<JobTabs jobId={jobId} current="client" counts={{ funnel: rows.length, client: sent.length }} />} />
-        </div>
-      </div>
+      <RecruitmentHeader offer={offer} current="cv" progress={progress} width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8"
+        actions={
+          <button type="button" onClick={() => { setError(null); setSendOpen(true) }} className={button}
+            style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }}>
+            <Send className="h-4 w-4" aria-hidden />Envoyer une sélection au client
+          </button>
+        } />
 
       <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 flex flex-col gap-4">
         {(notice || error) && (
@@ -164,6 +152,7 @@ export function ClientResponseView({ jobId, jobTitle, jobMeta, rows, cvExport, c
               }} />
           )}
         </div>
+        <StepFooter jobId={jobId} current="cv" />
       </div>
 
       {cvExport?.template && (

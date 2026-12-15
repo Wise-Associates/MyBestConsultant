@@ -13,6 +13,7 @@ import type { CandidateApp } from './applications-panel'
 import type { SocialInfo } from './social-status'
 import type { Job, FunnelStage } from '@/types'
 import type { JobFacts } from '@/lib/recruiter-dashboard'
+import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
 import {
   EMPTY_JOB_FILTERS, RECRUITERS_PARAM, filterJobs, isFiltering, jobFiltersFromSearchParams, matchesFocus, withJobFilters,
@@ -32,6 +33,8 @@ export interface DashboardJobRow {
   shared: boolean
   /** Candidats déjà notés par l'IA pour l'offre (base et vivier de l'offre). */
   matches: number
+  /** Où en est le recrutement : colonne « Étape » et bouton « Continuer ». */
+  progress: RecruitmentProgress
   social?: SocialInfo
   /** Offre publiée depuis un appel d'offres de l'organisation encore présent : sa page (« Voir l'offre originale ») ; null sinon. */
   aoHref: string | null
@@ -280,7 +283,7 @@ export function JobsListClient({
 
           <div aria-hidden className={`hidden lg:grid ${ROW_GRID} px-6 py-2.5 min-[90rem]:px-5 min-[90rem]:py-2 text-xs font-semibold`}
             style={{ ...muted, background: 'color-mix(in srgb, var(--color-text) 2.5%, transparent)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
-            <span>Offre</span><span>Candidatures</span><span>Pipeline</span><span>Diffusion</span><span className="text-right">Actions</span>
+            <span>Offre</span><span>Candidatures</span><span>Étape du recrutement</span><span>Diffusion</span><span className="text-right">Actions</span>
           </div>
 
           {shown.length === 0 ? (
@@ -302,7 +305,7 @@ export function JobsListClient({
               {shown.slice(0, visible).map((row, i) => {
                 const focused = focusJobId === row.job.$id
                 return (
-                  <JobRow key={row.job.$id} row={row} apps={appsByJob[row.job.$id] ?? []} stages={sortedStages} canPublish={socialEnabled} recruiters={recruiters}
+                  <JobRow key={row.job.$id} row={row} canPublish={socialEnabled} recruiters={recruiters}
                     first={i === 0} focused={focused} focusRef={focused ? focusRef : undefined} onOpenApplications={() => setOpenJobId(row.job.$id)}
                     previewed={previewRow?.job.$id === row.job.$id}
                     onPreview={() => setPreviewJobId(id => (id === row.job.$id ? null : row.job.$id))} />

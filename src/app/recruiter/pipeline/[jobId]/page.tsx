@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getJobById, getApplicationsByJob } from '@/lib/appwrite/jobs'
+import { getJobById, getApplicationsByJob, countMatchesByJob } from '@/lib/appwrite/jobs'
+import { foundForJob } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { funnelForCandidate } from '@/lib/candidate-funnel'
 import { resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
@@ -12,13 +13,13 @@ import { Query } from 'node-appwrite'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { PipelineClient, type PipelineCandidate } from './pipeline-client'
-import { jobMetaLine } from '@/components/recruiter/job-tabs'
+import { offerHeader } from '@/components/recruiter/recruitment-header'
 import type { InterviewAnalysis } from '@/app/recruiter/interviews/actions'
 import { getEmailsForApplications } from '@/lib/appwrite/application-emails'
 import type { FunnelStage } from '@/types'
 import { isJobWeightsConfigured, loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { candidateWeightsKey, displayedScreening, withOverride } from '@/lib/scoring-weights'
-import { parseClientSubmission } from '@/lib/client-response'
+import { stepApp } from '@/lib/recruitment-steps'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
 
 // Every interview per application (a recruiter can launch as many as they want for the
@@ -88,9 +89,10 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
   const userMap = await resolveCandidateIdentities(apps.map(a => a.candidateId))
 
   const appIds = apps.map(a => a.$id)
-  const [interviewResults, emails, cvExport] = await Promise.all([
-    getInterviewResultsByApplication(appIds), getEmailsForApplications(appIds), recruiterCvExportAccess(user),
+  const [interviewResults, emails, cvExport, matches] = await Promise.all([
+    getInterviewResultsByApplication(appIds), getEmailsForApplications(appIds), recruiterCvExportAccess(user), countMatchesByJob(user.tenantId, jobId),
   ])
+  const found = await foundForJob(user.tenantId, jobId, apps.length, matches[jobId] ?? 0)
 
   const candidates: PipelineCandidate[] = apps.map(a => {
     const info = userMap.get(a.candidateId)
@@ -135,6 +137,6 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
     stages.find(x => x.slug === s.slug) ?? { $id: `orphan-${s.slug}`, tenantId: user.tenantId!, slug: s.slug, label: s.label, color: s.color, order: s.order })
 
   // Remonté quand le recruteur change ses poids (router.refresh) : les cartes, gardées dans l'état du client, reprennent leurs scores.
-  return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} jobTitle={job.title} jobMeta={jobMetaLine(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} clientCount={apps.filter(a => parseClientSubmission(a.clientJson)).length} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
+  return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} atClient={apps.filter(a => stepApp(a).atClient).map(a => a.$id)} found={found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
     candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} />
 }
