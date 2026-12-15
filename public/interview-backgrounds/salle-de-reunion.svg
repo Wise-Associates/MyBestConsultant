@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+<defs>
+<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E7EAEE"/><stop offset="1" stop-color="#D7DCE2"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9D6E0"/><stop offset="1" stop-color="#DDE6EC"/></linearGradient>
+</defs>
+<rect width="1280" height="720" fill="url(#wall)"/>
+<rect x="0" y="60" width="1280" height="440" fill="url(#glass)"/>
+<path d="M0 360h120v-120h90v80h110v-160h80v200h140v-90h100v130h120v-220h90v260h140v-110h100v150h190v140H0z" fill="#AFC1CE"/>
+<path d="M320 60v440M640 60v440M960 60v440" stroke="#F2F4F6" stroke-width="14"/>
+<rect x="0" y="52" width="1280" height="14" fill="#F2F4F6"/>
+<rect x="0" y="494" width="1280" height="14" fill="#F2F4F6"/>
+<rect x="430" y="150" width="420" height="236" rx="8" fill="#2C2C2E"/>
+<rect x="444" y="164" width="392" height="208" rx="4" fill="#3B4148"/>
+<rect x="630" y="386" width="20" height="40" fill="#8A9097"/>
+<rect x="0" y="560" width="1280" height="160" fill="#BFC6CC"/>
+<path d="M120 640h1040l-60-70H180z" fill="#8E7B66"/>
+<rect x="160" y="636" width="960" height="14" fill="#7A6754"/>
+<rect x="230" y="520" width="70" height="60" rx="14" fill="#2C2C2E"/>
+<rect x="420" y="520" width="70" height="60" rx="14" fill="#2C2C2E"/>
+<rect x="790" y="520" width="70" height="60" rx="14" fill="#2C2C2E"/>
+<rect x="980" y="520" width="70" height="60" rx="14" fill="#2C2C2E"/>
+</svg>
