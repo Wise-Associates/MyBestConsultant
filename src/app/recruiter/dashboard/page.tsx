@@ -14,7 +14,7 @@ import { Query } from 'node-appwrite'
 import { jobFacts, summarize, type IndicatorApp } from '@/lib/recruiter-dashboard'
 import { parseClientSubmission } from '@/lib/client-response'
 import { recruitmentProgress, stepApp } from '@/lib/recruitment-steps'
-import { listCandidatesWithExport } from '@/lib/cv-export/store'
+import { candidatesWithReadyCv, isCvExportStorageConfigured } from '@/lib/cv-export/store'
 import { formatDateFr } from '@/lib/format-date'
 import { listTenantRecruiters, recruiterOptions } from '@/lib/recruiter-assignment'
 import { parseRecruiterSelection } from '@/lib/recruiter-job-filters'
@@ -104,7 +104,7 @@ export default async function RecruiterDashboard({ searchParams }: {
     console.error('[dashboard] appels d’offres d’origine non lus', e instanceof Error ? e.message : e)
     return new Set<string>()
   })
-  const [selection, [jobs, allApplications], matchCountByJob, funnelStages, socialPosts, recruiters, aoOfferIds, aoToReview, exportedCandidates] = await Promise.all([
+  const [selection, [jobs, allApplications], matchCountByJob, funnelStages, socialPosts, recruiters, aoOfferIds, aoToReview, cvReady] = await Promise.all([
     selectionRead,
     jobsAndApplications,
     countMatchesByJob(tenantId),
@@ -122,7 +122,7 @@ export default async function RecruiterDashboard({ searchParams }: {
       return 0
     }),
     // Illisibles : « Réponses prêtes à envoyer » affiche « — », jamais un zéro faux.
-    listCandidatesWithExport(tenantId).catch((e: unknown) => {
+    candidatesWithReadyCv(tenantId).catch((e: unknown) => {
       console.error('[dashboard] CV format cabinet non lus', e instanceof Error ? e.message : e)
       return null
     }),
@@ -171,14 +171,17 @@ export default async function RecruiterDashboard({ searchParams }: {
   for (const [jobId, jobApps] of appsByJob) {
     indicatorApps[jobId] = jobApps.map(app => {
       const status = resolveStatus(funnelStages, app.status)
+      const submission = parseClientSubmission(app.clientJson)
       return {
         status, candidateId: app.candidateId,
-        sentToClient: parseClientSubmission(app.clientJson) !== null,
-        retained: isRetained(funnelForCandidate(app.funnelJson, status).steps, status, keys.acceptedStatus),
+        sentToClient: submission !== null,
+        retained: submission?.response !== 'rejected' && isRetained(funnelForCandidate(app.funnelJson, status).steps, status, keys.acceptedStatus),
       }
     })
   }
-  const summary = summarize(jobs, indicatorApps, keys, exportedCandidates, now)
+  const summary = summarize(jobs, indicatorApps, keys, cvReady, now)
+  // CV illisibles : aucun n'est tenu pour prêt, un recrutement n'est pas annoncé terminé à tort.
+  const readyCvs = isCvExportStorageConfigured() ? cvReady ?? new Set<string>() : null
   const rows: DashboardJobRow[] = jobs.map(job => {
     const post = socialPosts?.[job.$id]
     const aoOfferId = aoOfferIdOfJob(job.$id)
@@ -188,7 +191,7 @@ export default async function RecruiterDashboard({ searchParams }: {
       publishedOn: formatDateFr(job.createdAt),
       shared: job.tenantId !== tenantId,
       matches: matchCountByJob[job.$id] ?? 0,
-      progress: recruitmentProgress((appsByJob.get(job.$id) ?? []).map(stepApp), funnelStages, matchCountByJob[job.$id] ?? Number(vivierMatchedJobs.has(job.$id))),
+      progress: recruitmentProgress((appsByJob.get(job.$id) ?? []).map(app => stepApp(app, funnelStages, readyCvs)), funnelStages, matchCountByJob[job.$id] ?? Number(vivierMatchedJobs.has(job.$id))),
       social: post && { status: post.status, results: post.results, stale: post.stale, sentOn: formatDateFr(post.sentAt ?? post.createdAt) },
       aoHref: job.tenantId === tenantId && aoOfferId && aoOfferIds.has(aoOfferId) ? aoOfferHref(aoOfferId) : null,
     }

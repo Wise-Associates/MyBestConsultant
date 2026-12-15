@@ -11,6 +11,7 @@ import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import { recordClientResponseAction, saveJobClientAction, sendToClientAction } from './actions'
 import type { ClientRow, ClientState } from './data'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
+import { RetainedSection } from './retained-section'
 import { getRecruiterCvExportVersions } from '@/app/recruiter/cvtheque/actions'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
 
@@ -57,7 +58,8 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
   const eligible = rows.filter(r => !r.submission && !r.rejected && !r.shared)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = sent.find(r => r.appId === selectedId) ?? sent[0] ?? null
-  const [sendOpen, setSendOpen] = useState(false)
+  /** Fenêtre d'envoi ouverte, avec ces candidats déjà cochés ; null : fermée. */
+  const [sendIds, setSendIds] = useState<string[] | null>(null)
   const [exportFor, setExportFor] = useState<ClientRow | null>(null)
   const [notice, setNotice] = useState<{ text: string; ids?: string[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +68,7 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <RecruitmentHeader offer={offer} current="cv" progress={progress} width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8"
         actions={
-          <button type="button" onClick={() => { setError(null); setSendOpen(true) }} className={button}
+          <button type="button" onClick={() => { setError(null); setSendIds([]) }} className={button}
             style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }}>
             <Send className="h-4 w-4" aria-hidden />Envoyer une sélection au client
           </button>
@@ -90,12 +92,15 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
           </p>
         )}
 
+        <RetainedSection jobId={jobId} rows={rows} cvExport={cvExport} progress={progress}
+          onGenerate={setExportFor} onSend={ids => { setError(null); setSendIds(ids) }} />
+
         <ClientCard jobId={jobId} jobTitle={jobTitle} client={client} onSaved={setClient} />
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] min-[90rem]:grid-cols-[minmax(0,1fr)_440px] items-start">
           <section aria-labelledby="envoyes" className={card} style={cardStyle}>
             <div className="flex items-center gap-2.5 px-5 sm:px-6 py-4">
-              <h2 id="envoyes" className="text-lg font-bold" style={{ color: 'var(--color-text)' }}>Candidats envoyés au client</h2>
+              <h2 id="envoyes" className="font-bold" style={{ color: 'var(--color-text)', fontSize: 18 }}>Candidats envoyés au client</h2>
               <span className="text-xs font-semibold rounded-full px-2.5 py-0.5 tabular-nums" style={{ background: 'color-mix(in srgb, var(--color-text) 7%, transparent)', color: 'var(--color-text)' }}>{sent.length}</span>
             </div>
             {sent.length === 0 ? (
@@ -158,14 +163,15 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
       {cvExport?.template && (
         // key : choix et compte rendu remis à zéro pour chaque candidat
         <EsnExportDialog key={exportFor?.appId ?? 'none'} candidate={exportFor && { id: exportFor.candidateId, name: exportFor.name }}
-          onClose={() => setExportFor(null)} endpoint="/api/recruiter/cv-export" loadVersions={getRecruiterCvExportVersions}
+          // À la fermeture, page relue : versions du candidat retenu, réponse prête, étapes faites.
+          onClose={() => { setExportFor(null); router.refresh() }} bothLanguages={!!exportFor?.retained} endpoint="/api/recruiter/cv-export" loadVersions={getRecruiterCvExportVersions}
           esn={cvExport.template.esn} generationDenied={cvExport.generationDenied} quotaLimited />
       )}
 
-      <SendDialog open={sendOpen} jobId={jobId} eligible={eligible} client={known} rejected={rows.filter(r => !r.submission && r.rejected).length}
-        onClose={() => setSendOpen(false)}
+      <SendDialog key={sendIds?.join() ?? 'closed'} open={sendIds !== null} initial={sendIds ?? []} jobId={jobId} eligible={eligible} client={known} rejected={rows.filter(r => !r.submission && r.rejected).length}
+        onClose={() => setSendIds(null)}
         onSent={(ids, refused) => {
-          setSendOpen(false)
+          setSendIds(null)
           setError(null)
           setNotice({
             text: `${plural(ids.length, 'candidat noté', 'candidats notés')} comme envoyé${ids.length > 1 ? 's' : ''} au client.${refused.length ? ` ${plural(refused.length, 'autre refusé', 'autres refusés')} : ${refused[0]}.` : ''}`,
@@ -268,15 +274,17 @@ function ClientPanel({ jobId, row, cabinetCv, onDone }: {
 }
 
 /** Choix des candidats à envoyer : ceux du funnel pas encore envoyés, sauf refusés. */
-function SendDialog({ open, jobId, eligible, client, rejected, onClose, onSent }: {
+function SendDialog({ open, initial, jobId, eligible, client, rejected, onClose, onSent }: {
   open: boolean; jobId: string; eligible: ClientRow[]
+  /** Candidats cochés à l'ouverture. */
+  initial: string[]
   client: JobClient | null
   /** Candidats refusés, jamais proposés. */
   rejected: number
   onClose: () => void
   onSent: (ids: string[], refused: string[]) => void
 }) {
-  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(initial))
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const toggle = (id: string) => setChecked(prev => {

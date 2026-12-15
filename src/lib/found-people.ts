@@ -11,6 +11,10 @@ export const TOP_MATCH_SCORE = 90
 export const BEST_PEOPLE = 4
 
 export type PersonSource = 'vivier' | 'mbcSearch' | 'pool' | 'application'
+/** Nom d'une source, sur « Trouver un candidat » et dans le rapport du recrutement. */
+export const PERSON_SOURCE_LABEL: Record<PersonSource, string> = {
+  vivier: 'Mon vivier', mbcSearch: 'MBC Search', pool: 'Base candidats', application: 'Candidatures reçues',
+}
 type Row = Pick<JobMatchResult, 'source' | 'id' | 'candidateId' | 'applicationId' | 'name' | 'email' | 'score' | 'cvFileId' | 'alreadyInFunnel'>
 
 export interface FoundPerson {
@@ -26,6 +30,8 @@ export interface FoundPeople {
   bySource: Record<PersonSource, number>
   /** Plus de 90 de score, 65 ou plus. */
   top: number; good: number
+  /** Personnes notées, et le meilleur de leurs scores (null : aucune). */
+  scored: number; bestScore: number | null
   best: FoundPerson[]
 }
 
@@ -68,6 +74,7 @@ export function foundPeople(matches: Row[]): FoundPeople {
   return {
     total: people.length, bySource, good: good.length,
     top: good.filter(p => (p.score ?? 0) > TOP_MATCH_SCORE).length,
+    scored: people.filter(p => p.score !== null).length, bestScore: people[0]?.score ?? null,
     best: good.slice(0, BEST_PEOPLE),
   }
 }

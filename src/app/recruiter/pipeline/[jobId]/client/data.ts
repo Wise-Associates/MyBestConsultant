@@ -2,10 +2,14 @@ import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { countMatchesByJob, getApplicationsByJob, getJobById } from '@/lib/appwrite/jobs'
-import { foundForJob } from '@/lib/recruitment-progress-store'
-import { getStagesForJob } from '@/lib/appwrite/funnel'
+import { progressOf } from '@/lib/recruitment-progress-store'
+import { getFunnelEvents, getStagesForJob } from '@/lib/appwrite/funnel'
 import { resolveCandidateIdentities } from '@/lib/candidate-identity'
-import { funnelForCandidate } from '@/lib/candidate-funnel'
+import { funnelForCandidate, isRetained, type FunnelStep } from '@/lib/candidate-funnel'
+import { cvExportErrorName, isCvExportStorageConfigured, loadCvExportVersions } from '@/lib/cv-export/store'
+import { cvPair, type CvExportVersion } from '@/lib/cv-export/stored'
+import { getEsnTemplateInfo } from '@/lib/cv-export/templates'
+import { hiredMoveAt, retainedAt, type CabinetCvState, type ReportCandidate } from '@/lib/recruitment-report'
 import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
@@ -18,8 +22,9 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { candidateWeightsKey, personalScore, withOverride } from '@/lib/scoring-weights'
+import { mapLimit } from '@/lib/concurrency'
 import { formatDateFr } from '@/lib/format-date'
-import { recruitmentProgress, stepApp, type RecruitmentProgress } from '@/lib/recruitment-steps'
+import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import type { Job, UserProfile } from '@/types'
 
 /** Identifiant Appwrite : l'adresse ne doit pas viser un autre chemin de l'API. */
@@ -51,22 +56,44 @@ export interface ClientRow {
   sentOn?: string
   /** Envoyé : la synthèse envoyée ; sinon, les étapes qu'un envoi reprendrait (vide : pas encore envoyable). */
   steps: SynthesisStep[]
+  /** Retenu au bout de ses entretiens (isRetained), et pas refusé par le client : son CV est à préparer. null sinon. */
+  retained: RetainedInfo | null
+}
+export interface RetainedInfo {
+  /** « 9 déc. 2026 » ; absent : date non enregistrée. */
+  on?: string
+  at?: string
+  /** Recrue validée (« Embauchés »). */
+  hired: boolean
+  cv: CabinetCvState
+}
+
+/** CV format cabinet d'un candidat pour l'organisation (cvPair), avec ses dates en clair. */
+async function cabinetCv(tenantId: string, candidateId: string, templateUploadedAt: string): Promise<CabinetCvState> {
+  if (!isCvExportStorageConfigured()) return 'off'
+  const { versions, error, gone } = await loadCvExportVersions(tenantId, candidateId, templateUploadedAt)
+  if (gone) return 'gone'
+  if (error) return 'unreadable'
+  const pair = cvPair(versions)
+  const file = (v: CvExportVersion | null) => v && { on: formatDateFr(v.generatedAt), stale: v.stale }
+  return pair && { mode: pair.mode, fr: file(pair.fr), en: file(pair.en) }
 }
 
 /**
  * Candidatures d'une offre pour l'onglet « Réponse client » et ses fiches imprimables. Mêmes règles d'accès que le funnel :
  * recruteur connecté, offre de son organisation ou de la plateforme, candidatures d'une autre organisation jamais lues.
  */
-async function loadClientData(jobId: string) {
+export async function loadClientData(jobId: string) {
   const user = await getCurrentUser()
   if (!user || user.role !== 'recruiter' || !user.tenantId) redirect('/login')
   if (!JOB_ID.test(jobId)) notFound()
   const tenantId = user.tenantId
 
-  const [job, allApps, { stages }, { weights, candidates }] = await Promise.all([
+  const [job, allApps, { stages }, saved] = await Promise.all([
     getJobById(jobId), getApplicationsByJob(jobId), getStagesForJob(tenantId, jobId), loadWeightsForJob(user.userId, jobId),
   ])
   if (!job) notFound()
+  const { weights, candidates } = saved
   const viewer = await loadOfferViewer(user)
   if (!viewerCanOpenJob(job, viewer)) redirect('/recruiter/dashboard')
   const apps = allApps.filter(a => viewerCanSeeApplication(job, a.tenantId ?? '', viewer))
@@ -81,10 +108,15 @@ async function loadClientData(jobId: string) {
     }),
   ])
 
+  const accepted = resolveStatus(stages, 'accepted')
+  const out = outStatuses(stages)
+  const funnels = new Map<string, FunnelStep[]>()
   const rows = apps.map((a): ClientRow => {
     const status = resolveStatus(stages, a.status)
     const funnel = funnelForCandidate(a.funnelJson, status).steps
+    funnels.set(a.$id, funnel)
     const submission = parseClientSubmission(a.clientJson)
+    const rejected = Object.values(out).includes(status)
     const info = identities.get(a.candidateId)
     return {
       appId: a.$id,
@@ -94,7 +126,8 @@ async function loadClientData(jobId: string) {
       email: info?.email ?? '',
       score: a.aiScore == null ? undefined : personalScore(a.aiScore, a.aiSummary ?? '', weightsOf(a.$id)),
       stageLabel: stages.find(s => s.slug === status)?.label ?? status,
-      rejected: Object.values(outStatuses(stages)).includes(status),
+      rejected,
+      retained: !rejected && submission?.response !== 'rejected' && isRetained(funnel, status, accepted) ? { hired: status === accepted, cv: null } : null,
       shared: (a.tenantId ?? '') !== tenantId && job.tenantId !== tenantId,
       submission,
       sentOn: submission ? formatDateFr(submission.sentAt) : undefined,
@@ -102,17 +135,60 @@ async function loadClientData(jobId: string) {
         .map(s => ({ id: s.id, label: s.label, report: s.report ?? '', validatedBy: s.validatedBy, validatedAt: s.validatedAt })),
     }
   })
-  return { user, tenantId, job, apps, stages, rows, weightsOf, client }
+  return { user, tenantId, job, apps, stages, rows, funnels, saved, weightsOf, client }
+}
+
+/** Candidats retenus : date et CV format cabinet, lus seulement pour eux (complète `rows`). */
+async function withRetained({ tenantId, rows, stages, funnels }: Awaited<ReturnType<typeof loadClientData>>): Promise<ClientRow[]> {
+  if (!rows.some(r => r.retained)) return rows
+  const accepted = resolveStatus(stages, 'accepted')
+  const templateUploadedAt = await getEsnTemplateInfo(tenantId).then(t => t?.uploadedAt ?? '').catch((e: unknown) => {
+    // Sans la date du modèle, un CV antérieur à son remplacement n'est simplement pas signalé.
+    console.error('[réponse client] date du modèle CV illisible', tenantId, cvExportErrorName(e))
+    return ''
+  })
+  // 5 à la fois : trois lectures par candidat retenu.
+  return mapLimit(rows, 5, async row => {
+    if (!row.retained) return row
+    const [cv, events] = await Promise.all([
+      // Profil d'un chasseur : pas de CV format cabinet (pas de compte candidat).
+      row.hunterProfile ? null : cabinetCv(tenantId, row.candidateId, templateUploadedAt),
+      row.retained.hired ? getFunnelEvents(row.appId) : [],
+    ])
+    const movedAt = hiredMoveAt(events, accepted)
+    const at = retainedAt(funnels.get(row.appId) ?? [], row.submission, movedAt)
+    return { ...row, retained: { ...row.retained, cv, at, on: at && formatDateFr(at) } }
+  })
+}
+
+/** Ce que le rapport du recrutement lit en plus : funnel et issue de chaque candidat. */
+export async function loadReportCandidates(jobId: string) {
+  const data = await loadClientData(jobId)
+  const rows = await withRetained(data)
+  const out = outStatuses(data.stages)
+  const statusOf = new Map(data.apps.map(a => [a.$id, resolveStatus(data.stages, a.status)]))
+  const candidates = rows.map((r): ReportCandidate => {
+    const status = statusOf.get(r.appId)
+    return {
+      name: r.name, score: r.score, retained: r.retained !== null, hired: r.retained?.hired ?? false,
+      out: status === out.vivier ? 'vivier' : status === out.candidate ? 'candidate' : null,
+      steps: data.funnels.get(r.appId) ?? [], retainedAt: r.retained?.at, submission: r.submission, cv: r.retained?.cv ?? null,
+    }
+  })
+  return { ...data, rows, candidates }
 }
 
 /** Client de l'offre : null s'il n'est pas renseigné ; 'unavailable' : illisible ; 'off' : collection non configurée. */
 export type ClientState = JobClient | null | 'unavailable' | 'off'
 
 export async function loadClientRows(jobId: string): Promise<{ user: UserProfile; job: Job; rows: ClientRow[]; client: ClientState; progress: RecruitmentProgress }> {
-  const { user, tenantId, job, apps, stages, rows, client } = await loadClientData(jobId)
-  const matches = await countMatchesByJob(tenantId, jobId)
-  const found = await foundForJob(tenantId, jobId, apps.length, matches[jobId] ?? 0)
-  return { user, job, rows, client: isJobClientsConfigured() ? client : 'off', progress: recruitmentProgress(apps.map(stepApp), stages, found) }
+  const data = await loadClientData(jobId)
+  const { user, tenantId, job, apps, stages, client } = data
+  const [rows, progress] = await Promise.all([
+    withRetained(data),
+    countMatchesByJob(tenantId, jobId).then(matches => progressOf(tenantId, jobId, apps, stages, matches[jobId] ?? 0)),
+  ])
+  return { user, job, rows, client: isJobClientsConfigured() ? client : 'off', progress }
 }
 
 /**

@@ -53,6 +53,37 @@ function notesOf(res: Response): string[] | null {
   }
 }
 
+/** Télécharge la réponse d'une route d'export, ou rend son message d'erreur. */
+async function deliver(res: Response): Promise<{ fileName: string; notes: string[] | null } | { error: string }> {
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    return { error: body?.error ?? (res.status === 504
+      ? 'Délai dépassé : la génération a pris plus de 5 minutes. Réessayez, ou exportez une seule langue depuis la CV Thèque.'
+      : `Export impossible (${res.status}). Réessayez.`) }
+  }
+  const fileName = fileNameOf(res)
+  const url = URL.createObjectURL(await res.blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
+  link.click()
+  // Révoquée plus tard : certains navigateurs (Safari) annulent un téléchargement dont l'adresse disparaît aussitôt.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return { fileName, notes: notesOf(res) }
+}
+
+const downloadError = (err: unknown) => (err instanceof TypeError
+  ? 'Téléchargement impossible : connexion interrompue, réessayez.'
+  : 'Téléchargement impossible : erreur inattendue dans la page. Rechargez-la et réessayez.')
+
+/** Retélécharge une version enregistrée sans ouvrir la fenêtre (étape « CV format cabinet » d'un recrutement). */
+export async function downloadExport(url: string): Promise<{ fileName: string } | { error: string }> {
+  try {
+    return await deliver(await fetch(url))
+  } catch (err) {
+    console.error('[cv-export] téléchargement interrompu', err)
+    return { error: downloadError(err) }
+  }
+}
+
 async function fetchVersions(loadVersions: (candidateId: string) => Promise<Stored>, candidateId: string): Promise<Stored> {
   try {
     return await loadVersions(candidateId)
@@ -146,10 +177,12 @@ export interface EsnExportDialogProps {
    * illisibles, elle referait peut-être une version qui existe déjà.
    */
   quotaLimited?: boolean
+  /** Toujours les deux versions, française et anglaise, sans choix de langue (dernière étape d'un recrutement). */
+  bothLanguages?: boolean
 }
 
 /** Fenêtre « Format ESN » d'un candidat : choix des langues et de l'anonymisation, téléchargement ou génération. */
-export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, esn, generationDenied, quotaLimited }: EsnExportDialogProps) {
+export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, esn, generationDenied, quotaLimited, bothLanguages }: EsnExportDialogProps) {
   const candidateId = candidate?.id
   const [stored, setStored] = useState<Stored | null>(null)
   // Choix de l'admin ; tant qu'il n'a rien choisi, celui de la dernière version enregistrée.
@@ -178,27 +211,10 @@ export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, es
     setStored(await fetchVersions(loadVersions, candidateId))
   }
 
-  const choice = picked ?? initialChoice(stored?.versions ?? [])
+  const initial = picked ?? initialChoice(stored?.versions ?? [])
+  const choice = bothLanguages ? { ...initial, langs: 'both' as const } : initial
   const saved = stored ? storedFor(stored.versions, choice.mode, LANGS_OF[choice.langs]) : null
   const stale = saved?.some(v => v.stale) ?? false
-
-  /** Télécharge la réponse de la route ; null (et message affiché) si elle est en erreur. */
-  async function deliver(res: Response): Promise<{ fileName: string; notes: string[] | null } | null> {
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as { error?: string } | null
-      setError(body?.error ?? (res.status === 504
-        ? 'Délai dépassé : la génération a pris plus de 5 minutes. Réessayez, ou exportez une seule langue.'
-        : `Export impossible (${res.status}). Réessayez.`))
-      return null
-    }
-    const fileName = fileNameOf(res)
-    const url = URL.createObjectURL(await res.blob())
-    const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
-    link.click()
-    // Révoquée plus tard : certains navigateurs (Safari) annulent un téléchargement dont l'adresse disparaît aussitôt.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    return { fileName, notes: notesOf(res) }
-  }
 
   async function run(kind: 'generate' | 'download') {
     if (!candidateId) return
@@ -211,7 +227,8 @@ export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, es
       if (kind === 'download') {
         const query = new URLSearchParams([['mode', choice.mode], ...LANGS_OF[choice.langs].map(lang => ['lang', lang])])
         const file = await deliver(await fetch(`${url}?${query}`))
-        if (file) setDone(file)
+        if ('error' in file) setError(file.error)
+        else setDone(file)
         return
       }
       const res = await fetch(url, {
@@ -220,7 +237,7 @@ export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, es
         body: JSON.stringify({ langs: LANGS_OF[choice.langs], mode: choice.mode }),
       })
       const file = await deliver(res)
-      if (!file) return
+      if ('error' in file) { setError(file.error); return }
       const status = res.headers.get('X-Cv-Export-Saved')
       setDone({ ...file, saved: status === 'saved' || status === 'failed' ? status : 'off' })
       // Même en échec : une partie a pu être enregistrée (une langue sur deux), la fenêtre affiche ce qui l'est.
@@ -232,9 +249,7 @@ export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, es
         setError('Connexion interrompue pendant la génération : la version a peut-être été enregistrée, vérifiez ci-dessus avant de relancer.')
         setStored(await fetchVersions(loadVersions, candidateId))
       } else {
-        setError(err instanceof TypeError
-          ? 'Téléchargement impossible : connexion interrompue, réessayez.'
-          : 'Téléchargement impossible : erreur inattendue dans la page. Rechargez-la et réessayez.')
+        setError(downloadError(err))
       }
     } finally {
       setBusy(null)
@@ -271,12 +286,14 @@ export function EsnExportDialog({ candidate, onClose, endpoint, loadVersions, es
           <DialogHeader>
             <DialogTitle className="text-admin-fg" style={{ fontSize: '1.05rem' }}>Exporter en CV format cabinet</DialogTitle>
             <DialogDescription style={{ color: 'var(--admin-fg-muted)' }}>
-              Dossier de compétences anonymisé de {candidate.name || 'ce candidat'}, dans le modèle {esn} (Word, modifiable).
+              Dossier de compétences anonymisé de {candidate.name || 'ce candidat'}, dans le modèle {esn} (Word, modifiable){bothLanguages ? ', en français et en anglais' : ''}.
             </DialogDescription>
           </DialogHeader>
 
-          <ChoiceGroup legend="Langues" name="esn-langs" options={LANG_OPTIONS} value={choice.langs}
-            onChange={langs => setPicked({ ...choice, langs })} disabled={busy !== null} />
+          {!bothLanguages && (
+            <ChoiceGroup legend="Langues" name="esn-langs" options={LANG_OPTIONS} value={choice.langs}
+              onChange={langs => setPicked({ ...choice, langs })} disabled={busy !== null} />
+          )}
           <ChoiceGroup legend="Anonymisation" name="esn-mode" options={MODE_OPTIONS} value={choice.mode}
             onChange={mode => setPicked({ ...choice, mode })} disabled={busy !== null} />
 

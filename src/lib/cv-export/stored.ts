@@ -93,6 +93,25 @@ export function storedFor<T extends { mode: AnonymizationMode; lang: CvLang }>(v
   return found.every((v): v is T => v !== undefined) ? found : null
 }
 
+/** Les deux versions d'un CV format cabinet, de même anonymisation ; null : langue pas encore générée. */
+export interface CvPair<T> { mode: AnonymizationMode; fr: T | null; en: T | null }
+
+/**
+ * CV format cabinet d'un candidat au bout du recrutement (demande du 2026-12-15 : toujours deux versions, française et
+ * anglaise) : l'anonymisation qui a les deux langues, la plus récente d'abord ; sinon la dernière générée, à compléter.
+ * null : aucun CV.
+ */
+export function cvPair<T extends { mode: AnonymizationMode; lang: CvLang; generatedAt: string }>(versions: T[]): CvPair<T> | null {
+  const pairs = [...versions].sort((a, b) => b.generatedAt.localeCompare(a.generatedAt)).map((latest): CvPair<T> => {
+    const of = (lang: CvLang) => versions.find(v => v.mode === latest.mode && v.lang === lang) ?? null
+    return { mode: latest.mode, fr: of('fr'), en: of('en') }
+  })
+  return pairs.find(isCvReady) ?? pairs[0] ?? null
+}
+
+/** CV prêt pour le client : en français et en anglais. */
+export const isCvReady = (pair: CvPair<unknown> | null) => !!pair?.fr && !!pair.en
+
 /** `templateUploadedAt` : dépôt du modèle de l'organisation ; vide pour le modèle Wise Associates du dépôt (plateforme). */
 export function versionView(stored: StoredCvExport, currentCvFileId: string, templateUploadedAt = ''): CvExportVersion {
   const stale = stored.sourceCvFileId !== currentCvFileId ? 'cv'

@@ -8,7 +8,7 @@ const row = (source: Row['source'], id: string, score: number | null, more: Part
 
 describe('personnes trouvées pour une offre', () => {
   it('sans ligne, ne compte personne', () => {
-    assert.deepEqual(foundPeople([]), { total: 0, bySource: { vivier: 0, mbcSearch: 0, pool: 0, application: 0 }, top: 0, good: 0, best: [] })
+    assert.deepEqual(foundPeople([]), { total: 0, bySource: { vivier: 0, mbcSearch: 0, pool: 0, application: 0 }, top: 0, good: 0, scored: 0, bestScore: null, best: [] })
   })
 
   it('compte plus de 90, et 65 ou plus', () => {
@@ -48,6 +48,7 @@ describe('personnes trouvées pour une offre', () => {
     const r = foundPeople([...Array.from({ length: 6 }, (_, i) => row('pool', `p${i}`, 70 + i)), row('pool', 'bas', 40)])
     assert.deepEqual(r.best.map(p => p.score), [75, 74, 73, 72])
     assert.equal(r.best.length, BEST_PEOPLE)
-    assert.deepEqual(foundPeople([row('pool', 'bas', 40)]).best, [])
+    const low = foundPeople([row('pool', 'bas', 40)])
+    assert.deepEqual([low.best, low.scored, low.bestScore], [[], 1, 40])
   })
 })

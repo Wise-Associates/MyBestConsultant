@@ -2,10 +2,10 @@ import 'server-only'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
 import { createAdminClient } from '@/lib/appwrite/client'
-import { listAllDocuments } from '@/lib/appwrite/list-all'
+import { listAllByValues, listAllDocuments } from '@/lib/appwrite/list-all'
 import { BUCKETS, COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
 import { CvExportError, type CvExportDocx } from './export'
-import { parseStoredExport, serializeNotes, versionView, type CvExportVersion, type StoredCvExport } from './stored'
+import { cvPair, isCvReady, parseStoredExport, serializeNotes, versionView, type CvExportVersion, type StoredCvExport } from './stored'
 import type { AnonymizationMode, CvLang } from './types'
 
 // Versions enregistrées des exports au format ESN (ADR 0009, 0010, 0016) : collection `cv_exports` (un document par
@@ -67,17 +67,25 @@ export async function listCvExports(tenantId: string, candidateId: string): Prom
 }
 
 /**
- * Candidats qui ont au moins une version enregistrée pour l'organisation (indicateurs du tableau de bord) ; null si
- * l'enregistrement n'est pas configuré. Un CV exporté depuis un vivier (clé vivierExportKey) n'est pas relié à une
- * candidature : il ne compte pas.
+ * Candidats dont le CV format cabinet est prêt pour l'organisation, en français et en anglais (isCvReady) : indicateurs du
+ * tableau de bord et dernière étape d'un recrutement ; null si l'enregistrement n'est pas configuré. `candidateIds` : ne
+ * chercher que parmi eux. Un CV exporté depuis un vivier (clé vivierExportKey) n'est pas relié à une candidature : il ne
+ * compte pas.
  */
-export async function listCandidatesWithExport(tenantId: string): Promise<Set<string> | null> {
+export async function candidatesWithReadyCv(tenantId: string, candidateIds?: string[]): Promise<Set<string> | null> {
   if (!isCvExportStorageConfigured()) return null
   const { databases } = createAdminClient()
-  const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.CV_EXPORTS, [
-    Query.equal('tenantId', tenantId), Query.select(['$id', 'candidateId']),
-  ])
-  return new Set(docs.map(doc => doc.candidateId as string))
+  // Champs lus par parseStoredExport : sans l'un d'eux, la version serait écartée.
+  const queries = [Query.equal('tenantId', tenantId), Query.select(['$id', 'tenantId', 'candidateId', 'mode', 'lang', 'fileId', 'fileName', 'generatedAt'])]
+  const docs = candidateIds
+    ? await listAllByValues(databases, DB_ID, COLLECTIONS.CV_EXPORTS, 'candidateId', candidateIds, queries)
+    : await listAllDocuments(databases, DB_ID, COLLECTIONS.CV_EXPORTS, queries)
+  const byCandidate = new Map<string, StoredCvExport[]>()
+  for (const doc of docs) {
+    const stored = parseStoredExport(doc)
+    if (stored) byCandidate.set(stored.candidateId, [...(byCandidate.get(stored.candidateId) ?? []), stored])
+  }
+  return new Set([...byCandidate].filter(([, versions]) => isCvReady(cvPair(versions))).map(([id]) => id))
 }
 
 export interface CvExportVersions {
@@ -85,6 +93,8 @@ export interface CvExportVersions {
   /** false : enregistrement non configuré, chaque export est régénéré. */
   storage: boolean
   error?: string
+  /** Compte du candidat supprimé : réessayer ne servira à rien. */
+  gone?: boolean
 }
 
 /**
@@ -110,7 +120,7 @@ export async function loadCvExportVersions(
     return { versions: stored.map(s => versionView(s, cvFileId, templateUploadedAt)), storage: true }
   } catch (err) {
     console.error('[cv-export] lecture des versions enregistrées en échec', candidateId, cvExportErrorName(err))
-    if (isAppwrite(err, 'document_not_found')) return { versions: [], storage: true, error: 'Candidat introuvable : il a peut-être supprimé son compte.' }
+    if (isAppwrite(err, 'document_not_found')) return { versions: [], storage: true, gone: true, error: 'Candidat introuvable : il a peut-être supprimé son compte.' }
     // Structure absente ou pas encore migrée (attribut tenantId, ADR 0010) : réessayer ne servira à rien.
     if (isCvExportStorageMissing(err) || isAppwrite(err, 'general_query_invalid') || isAppwrite(err, 'attribute_not_found')) {
       return { versions: [], storage: true, error: 'Enregistrement des versions pas encore prêt (configuration en cours) : réessayez plus tard ou contactez-nous.' }
