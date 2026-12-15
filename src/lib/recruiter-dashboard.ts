@@ -5,12 +5,9 @@ import type { Job } from '@/types'
 // testées dans recruiter-dashboard.test.ts. La page leur passe toutes les offres et candidatures de l'organisation.
 
 const DAY_MS = 86_400_000
-const WEEK_MS = 7 * DAY_MS
 
 /** Une offre en ligne qui expire dans ce nombre de jours ou moins « expire bientôt ». */
 export const EXPIRING_SOON_DAYS = 7
-/** Semaines du petit graphique des candidatures ; la dernière = les 7 derniers jours. */
-export const WEEKS_SHOWN = 8
 
 /** En ligne ; expirée (encore active, mais sa date est passée : le cron la désactivera) ; archivée (désactivée). */
 export type JobState = 'online' | 'expired' | 'archived'
@@ -31,14 +28,14 @@ export function expiresInDays(job: Pick<Job, 'isActive' | 'expiresAt'>, now: Dat
 export interface DashboardApp {
   status: string
   aiScore?: number | null
-  createdAt: string
 }
 
 /**
  * Statuts qui comptent : `newStatus` = l'étape où arrive toute candidature (statut « pending » de createApplication,
  * rattaché au funnel) ; une candidature qui y est encore est « nouvelle », à traiter. `acceptedStatus` = embauché.
+ * `outStatuses` = sortis du funnel sans être embauchés (refusés, vivier).
  */
-export interface StatusKeys { newStatus: string; acceptedStatus: string }
+export interface StatusKeys { newStatus: string; acceptedStatus: string; outStatuses: string[] }
 
 export interface JobFacts {
   state: JobState
@@ -69,47 +66,60 @@ export function jobFacts(
   }
 }
 
+/** Candidature telle que les indicateurs la lisent : celle de la liste, avec son candidat et son envoi au client. */
+export interface IndicatorApp extends DashboardApp {
+  candidateId: string
+  /** Déjà envoyée au client (client-response.ts). */
+  sentToClient: boolean
+}
+
 export interface DashboardSummary {
-  jobs: {
-    total: number
-    online: number
-    /** Archivées et expirées : toutes celles qui ne sont pas en ligne. */
-    offline: number
+  /** Offres en ligne. */
+  openJobs: number
+  funnel: {
+    /** Personnes (une personne candidate à deux offres compte une fois). */
+    people: number
+    /** Offres en ligne qui ont au moins une personne dans leur funnel. */
+    jobs: number
+    /** Candidats dont le CV format cabinet est prêt et qui n'ont pas encore été envoyés au client ; null : CV non lus. */
+    readyAnswers: number | null
   }
   applications: {
     total: number
-    /** Candidatures par tranche de 7 jours, la plus ancienne d'abord ; la dernière = les 7 derniers jours. */
-    weekly: number[]
+    /** Embauchés, toutes offres confondues, archivées comprises. */
     accepted: number
-    /** Embauchés / candidatures, en %, arrondi ; null sans candidature. */
-    selectionRate: number | null
-    new: number
     /** Offres qui ont au moins une nouvelle candidature. */
     jobsWithNew: number
   }
 }
 
+/**
+ * Indicateurs du haut (demande du 2026-12-15) : AO ouverts, personnes dans le funnel, réponses prêtes à envoyer et recrues
+ * trouvées. Le funnel ne porte que sur les offres en ligne, sans les candidats sortis (embauchés, refusés, vivier).
+ * `exportedCandidates` : candidats qui ont un CV format cabinet enregistré pour l'organisation ; null s'ils n'ont pas pu
+ * être lus (aucun chiffre inventé).
+ */
 export function summarize(
-  jobs: Pick<Job, 'isActive' | 'expiresAt'>[], appsByJob: DashboardApp[][], keys: StatusKeys, now: Date,
+  jobs: Pick<Job, '$id' | 'isActive' | 'expiresAt'>[], appsByJob: Record<string, IndicatorApp[]>, keys: StatusKeys,
+  exportedCandidates: ReadonlySet<string> | null, now: Date,
 ): DashboardSummary {
-  const apps = appsByJob.flat()
-  const online = jobs.filter(j => jobState(j, now) === 'online').length
-  const weekly = new Array<number>(WEEKS_SHOWN).fill(0)
-  for (const a of apps) {
-    const age = Math.max(0, now.getTime() - Date.parse(a.createdAt))
-    const week = Math.floor(age / WEEK_MS)
-    if (week < WEEKS_SHOWN) weekly[WEEKS_SHOWN - 1 - week]++
-  }
-  const accepted = apps.filter(a => a.status === keys.acceptedStatus).length
+  const out = new Set([keys.acceptedStatus, ...keys.outStatuses])
+  const online = jobs.filter(job => jobState(job, now) === 'online')
+  const funnels = online.map(job => (appsByJob[job.$id] ?? []).filter(a => !out.has(a.status)))
+  const inFunnel = funnels.flat()
+  const lists = Object.values(appsByJob)
+  const apps = lists.flat()
   return {
-    jobs: { total: jobs.length, online, offline: jobs.length - online },
+    openJobs: online.length,
+    funnel: {
+      people: new Set(inFunnel.map(a => a.candidateId)).size,
+      jobs: funnels.filter(list => list.length > 0).length,
+      readyAnswers: exportedCandidates && inFunnel.filter(a => !a.sentToClient && exportedCandidates.has(a.candidateId)).length,
+    },
     applications: {
       total: apps.length,
-      weekly,
-      accepted,
-      selectionRate: apps.length ? Math.round((accepted / apps.length) * 100) : null,
-      new: apps.filter(a => a.status === keys.newStatus).length,
-      jobsWithNew: appsByJob.filter(list => list.some(a => a.status === keys.newStatus)).length,
+      accepted: apps.filter(a => a.status === keys.acceptedStatus).length,
+      jobsWithNew: lists.filter(list => list.some(a => a.status === keys.newStatus)).length,
     },
   }
 }

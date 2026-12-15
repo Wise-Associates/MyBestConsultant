@@ -2,6 +2,7 @@ import 'server-only'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
 import { InputFile } from 'node-appwrite/file'
 import { createAdminClient } from '@/lib/appwrite/client'
+import { listAllDocuments } from '@/lib/appwrite/list-all'
 import { BUCKETS, COLLECTIONS, DB_ID } from '@/lib/appwrite/config'
 import { CvExportError, type CvExportDocx } from './export'
 import { parseStoredExport, serializeNotes, versionView, type CvExportVersion, type StoredCvExport } from './stored'
@@ -63,6 +64,20 @@ export async function listCvExports(tenantId: string, candidateId: string): Prom
     if (!stored) console.warn('[cv-export] version enregistrée incomplète, ignorée', doc.$id)
     return stored ? [stored] : []
   })
+}
+
+/**
+ * Candidats qui ont au moins une version enregistrée pour l'organisation (indicateurs du tableau de bord) ; null si
+ * l'enregistrement n'est pas configuré. Un CV exporté depuis un vivier (clé vivierExportKey) n'est pas relié à une
+ * candidature : il ne compte pas.
+ */
+export async function listCandidatesWithExport(tenantId: string): Promise<Set<string> | null> {
+  if (!isCvExportStorageConfigured()) return null
+  const { databases } = createAdminClient()
+  const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.CV_EXPORTS, [
+    Query.equal('tenantId', tenantId), Query.select(['$id', 'candidateId']),
+  ])
+  return new Set(docs.map(doc => doc.candidateId as string))
 }
 
 export interface CvExportVersions {

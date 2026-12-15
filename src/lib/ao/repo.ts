@@ -325,6 +325,14 @@ export async function existingAoOfferIdsOf(tenantId: string, offerIds: string[])
   return found
 }
 
+/** Appels d'offres « à valider » de l'organisation (indicateurs du tableau de bord) : le total, sans lire les offres. */
+export async function countAoOffersToReview(tenantId: string): Promise<number> {
+  const { databases } = createAdminClient()
+  return (await databases.listDocuments(DB_ID, COLLECTIONS.AO_OFFER_INDEX, [
+    Query.equal('tenantId', tenantId), Query.equal('status', 'to_review'), Query.select(['$id']), Query.limit(1),
+  ])).total
+}
+
 /**
  * Rattrapage de l'index (passages planifiés) : les offres modifiées depuis `since` dont la ligne manque ou dont le
  * statut ou le nombre d'e-mails diffère sont reconstruites — une recopie qui a échoué, une offre écrite par l'ancien code

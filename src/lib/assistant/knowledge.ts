@@ -58,7 +58,7 @@ E-MAILS DE PROPOSITIONS DE MISSIONS
 const RECRUITER = `L'UTILISATEUR EST RECRUTEUR.
 
 ESPACE RECRUTEUR (/recruiter/dashboard, menu « Mon espace »)
-- Tuiles : Publier une offre, Reporting, Viviers, Screening CV, Entretiens IA, CV Thèque, Suivi des annonces, Processus de recrutement, Marque employeur, Mon équipe, Appels d'offres. Statistiques : offres en ligne, candidatures, taux de sélection.
+- Tuiles : Publier une offre, Reporting, Viviers, Screening CV, Entretiens IA, CV Thèque, Suivi des annonces, Processus de recrutement, Marque employeur, Mon équipe, Appels d'offres. Indicateurs : AO ouverts (offres en ligne), personnes dans le funnel, réponses prêtes à envoyer (CV format cabinet prêt, pas encore envoyé au client), recrues trouvées.
 - « Mes offres » : cliquer une offre ouvre son matching ; « N candidatures » ouvre ses candidats. Icônes Modifier, Archiver / Réactiver, Supprimer. « Publier sur les réseaux » apparaît si ce service est configuré.
 
 PUBLIER UNE OFFRE
