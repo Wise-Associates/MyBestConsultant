@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  customizedFunnel, failedStep, funnelForCandidate, isRetained, koStep, serializeFunnel, stepBlockingMove, stepColumn, withKo, withoutKo, type FunnelStep,
+  customizedFunnel, failedStep, funnelForCandidate, isRetained, koStep, serializeFunnel, moveRefusalMessage, stepBlockingMove, stepColumn, validationRefusal, withKo, withoutKo, type FunnelStep,
 } from './candidate-funnel'
 
 const step = (id: string, type: FunnelStep['type'], extra: Partial<FunnelStep> = {}): FunnelStep =>
@@ -50,6 +50,33 @@ describe('compte rendu obligatoire pour quitter une étape du funnel', () => {
     const done = funnel.map(s => ({ ...s, status: 'validated' as const }))
     assert.equal(stepBlockingMove(done, stages, 'accepted', 'rejected'), null)
     assert.equal(stepBlockingMove(funnel, stages, 'screening', 'screening'), null)
+  })
+})
+
+describe('avis défavorable : le candidat n’avance pas', () => {
+  const tel = (result: FunnelStep['result'], report = 'Anglais insuffisant.') =>
+    [step('scr', 'screening', { status: 'validated', result: 'positive', report: 'ok' }), step('tel', 'phone', { result, report }), step('emb', 'hired')]
+
+  it('refuse la validation et renvoie vers « KO » ; un avis réservé laisse avancer', () => {
+    assert.match(validationRefusal(tel('negative')[1]) ?? '', /défavorable.*« KO »/)
+    assert.equal(validationRefusal(tel('neutral')[1]), null)
+    assert.equal(validationRefusal(tel('positive')[1]), null)
+    assert.match(validationRefusal(tel(undefined)[1]) ?? '', /Choisissez un résultat/)
+    assert.match(validationRefusal(tel('positive', ' ')[1]) ?? '', /compte rendu/)
+  })
+
+  it('refuse aussi le déplacement de la carte vers la suite, avec la bonne raison', () => {
+    const blocking = stepBlockingMove(tel('negative'), stages, 'phone_interview', 'accepted')
+    assert.equal(blocking?.id, 'tel')
+    assert.match(moveRefusalMessage(blocking!), /défavorable/)
+    assert.match(moveRefusalMessage(tel('negative', '')[1]), /Rédigez d’abord le compte rendu/)
+    assert.equal(stepBlockingMove(tel('negative').slice(0, 2), stages, 'phone_interview', 'accepted')?.id, 'tel', 'funnel sans étape « Embauché »')
+    assert.equal(stepBlockingMove(tel('neutral'), stages, 'phone_interview', 'accepted'), null)
+  })
+
+  it('laisse sortir le candidat, ou revenir en arrière', () => {
+    assert.equal(stepBlockingMove(tel('negative'), stages, 'phone_interview', 'rejected'), null)
+    assert.equal(stepBlockingMove(tel('negative'), stages, 'phone_interview', 'screening'), null)
   })
 })
 

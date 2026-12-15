@@ -33,6 +33,11 @@ comparé aux autres offres. Rien ne disait non plus à quelle étape le candidat
 6. **« Réponses prêtes à envoyer »** (tableau de bord) ne compte plus que les candidats **retenus** — arrivés à
    l'étape « Embauché » ou dans « Embauchés » —, pas encore envoyés au client, dont le CV format cabinet est prêt.
 
+7. **Un avis « Défavorable » ne fait plus avancer** (2026-12-15) : ni « Valider », ni « Étape suivante » (tous deux
+   grisés ; « KO » reprend le compte rendu déjà écrit), ni le déplacement de la carte vers la suite, y compris côté serveur
+   (`validationRefusal`, `stepBlockingMove`). Avant, un dernier entretien validé ainsi donnait un candidat « retenu ».
+   « Réservé » laisse avancer. Les étapes déjà validées avec un avis défavorable ne sont pas modifiées.
+
 ## Conséquences
 
 - Pas de structure ni de variable à ajouter. Après un `git revert`, les candidats en échec réapparaissent dans les colonnes

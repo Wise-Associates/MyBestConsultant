@@ -41,7 +41,7 @@ import type { ActiveScale } from '@/lib/match-scoring'
 import { scoreBreakdown } from '@/lib/score-breakdown'
 import { CandidateWeightsPanel } from './weights-override-panel'
 import {
-  progress as funnelProgress, STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, reportRequiredMessage, stepBlockingMove, type FunnelStep,
+  progress as funnelProgress, STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, isUnfavourable, moveRefusalMessage, stepBlockingMove, type FunnelStep,
 } from '@/lib/candidate-funnel'
 
 export interface PipelineInterview {
@@ -299,6 +299,8 @@ function CandidateCard({
   const stepLabel = candidate.funnel && candidate.funnel.length > 0 ? (funnelProgress(candidate.funnel).current ? `Étape ${funnelCurrent(candidate.funnel) + 1}/${candidate.funnel.length} · ${funnelProgress(candidate.funnel).current!.label}` : 'Parcours terminé') : null
   const currentStep = candidate.funnel ? candidate.funnel[funnelCurrent(candidate.funnel)] : undefined
   const followingStep = candidate.funnel && currentStep ? candidate.funnel[funnelCurrent(candidate.funnel) + 1] : undefined
+  // Avis défavorable : le candidat n'avance pas, l'échec se note avec « KO » (à côté), qui reprend le compte rendu.
+  const canAdvance = !!currentStep && hasReport(currentStep) && !isUnfavourable(currentStep)
   const nextLabel = currentStep?.type === 'hired' ? 'Clôturer' : followingStep?.type === 'hired' ? 'Retenir' : 'Étape suivante'
   const koButton = (
     <button type="button" onClick={onKo} disabled={!!busyLabel || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
@@ -437,10 +439,10 @@ function CandidateCard({
               style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
               <GitBranch className="h-3.5 w-3.5" aria-hidden />
             </button>
-            <button type="button" onClick={onNextStep} disabled={!hasReport(currentStep) || !!busyLabel}
-              title={hasReport(currentStep) ? `Valider « ${currentStep.label} » et passer à l’étape suivante` : `Rédigez d’abord le compte rendu de « ${currentStep.label} »`}
+            <button type="button" onClick={onNextStep} disabled={!canAdvance || !!busyLabel}
+              title={canAdvance ? `Valider « ${currentStep.label} » et passer à l’étape suivante` : !hasReport(currentStep) ? `Rédigez d’abord le compte rendu de « ${currentStep.label} »` : candidate.shared ? KO_SHARED : 'Avis défavorable : notez l’échec avec « KO »'}
               className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 h-8 px-1.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
-              style={hasReport(currentStep)
+              style={canAdvance
                 ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }
                 : { background: 'transparent', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}>
               {nextLabel}
@@ -1294,7 +1296,7 @@ export function PipelineClient({
     // une validation : `validated`).
     const blocking = !validated && candidate?.funnel ? stepBlockingMove(candidate.funnel, stages, candidate.status, stageSlug) : null
     if (blocking) {
-      setGlobalError(reportRequiredMessage(blocking))
+      setGlobalError(moveRefusalMessage(blocking))
       setTimeout(() => setGlobalError(null), 6000)
       return
     }

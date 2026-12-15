@@ -241,7 +241,7 @@ export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, o
                               <div>
                                 <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                                   <label htmlFor={`report-${s.id}`} className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--color-text-muted)' }}>
-                                    Compte rendu · pourquoi le candidat avance <span aria-hidden style={{ color: '#dc2626' }}>*</span>
+                                    Compte rendu · pourquoi le candidat {form.result === 'negative' ? 'n’avance pas' : 'avance'} <span aria-hidden style={{ color: '#dc2626' }}>*</span>
                                   </label>
                                   <button type="button" onClick={generate} disabled={generating} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-60 transition-opacity hover:opacity-90" style={{ background: 'linear-gradient(135deg, #7c3aed, #6366f1)', color: 'white' }}>
                                     {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}{generating ? 'Rédaction…' : 'Générer avec l’IA'}
@@ -252,7 +252,7 @@ export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, o
                                   placeholder="Synthèse de l’échange, points forts, points de vigilance… (ou laissez l’IA le rédiger à partir de ce que l’on sait du candidat)"
                                   className="w-full rounded-xl px-3.5 py-2.5 text-sm leading-relaxed outline-none resize-y" style={input} />
                                 <div id={`report-help-${s.id}`} className="flex items-center justify-between gap-3 text-[11px] mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                                  <span>{form.reportBy === 'ai' && form.report ? '✨ Rédigé par l’IA — à relire avant validation' : 'Obligatoire pour passer à l’étape suivante · repris dans la réponse au client'}</span>
+                                  <span>{form.reportBy === 'ai' && form.report ? '✨ Rédigé par l’IA — à relire avant validation' : form.result === 'negative' ? 'Obligatoire pour noter l’échec · jamais envoyé au client' : 'Obligatoire pour passer à l’étape suivante · repris dans la réponse au client'}</span>
                                   <span className="tabular-nums" style={form.report.trim() ? { color: '#047857', fontWeight: 600 } : undefined}>{form.report.length}/{FUNNEL_LIMITS.report}</span>
                                 </div>
                               </div>
@@ -261,13 +261,16 @@ export function FunnelModal({ jobId, candidate, stages, pipelineName, onClose, o
                                   <button type="button" onClick={saveProgress} disabled={pending} className="px-4 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>Enregistrer</button>
                                   <button type="button" onClick={() => onKo(form.result === 'positive' ? '' : form.report)} disabled={pending || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'} className="px-4 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-60" style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
                                 </div>
-                                <button type="button" onClick={validate} disabled={pending || !form.result || !form.report.trim()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 transition-opacity hover:opacity-90" style={{ background: '#1c1c1e', color: 'white' }}
-                                  title={!form.result ? 'Choisissez un résultat pour valider' : !form.report.trim() ? 'Rédigez le compte rendu pour valider' : ''}>
+                                <button type="button" onClick={validate} disabled={pending || !form.result || form.result === 'negative' || !form.report.trim()} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 transition-opacity hover:opacity-90" style={{ background: '#1c1c1e', color: 'white' }}
+                                  title={!form.result ? 'Choisissez un résultat pour valider' : form.result === 'negative' ? 'Avis défavorable : notez l’échec avec « KO »' : !form.report.trim() ? 'Rédigez le compte rendu pour valider' : ''}>
                                   {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                                   {steps[i + 1] ? <>Valider · passer à « {steps[i + 1].label} » <ArrowRight className="h-4 w-4" /></> : 'Valider et clôturer le parcours'}
                                 </button>
                               </div>
-                              <p className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>Sans résultat ni compte rendu, ce bouton reste grisé : la validation reste une décision du recruteur, et elle doit être justifiée.</p>
+                              <p className="text-[11px]" style={{ color: form.result === 'negative' ? '#b91c1c' : 'var(--color-text-muted)' }}>
+                                {form.result === 'negative' ? 'Avis défavorable : le candidat ne passe pas à l’étape suivante. Notez l’échec avec « KO », ou choisissez « Réservé » s’il doit quand même avancer.'
+                                  : 'Sans résultat ni compte rendu, ce bouton reste grisé : la validation reste une décision du recruteur, et elle doit être justifiée.'}
+                              </p>
                             </>
                           ) : (
                             <div className="pt-3 space-y-2">
