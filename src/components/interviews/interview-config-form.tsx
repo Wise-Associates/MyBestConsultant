@@ -1,7 +1,11 @@
 'use client'
 
-// Configuration d'un entretien IA : candidat, poste, CV, nombre de questions et format. Écran de /recruiter/interviews/new,
-// repris tel quel par la fenêtre « Entretien IA » du pipeline (demande du 2026-11-21, ADR 0054).
+// Configuration d'un entretien IA : candidat, poste, CV, nombre de questions, format et avatar (ADR 0075). Écran de
+// /recruiter/interviews/new, repris tel quel par la fenêtre « Entretien IA » du pipeline (demande du 2026-11-21, ADR 0054).
+
+import { useEffect, useRef, useState } from 'react'
+import { Loader2, Square, Volume2 } from 'lucide-react'
+import { INTERVIEW_AVATARS, avatarRole, type AvatarId } from '@/lib/interview-avatars'
 
 export interface InterviewConfig {
   candidateName: string
@@ -26,12 +30,15 @@ const inputStyle = {
 
 const labelClass = 'text-xs font-semibold uppercase tracking-widest mb-2 block'
 
-export function InterviewConfigForm({ value, onChange, mediaMode, onMediaModeChange, readOnly = [] }: {
+export function InterviewConfigForm({ value, onChange, mediaMode, onMediaModeChange, avatarId, onAvatarChange, readOnly = [] }: {
   value: InterviewConfig
   onChange: (key: keyof InterviewConfig, next: string | number) => void
   /** Format de l'entretien ; absent : pas de choix (pipeline, toujours en vidéo). */
   mediaMode?: InterviewMediaMode
   onMediaModeChange?: (mode: InterviewMediaMode) => void
+  /** Avatar qui mène l'entretien vocal ; absent : pas de choix (Alex). */
+  avatarId?: AvatarId
+  onAvatarChange?: (id: AvatarId) => void
   /** Champs affichés sans modification possible : dans le pipeline, le candidat et le poste viennent de la candidature. */
   readOnly?: readonly ('candidateName' | 'candidateEmail' | 'jobTitle')[]
 }) {
@@ -101,6 +108,97 @@ export function InterviewConfigForm({ value, onChange, mediaMode, onMediaModeCha
           ))}
         </div>
       </div>}
+
+      {avatarId && onAvatarChange && <AvatarPicker value={avatarId} onChange={onAvatarChange} />}
     </div>
+  )
+}
+
+/**
+ * Choix de l'avatar (ADR 0075) : portrait, prénom, voix, et « Écouter » qui lit sa phrase d'exemple par la route des
+ * recruteurs (quota des voix de l'organisation ; un seul exemple joué à la fois).
+ */
+function AvatarPicker({ value, onChange }: { value: AvatarId; onChange: (id: AvatarId) => void }) {
+  const [playing, setPlaying] = useState<{ id: AvatarId; state: 'loading' | 'playing' } | null>(null)
+  const [error, setError] = useState('')
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const requestRef = useRef(0)
+
+  function stop() {
+    requestRef.current++
+    audioRef.current?.pause()
+    if (audioRef.current?.src) URL.revokeObjectURL(audioRef.current.src)
+    audioRef.current = null
+    setPlaying(null)
+  }
+
+  // Fenêtre fermée ou page quittée pendant l'écoute : plus de son.
+  useEffect(() => () => {
+    requestRef.current++
+    audioRef.current?.pause()
+  }, [])
+
+  async function listen(id: AvatarId) {
+    if (playing?.id === id) { stop(); return }
+    stop()
+    setError('')
+    const request = ++requestRef.current
+    setPlaying({ id, state: 'loading' })
+    try {
+      const res = await fetch(`/api/recruiter/interview-avatars/${id}/sample`)
+      if (!res.ok) {
+        const body = await res.json().catch(() => null) as { error?: unknown } | null
+        throw new Error(typeof body?.error === 'string' ? body.error : 'Voix indisponible pour le moment')
+      }
+      const url = URL.createObjectURL(await res.blob())
+      if (request !== requestRef.current) { URL.revokeObjectURL(url); return }
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => { if (request === requestRef.current) stop() }
+      await audio.play()
+      setPlaying({ id, state: 'playing' })
+    } catch (err) {
+      if (request !== requestRef.current) return
+      console.error('Exemple de voix impossible :', err)
+      setError(err instanceof Error ? err.message : 'Voix indisponible pour le moment')
+      stop()
+    }
+  }
+
+  return (
+    <fieldset>
+      <legend className={labelClass} style={{ color: 'var(--color-text-muted)' }}>Avatar de l&apos;entretien</legend>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Avatar de l'entretien">
+        {INTERVIEW_AVATARS.map(avatar => {
+          const selected = avatar.id === value
+          const state = playing?.id === avatar.id ? playing.state : null
+          return (
+            <div key={avatar.id} className="relative flex items-center gap-3 rounded-xl p-3 transition-colors"
+              style={selected
+                ? { background: 'color-mix(in srgb, var(--color-primary) 8%, transparent)', border: '1.5px solid var(--color-primary)' }
+                : { background: 'rgba(11,29,81,0.03)', border: '1.5px solid var(--color-border)' }}>
+              <input type="radio" name="interview-avatar" id={`interview-avatar-${avatar.id}`} value={avatar.id} checked={selected}
+                onChange={() => onChange(avatar.id)} className="sr-only peer" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- petites images fixes de /public, SVG compris */}
+              <img src={avatar.portrait} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full object-cover" style={{ objectPosition: 'center top' }} />
+              <label htmlFor={`interview-avatar-${avatar.id}`} className="min-w-0 flex-1 cursor-pointer after:absolute after:inset-0 after:rounded-xl peer-focus-visible:after:outline peer-focus-visible:after:outline-2 peer-focus-visible:after:outline-offset-2"
+                style={{ outlineColor: 'var(--color-primary)' }}>
+                <span className="block text-sm font-semibold" style={{ color: 'var(--color-text)' }}>{avatar.name} · {avatarRole(avatar)}</span>
+                <span className="block text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>{avatar.description}</span>
+              </label>
+              <button type="button" onClick={() => listen(avatar.id)} aria-label={state ? `Arrêter l’écoute de ${avatar.name}` : `Écouter la voix de ${avatar.name}`}
+                className="relative z-10 flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold"
+                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                {state === 'loading' ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  : state === 'playing' ? <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                  : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span className="hidden sm:inline">{state ? 'Arrêter' : 'Écouter'}</span>
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 text-xs" style={{ color: '#b45309' }}>{error}</p>}
+    </fieldset>
   )
 }

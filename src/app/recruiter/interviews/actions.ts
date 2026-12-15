@@ -17,6 +17,7 @@ import { nullableReply, parseGeneratedQuestions, parseRecruiterAnalysis, questio
 import { applicationOfOrganisation } from '@/lib/screening-core'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { funnelMoveRefusal } from '@/lib/appwrite/funnel'
+import { DEFAULT_AVATAR_ID, isAvatarId } from '@/lib/interview-avatars'
 
 export interface InterviewPrefill {
   candidateName: string
@@ -224,6 +225,12 @@ export async function analyseInterview(
   }
 }
 
+/** Appwrite refuse un attribut qu'il ne connaît pas (structure du projet pas encore à jour). */
+function isUnknownAttributeError(err: unknown): boolean {
+  const e = err as { type?: unknown; message?: unknown } | null
+  return e?.type === 'document_invalid_structure' && typeof e.message === 'string' && e.message.includes('Unknown attribute')
+}
+
 // ── Create interview session ──────────────────────────────────────
 export async function createInterviewSession(
   applicationId: string,
@@ -232,6 +239,8 @@ export async function createInterviewSession(
   candidateEmail: string,
   jobTitle: string,
   questions: InterviewQuestion[],
+  /** Avatar de l'entretien vocal (ADR 0075) ; absent : Alex. */
+  avatarId: string = DEFAULT_AVATAR_ID,
 ): Promise<{ sessionId: string } | { error: string }> {
   try {
     const me = await aiInterviewRecruiter()
@@ -244,20 +253,33 @@ export async function createInterviewSession(
     const input = sessionInputSchema.safeParse({ candidateName, candidateEmail, jobTitle, questions })
     if (!input.success) return { error: 'Entretien invalide : vérifiez le candidat, son adresse e-mail, le poste et les questions.' }
     if (!applicationId && !input.data.candidateEmail) return { error: 'Adresse e-mail du candidat requise.' }
+    if (!isAvatarId(avatarId)) return { error: 'Avatar inconnu : choisissez-en un dans la liste.' }
 
     const { databases } = createAdminClient()
-    const doc = await databases.createDocument(DB_ID, COLLECTIONS.INTERVIEWS, ID.unique(), {
-      applicationId,
-      tenantId: me.tenantId,
-      candidateName: input.data.candidateName,
-      candidateEmail: input.data.candidateEmail,
-      jobTitle: input.data.jobTitle,
-      status: 'pending',
-      // Introduction en tête, clôture à la fin, quel que soit l'écran d'origine (nouvel entretien, pipeline, screening).
-      questions: JSON.stringify(orderInterviewQuestions(input.data.questions)),
-      transcript: '[]',
-      createdAt: new Date().toISOString(),
-    })
+    let doc
+    try {
+      doc = await databases.createDocument(DB_ID, COLLECTIONS.INTERVIEWS, ID.unique(), {
+        applicationId,
+        tenantId: me.tenantId,
+        candidateName: input.data.candidateName,
+        candidateEmail: input.data.candidateEmail,
+        jobTitle: input.data.jobTitle,
+        status: 'pending',
+        // Introduction en tête, clôture à la fin, quel que soit l'écran d'origine (nouvel entretien, pipeline, screening).
+        questions: JSON.stringify(orderInterviewQuestions(input.data.questions)),
+        transcript: '[]',
+        createdAt: new Date().toISOString(),
+        // Alex n'est pas écrit : un entretien sans avatar est mené par lui, et la création marche sur un projet Appwrite qui
+        // n'a pas encore l'attribut avatarId (ADR 0075).
+        ...(avatarId === DEFAULT_AVATAR_ID ? {} : { avatarId }),
+      })
+    } catch (err) {
+      if (avatarId !== DEFAULT_AVATAR_ID && isUnknownAttributeError(err)) {
+        console.error('[entretiens] attribut interviews.avatarId absent : avatar non enregistrable (schema:push à faire)')
+        return { error: 'Le choix de l’avatar n’est pas encore activé sur la plateforme : choisissez Alex, ou réessayez plus tard.' }
+      }
+      throw err
+    }
 
     // Reflect the invite on the application so the candidate dashboard shows
     // "Entretien" instead of staying stuck on "En attente" forever. Sauf si la règle du compte rendu (ADR 0040) l'interdit :
