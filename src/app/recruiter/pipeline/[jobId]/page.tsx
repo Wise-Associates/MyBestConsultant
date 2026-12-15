@@ -1,13 +1,14 @@
 import { redirect, notFound } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getJobById, getApplicationsByJob, countMatchesByJob } from '@/lib/appwrite/jobs'
-import { foundForJob } from '@/lib/recruitment-progress-store'
+import { stepsInput } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { funnelForCandidate } from '@/lib/candidate-funnel'
 import { outStatuses, resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { resolveCandidateIdentities } from '@/lib/candidate-identity'
 import { normalizeWhatsApp } from '@/lib/whatsapp'
 import { createAdminClient } from '@/lib/appwrite/client'
+import { listAllByValues } from '@/lib/appwrite/list-all'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
@@ -19,7 +20,7 @@ import { getEmailsForApplications } from '@/lib/appwrite/application-emails'
 import type { FunnelStage } from '@/types'
 import { isJobWeightsConfigured, loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { candidateWeightsKey, displayedScreening, withOverride } from '@/lib/scoring-weights'
-import { stepApp } from '@/lib/recruitment-steps'
+import { parseClientSubmission } from '@/lib/client-response'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
 import { candidatesInVivier } from '@/lib/candidate-vivier-store'
 
@@ -36,12 +37,9 @@ async function getInterviewResultsByApplication(applicationIds: string[]) {
   if (applicationIds.length === 0) return map
   try {
     const { databases } = createAdminClient()
-    const result = await databases.listDocuments(DB_ID, COLLECTIONS.INTERVIEWS, [
-      Query.equal('applicationId', applicationIds.slice(0, 100)),
-      Query.orderDesc('$createdAt'),
-      Query.limit(100),
-    ])
-    for (const doc of result.documents) {
+    // Toutes les candidatures de l'offre, par lots : les entretiens d'une même candidature restent du plus récent au plus ancien.
+    const documents = await listAllByValues(databases, DB_ID, COLLECTIONS.INTERVIEWS, 'applicationId', applicationIds, [Query.orderDesc('$createdAt')])
+    for (const doc of documents) {
       const appId = doc.applicationId as string
       const analysis: Partial<InterviewAnalysis> = doc.analysis ? JSON.parse(doc.analysis as string) : {}
       let questionCount = 0
@@ -93,7 +91,11 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
   const [interviewResults, emails, cvExport, matches] = await Promise.all([
     getInterviewResultsByApplication(appIds), getEmailsForApplications(appIds), recruiterCvExportAccess(user), countMatchesByJob(user.tenantId, jobId),
   ])
-  const found = await foundForJob(user.tenantId, jobId, apps.length, matches[jobId] ?? 0)
+  // Barre des étapes : ce que les cartes ne disent pas (envoi au client, CV prêt) ; leur phase et leur funnel changent à l'écran.
+  const input = await stepsInput(user.tenantId, jobId, apps, stages, matches[jobId] ?? 0)
+  const clientSide = Object.fromEntries(apps.map((a, i) => [a.$id, {
+    atClient: input.apps[i].atClient, closed: input.apps[i].closed, refused: parseClientSubmission(a.clientJson)?.response === 'rejected',
+  }]))
 
   const candidates: PipelineCandidate[] = apps.map(a => {
     const info = userMap.get(a.candidateId)
@@ -147,6 +149,6 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
     stages.find(x => x.slug === s.slug) ?? { $id: `orphan-${s.slug}`, tenantId: user.tenantId!, slug: s.slug, label: s.label, color: s.color, order: s.order })
 
   // Remonté quand le recruteur change ses poids (router.refresh) : les cartes, gardées dans l'état du client, reprennent leurs scores.
-  return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} atClient={apps.filter(a => stepApp(a).atClient).map(a => a.$id)} found={found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
+  return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} clientSide={clientSide} found={input.found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
     candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} />
 }

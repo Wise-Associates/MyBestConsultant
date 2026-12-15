@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from 'react'
 import Link from 'next/link'
-import { Loader2, Pencil, MoreHorizontal, RefreshCw, Archive, ArchiveRestore, Trash2, ExternalLink, Kanban, Brain, Inbox, ArrowRight } from 'lucide-react'
+import { Loader2, Pencil, MoreHorizontal, RefreshCw, Archive, ArchiveRestore, Trash2, ExternalLink, Kanban, Brain, Inbox, ArrowRight, FileText } from 'lucide-react'
 import { toggleJobStatusAction, deleteJobAction, updateOwnJobAction } from './actions'
 import { JobEditModal } from '@/app/admin/jobs/job-edit-modal'
 import type { JobState } from '@/lib/recruiter-dashboard'
@@ -19,8 +19,8 @@ const item = 'w-full h-[38px] px-2.5 rounded-[9px] flex items-center gap-2.5 tex
 // dont l'offre a été publiée, dans la même fenêtre, comme les autres pages de l'espace.
 export function JobActions({ job, state, shared, matchingHref, step, aoHref, canRepublish, onRepublish }: {
   job: Job; state: JobState; shared: boolean; matchingHref: string
-  /** Étape où en est le recrutement ; `finished` : une recrue est validée. */
-  step: { href: string; label: string; finished: boolean }
+  /** « Continuer » à l'étape où en est le recrutement (`detail` : son nom), ou « Voir le rapport » une fois terminé. */
+  step: { href: string; label: string; detail?: string }
   /** Page de l'appel d'offres d'origine (offre publiée depuis un AO de l'organisation encore présent) ; null sinon. */
   aoHref: string | null
   /** Offre en ligne déjà diffusée, aucune diffusion en cours : « Republier sur les réseaux ». */
@@ -85,11 +85,12 @@ export function JobActions({ job, state, shared, matchingHref, step, aoHref, can
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-1">
-        <Link href={step.href} title={`${step.finished ? 'Ouvrir' : 'Continuer'} : ${step.label}`}
+        <Link href={step.href} title={step.detail ? `${step.label} : ${step.detail}` : step.label}
           className="h-10 px-3 lg:w-10 lg:px-0 min-[90rem]:w-auto min-[90rem]:px-3 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
-          style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-          <span className="lg:sr-only min-[90rem]:not-sr-only">{step.finished ? 'Ouvrir' : 'Continuer'}</span><span className="sr-only"> : {step.label}, offre {job.title}</span>
-          <ArrowRight className="h-4 w-4" aria-hidden />
+          style={step.detail ? { border: '1px solid var(--color-border)', color: 'var(--color-text)' }
+            : { border: '1px solid color-mix(in srgb, var(--color-brand-orange) 45%, white)', background: 'color-mix(in srgb, var(--color-brand-orange) 18%, white)', color: 'var(--color-text)' }}>
+          <span className="lg:sr-only min-[90rem]:not-sr-only">{step.label}</span><span className="sr-only">{step.detail ? ` : ${step.detail}` : ''}, offre {job.title}</span>
+          {step.detail ? <ArrowRight className="h-4 w-4" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
         </Link>
         <Link href={matchingHref} aria-label={`Matching IA de l’offre ${job.title}`} title="Matching IA"
           className={iconButton} style={{ color: 'var(--color-text-muted)' }}>

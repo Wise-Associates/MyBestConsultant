@@ -810,7 +810,7 @@ export function JobDetailSkeleton() {
 }
 
 /**
- * Onglet « Réponse client » d'une offre (2026-11-17) : bandeau des onglets, candidats envoyés au client (tableau) et, dès
+ * Étape « CV format cabinet » d'une offre (2026-12-15) : bandeau, candidat retenu et ses deux CV, client, candidats envoyés au client (tableau) et, dès
  * 1024 px, la synthèse et la réponse du candidat choisi à droite.
  */
 export function ClientResponseSkeleton() {
@@ -818,6 +818,18 @@ export function ClientResponseSkeleton() {
     <SkeletonRegion label="Chargement de la réponse client…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <JobHeroSkeleton width={offerWidth} step={4} actions={['w-60']} />
       <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 flex flex-col gap-4">
+      <div className="rounded-[20px] p-5 sm:p-6 grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start" style={card}>
+        <div className="flex items-center gap-3.5">
+          <Skeleton className="w-12 h-12 shrink-0 rounded-full" />
+          <div className="space-y-2 flex-1"><Skeleton className="h-3 w-40" /><Skeleton className="h-5 w-48 max-w-full" /></div>
+          <Skeleton className="h-6 w-16" />
+        </div>
+        <div className="space-y-3">
+          <Skeleton className="h-4 w-72 max-w-full" />
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-10 w-52 rounded-[10px]" />
+        </div>
+      </div>
       {/* Client de l'offre (2026-11-17) : société, contact, e-mail, puis « Écrire au client » et « Modifier ». */}
       <div className="rounded-[20px] px-5 sm:px-6 py-4 flex items-center justify-between gap-3 flex-wrap" style={card}>
         <div className="space-y-2"><Skeleton className="h-3 w-32" /><Skeleton className="h-4 w-72 max-w-full" /></div>
@@ -865,6 +877,34 @@ export function ClientResponseSkeleton() {
           <Skeleton className="h-10 w-full rounded-[10px]" />
         </div>
       </div>
+      </div>
+    </SkeletonRegion>
+  )
+}
+
+/** Rapport du recrutement (2026-12-15) : titre, quatre chiffres, les cinq étapes. */
+export function RecruitmentReportSkeleton() {
+  return (
+    <SkeletonRegion label="Chargement du rapport…" style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
+      <div className="max-w-[960px] mx-auto px-4 sm:px-6 pt-5 pb-14 flex flex-col gap-5">
+        <Skeleton className="h-3 w-40" />
+        <div className="flex items-start justify-between gap-x-6 gap-y-3 flex-wrap">
+          <div className="space-y-2 flex-1 basis-80"><Skeleton className="h-3 w-44" /><Skeleton className="h-8 w-80 max-w-full" /><Skeleton className="h-3.5 w-64" /><Skeleton className="h-3.5 w-80 max-w-full" /></div>
+          <Skeleton className="h-9 w-36 rounded-xl" />
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 rounded-[20px]" style={card}>
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="px-4 sm:px-5 py-4 space-y-2"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-7 w-16" /><Skeleton className="h-3.5 w-28" /></div>
+          ))}
+        </div>
+        <div className="flex flex-col gap-3">
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="flex gap-3.5 rounded-[20px] px-4 sm:px-5 py-4" style={card}>
+              <Skeleton className="w-7.5 h-7.5 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2.5"><Skeleton className="h-4 w-44" /><Skeleton className="h-3.5 w-4/5" /><Skeleton className="h-3.5 w-3/5" /></div>
+            </div>
+          ))}
+        </div>
       </div>
     </SkeletonRegion>
   )

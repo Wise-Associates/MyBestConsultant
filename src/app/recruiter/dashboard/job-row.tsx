@@ -8,7 +8,7 @@ import { JobActions } from './job-actions'
 import { SocialStatus, usePublish } from './social-status'
 import { JobAssigneeSelect } from './job-assignee-select'
 import type { DashboardJobRow } from './jobs-list-client'
-import { RECRUITMENT_STEPS } from '@/lib/recruitment-steps'
+import { RECRUITMENT_STEPS, reportHref } from '@/lib/recruitment-steps'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
 import { startNavigationProgress } from '@/components/shared/navigation-progress'
 import { ROW_GRID } from './dashboard-layout'
@@ -104,12 +104,12 @@ export function JobRow({ row, canPublish, recruiters, first, focused, focusRef, 
         <div aria-hidden className="flex gap-1">
           {RECRUITMENT_STEPS.map((s, i) => (
             <span key={s.key} className="h-1.5 flex-1 rounded-full"
-              style={{ background: progress.finished || i < progress.reached ? '#047857' : i === progress.reached ? 'var(--color-brand-orange)' : 'color-mix(in srgb, var(--color-text) 10%, transparent)' }} />
+              style={{ background: progress.finished || i < progress.reached ? '#047857' : i === progress.reached ? 'color-mix(in srgb, var(--color-brand-orange) 55%, white)' : 'color-mix(in srgb, var(--color-text) 10%, transparent)' }} />
           ))}
         </div>
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          {progress.finished
-            ? <span className="font-semibold" style={{ color: '#047857' }}>Recrue trouvée</span>
+          {progress.hired
+            ? <><span className="block font-semibold" style={{ color: '#047857' }}>Recrue trouvée</span>{!progress.finished && 'CV à préparer'}</>
             : <><span className="block font-semibold" style={{ color: 'var(--color-text)' }}>{step.label}</span>Étape {progress.reached + 1} sur {RECRUITMENT_STEPS.length}</>}
         </p>
       </div>
@@ -125,7 +125,7 @@ export function JobRow({ row, canPublish, recruiters, first, focused, focusRef, 
           style={{ color: previewed ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>
           <PanelRight className="h-4 w-4" aria-hidden /><span className="sr-only">Aperçu de {job.title}</span>
         </button>
-        <JobActions job={job} state={facts.state} shared={row.shared} matchingHref={matchingHref} step={{ href: step.href(job.$id), label: step.label, finished: progress.finished }} aoHref={row.aoHref}
+        <JobActions job={job} state={facts.state} shared={row.shared} matchingHref={matchingHref} step={progress.finished ? { href: reportHref(job.$id), label: 'Voir le rapport' } : { href: step.href(job.$id), label: 'Continuer', detail: step.label }} aoHref={row.aoHref}
           canRepublish={canPublish && ownOnline && !!row.social && !working && !publish.pending}
           onRepublish={() => publish.run(true)} />
       </div>

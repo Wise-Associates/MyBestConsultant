@@ -71,7 +71,7 @@ export interface IndicatorApp extends DashboardApp {
   candidateId: string
   /** Déjà envoyée au client (client-response.ts). */
   sentToClient: boolean
-  /** Retenu au bout de ses entretiens (isRetained, candidate-funnel.ts). */
+  /** Retenu au bout de ses entretiens (isRetained, candidate-funnel.ts), et pas refusé par le client. */
   retained: boolean
 }
 
@@ -88,7 +88,7 @@ export interface DashboardSummary {
   }
   applications: {
     total: number
-    /** Embauchés, toutes offres confondues, archivées comprises. */
+    /** Embauchés que le client n'a pas refusés, toutes offres confondues, archivées comprises. */
     accepted: number
     /** Offres qui ont au moins une nouvelle candidature. */
     jobsWithNew: number
@@ -99,12 +99,12 @@ export interface DashboardSummary {
  * Indicateurs du haut (demande du 2026-12-15) : AO ouverts, personnes dans le funnel, réponses prêtes à envoyer et recrues
  * trouvées. Le funnel ne porte que sur les offres en ligne, sans les candidats sortis (embauchés, refusés, vivier). Une
  * réponse est prête pour un candidat retenu, embauchés compris : ses entretiens sont finis, il reste à l'envoyer au client.
- * `exportedCandidates` : candidats qui ont un CV format cabinet enregistré pour l'organisation ; null s'ils n'ont pas pu
+ * `cvReady` : candidats dont le CV format cabinet est prêt, en français et en anglais (candidatesWithReadyCv) ; null s'ils n'ont pas pu
  * être lus (aucun chiffre inventé).
  */
 export function summarize(
   jobs: Pick<Job, '$id' | 'isActive' | 'expiresAt'>[], appsByJob: Record<string, IndicatorApp[]>, keys: StatusKeys,
-  exportedCandidates: ReadonlySet<string> | null, now: Date,
+  cvReady: ReadonlySet<string> | null, now: Date,
 ): DashboardSummary {
   const out = new Set([keys.acceptedStatus, ...keys.outStatuses])
   const online = jobs.filter(job => jobState(job, now) === 'online')
@@ -118,11 +118,11 @@ export function summarize(
     funnel: {
       people: new Set(inFunnel.map(a => a.candidateId)).size,
       jobs: funnels.filter(list => list.length > 0).length,
-      readyAnswers: exportedCandidates && retained.filter(a => !a.sentToClient && exportedCandidates.has(a.candidateId)).length,
+      readyAnswers: cvReady && retained.filter(a => !a.sentToClient && cvReady.has(a.candidateId)).length,
     },
     applications: {
       total: apps.length,
-      accepted: apps.filter(a => a.status === keys.acceptedStatus).length,
+      accepted: apps.filter(a => a.status === keys.acceptedStatus && a.retained).length,
       jobsWithNew: lists.filter(list => list.some(a => a.status === keys.newStatus)).length,
     },
   }

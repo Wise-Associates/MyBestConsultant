@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CANDIDATE_ID, NOTES_MAX_LENGTH, initialChoice, parseStoredExport, serializeNotes, storedFor, inOrganisationVivier, versionView, vivierExportKey, type CvExportVersion,
+  CANDIDATE_ID, NOTES_MAX_LENGTH, cvPair, initialChoice, isCvReady, parseStoredExport, serializeNotes, storedFor, inOrganisationVivier, versionView, vivierExportKey, type CvExportVersion,
 } from './stored'
 
 const DOC = {
@@ -71,6 +71,28 @@ describe('storedFor', () => {
     assert.equal(storedFor(versions, 'renforcee', ['fr', 'en']), null)
     assert.equal(storedFor(versions, 'renforcee', ['en']), null)
     assert.equal(storedFor([], 'standard', ['fr']), null)
+  })
+})
+
+describe('cvPair (deux versions, française et anglaise)', () => {
+  const v = (mode: 'standard' | 'renforcee', lang: 'fr' | 'en', generatedAt: string) => ({ mode, lang, generatedAt })
+
+  it('réunit le français et l\'anglais de la même anonymisation', () => {
+    const pair = cvPair([v('standard', 'fr', '2026-12-10'), v('standard', 'en', '2026-12-10')])
+    assert.equal(pair?.mode, 'standard')
+    assert.equal(isCvReady(pair), true)
+  })
+
+  it('préfère une anonymisation complète à une plus récente à qui il manque une langue', () => {
+    const pair = cvPair([v('renforcee', 'fr', '2026-12-12'), v('standard', 'fr', '2026-12-10'), v('standard', 'en', '2026-12-10')])
+    assert.equal(pair?.mode, 'standard')
+  })
+
+  it('n\'est pas prêt avec une seule langue, ni avec deux anonymisations différentes', () => {
+    const pair = cvPair([v('standard', 'fr', '2026-12-10'), v('renforcee', 'en', '2026-12-12')])
+    assert.deepEqual([pair?.mode, pair?.fr, isCvReady(pair)], ['renforcee', null, false])
+    assert.equal(cvPair([]), null)
+    assert.equal(isCvReady(null), false)
   })
 })
 

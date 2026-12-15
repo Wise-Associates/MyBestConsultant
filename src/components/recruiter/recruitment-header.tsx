@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, FileText } from 'lucide-react'
 import { BackLink } from '@/components/recruiter/back-link'
 import { formatDateFr } from '@/lib/format-date'
 import { jobState, type JobState } from '@/lib/recruiter-dashboard'
-import { RECRUITMENT_STEPS, stepIndex, type RecruitmentProgress, type RecruitmentStepKey } from '@/lib/recruitment-steps'
+import { RECRUITMENT_STEPS, reportHref, stepIndex, type RecruitmentProgress, type RecruitmentStepKey } from '@/lib/recruitment-steps'
 import type { Job } from '@/types'
 
 // Bandeau des pages d'une offre (demande du 2026-12-15, maquette « version A, un écran par étape ») : l'offre, les actions
@@ -42,6 +42,13 @@ export function RecruitmentHeader({ offer, current, progress, width, actions, me
   metaExtra?: ReactNode
 }) {
   const badge = STATE_BADGES[offer.state]
+  // Recrutement terminé : son rapport, depuis chaque étape. Sur la dernière, le bandeau du bas le propose déjà en grand.
+  const report = progress?.finished && current !== 'cv' && (
+    <Link href={reportHref(offer.id)} className="h-10 px-3.5 rounded-[10px] inline-flex items-center justify-center gap-2 text-[13px] font-semibold no-underline transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hero-fg)"
+      style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
+      <FileText className="h-4 w-4" aria-hidden />Voir le rapport
+    </Link>
+  )
   return (
     <header style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
       <div className={`${width} mx-auto py-4`}>
@@ -58,7 +65,7 @@ export function RecruitmentHeader({ offer, current, progress, width, actions, me
             <p className="text-xs mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{offer.meta}{metaExtra && <> · {metaExtra}</>}</p>
           </div>
           {/* relative : sur mobile, le panneau « Statistiques » du funnel s’ouvre sous les boutons, à leur largeur. */}
-          {actions && <div className="relative flex items-center gap-2 flex-wrap">{actions}</div>}
+          {(actions || report) && <div className="relative flex items-center gap-2 flex-wrap">{actions}{report}</div>}
         </div>
         <StepsBar jobId={offer.id} current={current} progress={progress} />
       </div>
@@ -75,7 +82,7 @@ function stepNote(key: RecruitmentStepKey, progress: RecruitmentProgress | null)
     case 'trouver': return 'Matching'
     case 'analyser': return 'Scoring'
     case 'funnel': return progress && progress.inFunnel > 0 ? plural(progress.inFunnel, 'candidat', 'candidats') : 'Entretiens'
-    case 'cv': return progress?.finished ? 'Recrue trouvée' : progress && progress.atClient > 0 ? `${progress.atClient} chez le client` : 'Réponse au client'
+    case 'cv': return progress?.hired ? 'Recrue trouvée' : progress && progress.atClient > 0 ? `${progress.atClient} chez le client` : 'Réponse au client'
   }
 }
 

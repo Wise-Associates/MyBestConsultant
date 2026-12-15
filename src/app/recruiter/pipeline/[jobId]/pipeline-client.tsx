@@ -29,7 +29,7 @@ import { InterviewQuestionsEditor } from '@/components/interviews/interview-ques
 import { InterviewDetailModal } from '@/app/admin/interviews/interview-detail-modal'
 import { getInterviewDetailForRecruiter, analyzeInterviewForRecruiter } from './interview-detail-actions'
 import type { FunnelStage, FunnelEvent } from '@/types'
-import { outStatuses, withOrphanStages } from '@/lib/funnel-stage-utils'
+import { outStatuses, resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { FunnelModal } from './funnel-modal'
 import { KO_SHARED, KoDialog, KoList, type KoResult } from './ko-section'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
@@ -41,7 +41,7 @@ import type { ActiveScale } from '@/lib/match-scoring'
 import { scoreBreakdown } from '@/lib/score-breakdown'
 import { CandidateWeightsPanel } from './weights-override-panel'
 import {
-  progress as funnelProgress, STEP_TYPES, currentIndex as funnelCurrent, hasReport, reportRequiredMessage, stepBlockingMove, type FunnelStep,
+  progress as funnelProgress, STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, reportRequiredMessage, stepBlockingMove, type FunnelStep,
 } from '@/lib/candidate-funnel'
 
 export interface PipelineInterview {
@@ -1147,13 +1147,13 @@ function EmailCard({ candidate, emails, onReplied }: {
 }
 
 export function PipelineClient({
-  jobId, offer, initialCandidates, initialStages, initialEmails, atClient, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier,
+  jobId, offer, initialCandidates, initialStages, initialEmails, clientSide, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier,
 }: {
   jobId: string; tenantId: string
   offer: OfferHeader
   initialCandidates: PipelineCandidate[]; initialStages: FunnelStage[]; initialEmails: PipelineEmail[]; pipeline?: { id: string; name: string } | null
   /** Candidatures chez le client et personnes notées par l'IA : avancement du recrutement (recruitment-steps.ts). */
-  atClient: string[]; found: number
+  clientSide: Record<string, { atClient: boolean; closed: boolean; refused: boolean }>; found: number
   /** Poids personnels du recruteur (scoring-weights.ts) : scores reçus déjà recalculés, nouveaux scores recalculés ici. */
   weights: RecruiterWeights; weightsUnreadable: boolean
   /** Poids propres aux candidats de l'offre, par clé candidateWeightsKey (ADR 0049) ; absent : réglage non activé. */
@@ -1508,7 +1508,10 @@ export function PipelineClient({
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <RecruitmentHeader offer={offer} current="funnel" width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8"
-        progress={recruitmentProgress(candidates.map(c => ({ status: c.status, atClient: atClient.includes(c.appId) })), stages, found)}
+        progress={recruitmentProgress(candidates.map(c => {
+          const { refused = false, atClient = false, closed = false } = clientSide[c.appId] ?? {}
+          return { status: c.status, atClient, closed, retained: !refused && isRetained(c.funnel ?? [], c.status, resolveStatus(stages, 'accepted')) }
+        }), stages, found)}
         metaExtra={
           <Link href={`/recruiter/funnel?tab=phases${pipeline ? `&pipeline=${pipeline.id}` : ''}`} className="font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>
             Colonnes : {pipeline?.name ?? 'Pipeline par défaut'} · gérer

@@ -6,7 +6,7 @@ import { RecruitmentHeader, StepFooter, offerHeader } from '@/components/recruit
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getJobById } from '@/lib/appwrite/jobs'
 import { loadCriteriaContext } from '@/lib/criteria-rescore'
-import { TOP_MATCH_SCORE, foundPeople, type PersonSource } from '@/lib/found-people'
+import { PERSON_SOURCE_LABEL, TOP_MATCH_SCORE, foundPeople, type PersonSource } from '@/lib/found-people'
 import { viewerCanOpenJob } from '@/lib/job-ownership'
 import { getJobMatches } from '@/lib/matching-core'
 import { loadOfferViewer } from '@/lib/offer-viewer'
@@ -26,13 +26,12 @@ const tile: CSSProperties = { background: 'color-mix(in srgb, var(--color-text) 
 const button = 'h-9 px-3 rounded-[10px] inline-flex items-center gap-2 text-[13px] font-semibold no-underline transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
 
 /** Du foncé au clair, une seule teinte de marque : la couleur ne fait que relier la barre à sa légende. */
-const SOURCES: { key: PersonSource; label: string; color: string }[] = [
-  { key: 'vivier', label: 'Mon vivier', color: 'var(--color-text)' },
-  { key: 'mbcSearch', label: 'MBC Search', color: 'color-mix(in srgb, var(--color-brand-orange) 55%, white)' },
-  { key: 'pool', label: 'Base candidats', color: 'color-mix(in srgb, var(--color-text) 45%, white)' },
-  { key: 'application', label: 'Candidatures reçues', color: 'color-mix(in srgb, var(--color-text) 20%, white)' },
+const SOURCES: { key: PersonSource; color: string }[] = [
+  { key: 'vivier', color: 'var(--color-text)' },
+  { key: 'mbcSearch', color: 'color-mix(in srgb, var(--color-brand-orange) 55%, white)' },
+  { key: 'pool', color: 'color-mix(in srgb, var(--color-text) 45%, white)' },
+  { key: 'application', color: 'color-mix(in srgb, var(--color-text) 20%, white)' },
 ]
-const SOURCE_LABEL = Object.fromEntries(SOURCES.map(s => [s.key, s.label])) as Record<PersonSource, string>
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?'
 
@@ -93,7 +92,7 @@ export default async function FindCandidatesPage({ params }: { params: Promise<{
               {SOURCES.filter(s => s.key === 'vivier' || s.key === 'mbcSearch' || people.bySource[s.key] > 0).map((s, i) => (
                 <li key={s.key} className="min-h-13 py-2 flex items-center gap-2.5 text-sm" style={i === 0 ? undefined : { borderTop: '1px solid var(--color-border)' }}>
                   <span aria-hidden className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: s.color }} />
-                  <span className="flex-1 min-w-0" style={{ color: 'var(--color-text)' }}><span className="font-semibold">{s.label}</span> · <span className="tabular-nums">{people.bySource[s.key]}</span></span>
+                  <span className="flex-1 min-w-0" style={{ color: 'var(--color-text)' }}><span className="font-semibold">{PERSON_SOURCE_LABEL[s.key]}</span> · <span className="tabular-nums">{people.bySource[s.key]}</span></span>
                   {s.key === 'vivier' && (
                     <Link href={importHref} className={button} style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
                       <Upload className="h-3.5 w-3.5" aria-hidden />Importer des CV
@@ -125,7 +124,7 @@ export default async function FindCandidatesPage({ params }: { params: Promise<{
                       {p.href
                         ? <Link href={p.href} className="block truncate text-[13px] font-semibold no-underline hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-(--color-text)" style={{ color: 'var(--color-text)' }}>{p.name}</Link>
                         : <span className="block truncate text-[13px] font-semibold" style={{ color: 'var(--color-text)' }}>{p.name}</span>}
-                      <span className="block text-xs" style={muted}>{SOURCE_LABEL[p.source]}{p.inFunnel && p.source !== 'application' ? ' · dans le funnel' : ''}</span>
+                      <span className="block text-xs" style={muted}>{PERSON_SOURCE_LABEL[p.source]}{p.inFunnel && p.source !== 'application' ? ' · dans le funnel' : ''}</span>
                     </div>
                     <span className="text-sm font-bold tabular-nums" style={{ color: '#047857' }}>{p.score} %</span>
                   </li>

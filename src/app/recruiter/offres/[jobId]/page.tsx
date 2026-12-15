@@ -6,13 +6,12 @@ import { RecruitmentHeader, StepFooter, offerHeader } from '@/components/recruit
 import { JobDescription } from '@/components/shared/job-description'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import { getJobById, getApplicationsByJob, countMatchesByJob } from '@/lib/appwrite/jobs'
-import { foundForJob } from '@/lib/recruitment-progress-store'
+import { progressOf } from '@/lib/recruitment-progress-store'
 import { getStagesForJob } from '@/lib/appwrite/funnel'
 import { resolveStatus, withOrphanStages } from '@/lib/funnel-stage-utils'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { jobState } from '@/lib/recruiter-dashboard'
-import { recruitmentProgress, stepApp } from '@/lib/recruitment-steps'
 import { listTenantRecruiters } from '@/lib/recruiter-assignment'
 import { diffusionText } from '@/lib/social-content'
 import { parseClientSubmission } from '@/lib/client-response'
@@ -110,12 +109,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
   ]
   const originView = jobOriginView(origin)
   const matches = matchCounts[jobId] ?? 0
-  const found = await foundForJob(tenantId, jobId, apps.length, matches)
+  const progress = await progressOf(tenantId, jobId, apps, stages, matches)
   const sentToClient = apps.filter(a => parseClientSubmission(a.clientJson)).length
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offerHeader(job)} current="offre" progress={recruitmentProgress(apps.map(stepApp), stages, found)} width={width}
+      <RecruitmentHeader offer={offerHeader(job)} current="offre" progress={progress} width={width}
         actions={!shared && <EditJobButton job={job} className={heroButton} style={heroButtonStyle} />} />
 
       <div className={`${width} mx-auto py-6`}>

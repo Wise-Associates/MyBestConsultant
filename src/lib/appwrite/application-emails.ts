@@ -1,5 +1,6 @@
 import { createAdminClient } from './client'
 import { DB_ID, COLLECTIONS } from './config'
+import { listAllByValues } from './list-all'
 import { Query } from 'node-appwrite'
 
 export type EmailDelivery = 'sent' | 'failed' | 'processing'
@@ -47,10 +48,10 @@ export async function getEmailsForApplications(applicationIds: string[]): Promis
   if (applicationIds.length === 0) return []
   try {
     const { databases } = createAdminClient()
-    const res = await databases.listDocuments(DB_ID, COLLECTIONS.APPLICATION_EMAILS, [
-      Query.equal('applicationId', applicationIds.slice(0, 100)), Query.orderDesc('$createdAt'), Query.limit(100),
-    ])
-    return await Promise.all(res.documents.map(d => docToEmail(d as unknown as Record<string, unknown>)))
+    const documents = await listAllByValues(databases, DB_ID, COLLECTIONS.APPLICATION_EMAILS, 'applicationId', applicationIds, [Query.orderDesc('$createdAt')])
+    // Les 100 plus récents de l'offre : l'état d'envoi de chacun est relu dans Appwrite Messaging.
+    const latest = documents.sort((a, b) => b.$createdAt.localeCompare(a.$createdAt)).slice(0, 100)
+    return await Promise.all(latest.map(d => docToEmail(d as unknown as Record<string, unknown>)))
   } catch {
     return []
   }

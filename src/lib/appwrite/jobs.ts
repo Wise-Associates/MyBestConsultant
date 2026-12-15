@@ -268,12 +268,9 @@ export async function getApplicationsByCandidate(candidateId: string): Promise<A
 
 export async function getApplicationsByJob(jobId: string): Promise<Application[]> {
   const { databases } = createAdminClient()
-  const result = await databases.listDocuments(DB_ID, COLLECTIONS.APPLICATIONS, [
-    Query.equal('jobId', jobId),
-    Query.orderDesc('$createdAt'),
-    Query.limit(100),
-  ])
-  return result.documents.map(d => docToApp(d as unknown as Record<string, unknown>))
+  // En entier : plafonnée à 100, la recrue d'une offre très demandée manquait au rapport du recrutement.
+  const documents = await listAllDocuments(databases, DB_ID, COLLECTIONS.APPLICATIONS, [Query.equal('jobId', jobId), Query.orderDesc('$createdAt')])
+  return documents.map(d => docToApp(d as unknown as Record<string, unknown>))
 }
 
 export async function getApplicationsByTenant(tenantId: string): Promise<Application[]> {
