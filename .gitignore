@@ -44,3 +44,6 @@ next-env.d.ts
 # Travail des agents IA de Wise (plugin wise-socials) : brouillons, études, carrousels, vidéos. Jamais dans git :
 # ils peuvent citer des messages reçus sur les réseaux. Le serveur Wise garde le journal de ce qui est publié.
 /log/
+
+# fichiers WebAssembly de MediaPipe, copiés depuis node_modules (scripts/copy-mediapipe-wasm.mjs)
+/public/mediapipe/
