@@ -9,11 +9,13 @@ import { sendInterviewInvitationEmail } from '@/app/recruiter/screening/actions'
 import { InterviewConfigForm, skillsOf } from '@/components/interviews/interview-config-form'
 import { InterviewQuestionsEditor } from '@/components/interviews/interview-questions-editor'
 import { interviewPath } from '@/lib/interview-room'
+import { DEFAULT_AVATAR_ID, type AvatarId } from '@/lib/interview-avatars'
 
 export function NewInterviewClient({ initialForm, prefilled, appId, jobId }: { initialForm: InterviewPrefill; prefilled: boolean; appId: string; jobId: string }) {
   const [step, setStep] = useState<'config' | 'questions' | 'sent'>('config')
   const [form, setForm] = useState({ ...initialForm, questionCount: 8 })
   const [mediaMode, setMediaMode] = useState<'audio' | 'video'>('audio')
+  const [avatarId, setAvatarId] = useState<AvatarId>(DEFAULT_AVATAR_ID)
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
@@ -52,7 +54,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId }: { i
       // Question vidée dans l'éditeur : pas envoyée au candidat.
       const kept = questions.map(q => ({ ...q, text: q.text.trim() })).filter(q => q.text)
       const res = await createInterviewSession(
-        appId, jobId, form.candidateName, form.candidateEmail, form.jobTitle, kept,
+        appId, jobId, form.candidateName, form.candidateEmail, form.jobTitle, kept, avatarId,
       )
       if ('error' in res) { setError(res.error); return }
 
@@ -162,7 +164,8 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId }: { i
           </div>
         )}
 
-        <InterviewConfigForm value={form} onChange={set} mediaMode={mediaMode} onMediaModeChange={setMediaMode} />
+        <InterviewConfigForm value={form} onChange={set} mediaMode={mediaMode} onMediaModeChange={setMediaMode}
+          avatarId={avatarId} onAvatarChange={setAvatarId} />
 
         {error && <p className="text-sm mt-4" style={{ color: '#ef4444' }}>{error}</p>}
 

@@ -218,6 +218,8 @@ export async function sendPipelineInterviewAction(params: {
   targetStage: string
   questions: InterviewQuestion[]
   title?: string
+  /** Avatar de l'entretien vocal (ADR 0075), vérifié par createInterviewSession ; absent : Alex. */
+  avatarId?: string
 }): Promise<{ sessionId: string; emailError?: string } | { error: string }> {
   try {
     const user = await requireRecruiter()
@@ -246,7 +248,7 @@ export async function sendPipelineInterviewAction(params: {
     const jobTitle = typeof job.title === 'string' ? job.title : ''
 
     // Contrôles de la création : formule avec entretiens IA, candidature de l'organisation, textes bornés (30 questions).
-    const created = await createInterviewSession(params.applicationId, params.jobId, candidateName, candidateEmail, jobTitle, questions)
+    const created = await createInterviewSession(params.applicationId, params.jobId, candidateName, candidateEmail, jobTitle, questions, params.avatarId)
     if ('error' in created) return { error: created.error }
 
     // L'entretien existe : une erreur après ce point rend le lien (à copier) et remet la candidature dans son statut ;

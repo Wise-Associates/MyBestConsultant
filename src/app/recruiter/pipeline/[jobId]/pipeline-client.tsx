@@ -24,6 +24,7 @@ import type { PipelineEmail } from '@/lib/appwrite/application-emails'
 import { generateInterviewQuestions, getInterviewPrefillData, type InterviewQuestion } from '@/app/recruiter/interviews/actions'
 import { getEnabledGenericQuestions } from '@/app/recruiter/interviews/generic-questions-actions'
 import { InterviewConfigForm, skillsOf, type InterviewConfig } from '@/components/interviews/interview-config-form'
+import { DEFAULT_AVATAR_ID, type AvatarId } from '@/lib/interview-avatars'
 import { interviewPath } from '@/lib/interview-room'
 import { InterviewQuestionsEditor } from '@/components/interviews/interview-questions-editor'
 import { InterviewDetailModal } from '@/app/admin/interviews/interview-detail-modal'
@@ -722,6 +723,7 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
   const [form, setForm] = useState<InterviewConfig>(EMPTY_INTERVIEW_CONFIG)
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
   const [title, setTitle] = useState('')
+  const [avatarId, setAvatarId] = useState<AvatarId>(DEFAULT_AVATAR_ID)
   const [sent, setSent] = useState<{ sessionId: string; emailError?: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -779,7 +781,7 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
     startTransition(async () => {
       // Candidat et poste relus par le serveur sur la candidature (champs en lecture seule dans la fenêtre).
       const res = await sendPipelineInterviewAction({
-        applicationId: candidate.appId, jobId, targetStage, questions: kept, title: title.trim() || undefined,
+        applicationId: candidate.appId, jobId, targetStage, questions: kept, title: title.trim() || undefined, avatarId,
       })
       if ('error' in res) { setError(res.error); return }
       setSent(res)
@@ -843,7 +845,8 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
                 <Sparkles className="h-4 w-4 shrink-0" style={{ color: '#10b981' }} aria-hidden />
                 <p className="text-sm" style={{ color: '#047857' }}>Pré-rempli depuis la candidature : le candidat et le poste sont ceux de la candidature ; ajustez le reste si besoin.</p>
               </div>
-              <InterviewConfigForm value={form} onChange={set} readOnly={['candidateName', 'candidateEmail', 'jobTitle']} />
+              <InterviewConfigForm value={form} onChange={set} readOnly={['candidateName', 'candidateEmail', 'jobTitle']}
+                avatarId={avatarId} onAvatarChange={setAvatarId} />
               {error && <p role="alert" className="text-sm" style={{ color: '#b91c1c' }}>{error}</p>}
               <div className="space-y-3">
                 <button onClick={generate} disabled={!form.candidateName || !form.jobTitle || isPending}
