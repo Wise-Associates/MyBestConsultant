@@ -3,11 +3,12 @@ import {
   GOOGLE_TTS_URL, audioOfGoogleResponse, googleErrorMessage, googleFailureAllowsFallback, googleSynthesizeBody, googleVoiceSettings,
   type GoogleVoiceSettings,
 } from '@/lib/interview-voice-rules'
+import { avatarGoogleVoice, openAiVoiceFor, type InterviewAvatar } from '@/lib/interview-avatars'
 
-// Voix d'Alex dans l'entretien vocal (/interview/<id>/v2, ADR 0052) : Google Cloud Text-to-Speech si GOOGLE_TTS_API_KEY
-// est définie, sinon ou en cas d'échec la voix d'OpenAI ; tout en échec, le navigateur lit avec sa propre voix. La voix
-// gratuite de Microsoft Edge (salle actuelle) n'est plus essayée ici : son service refuse les connexions (403), ce qui
-// ajoutait environ une seconde avant chaque question.
+// Voix de l'avatar dans l'entretien vocal (/interview/<id>/v2, ADR 0052, 0075) : Google Cloud Text-to-Speech avec la voix
+// de l'avatar si GOOGLE_TTS_API_KEY est définie, sinon ou en cas d'échec une voix d'OpenAI du même genre ; tout en échec,
+// le navigateur lit avec sa propre voix (du même genre si possible). La voix gratuite de Microsoft Edge (salle actuelle)
+// n'est plus essayée ici : son service refuse les connexions (403), ce qui ajoutait environ une seconde avant chaque question.
 
 const GOOGLE_TIMEOUT_MS = 10_000
 const OPENAI_TIMEOUT_MS = 15_000
@@ -22,8 +23,11 @@ class GoogleVoiceError extends Error {
 }
 
 /** MP3 de `text` et le service qui l'a produit, ou la cause de l'échec de tous (pour le journal ; jamais le texte). */
-export async function synthesizeInterviewVoice(text: string): Promise<{ audio: Buffer; provider: VoiceProvider } | { error: string }> {
-  const google = googleVoiceSettings(process.env)
+export async function synthesizeInterviewVoice(
+  text: string,
+  avatar: InterviewAvatar,
+): Promise<{ audio: Buffer; provider: VoiceProvider } | { error: string }> {
+  const google = googleVoiceSettings(process.env, avatarGoogleVoice(avatar, process.env))
   if (google) {
     try {
       return { audio: await synthesizeWithGoogle(text, google), provider: 'google' }
@@ -35,7 +39,7 @@ export async function synthesizeInterviewVoice(text: string): Promise<{ audio: B
     }
   }
   try {
-    return { audio: await synthesizeWithOpenAI(text), provider: 'openai' }
+    return { audio: await synthesizeWithOpenAI(text, openAiVoiceFor(avatar.gender)), provider: 'openai' }
   } catch (err) {
     return { error: `${google ? 'Google puis ' : ''}OpenAI : ${err instanceof Error ? err.message : String(err)}` }
   }
@@ -56,8 +60,8 @@ async function synthesizeWithGoogle(text: string, settings: GoogleVoiceSettings)
   return audio
 }
 
-/** Même voix que le relais de la salle actuelle (generateInterviewSpeech) : tts-1, « onyx ». */
-async function synthesizeWithOpenAI(text: string): Promise<Buffer> {
+/** tts-1 ; pour Alex « onyx », la voix du relais de la salle actuelle (generateInterviewSpeech). */
+async function synthesizeWithOpenAI(text: string, voice: 'onyx' | 'nova'): Promise<Buffer> {
   const { getRecentLLMConfig } = await import('@/lib/ai/llm-config-store')
   const apiKey = (await getRecentLLMConfig()).openaiApiKey || process.env.OPENAI_API_KEY || ''
   if (!apiKey) throw new Error('aucune clé OpenAI (Config IA ou OPENAI_API_KEY)')
@@ -66,7 +70,7 @@ async function synthesizeWithOpenAI(text: string): Promise<Buffer> {
     cache: 'no-store',
     signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: 'tts-1', voice: 'onyx', input: text, response_format: 'mp3', speed: 1.1 }),
+    body: JSON.stringify({ model: 'tts-1', voice, input: text, response_format: 'mp3', speed: 1.1 }),
   })
   if (!res.ok) {
     if (res.status === 401) throw new Error('clé OpenAI refusée (Config IA)')

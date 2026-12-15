@@ -140,20 +140,28 @@ describe('transitions entre les questions', () => {
   })
 })
 
-describe('phrases dites par Alex', () => {
+const ALEX = { name: 'Alex', gender: 'male' } as const
+const CLAIRE = { name: 'Claire', gender: 'female' } as const
+
+describe('phrases dites par l\'avatar', () => {
   it('présente l\'entretien avant la première question', () => {
-    const line = spokenQuestion(0, 6, 'Camille', 'Présentez votre parcours.')
-    assert.ok(line.startsWith('Bonjour Camille. Je suis Alex'))
+    const line = spokenQuestion(0, 6, 'Camille', 'Présentez votre parcours.', ALEX)
+    assert.ok(line.startsWith('Bonjour Camille. Je suis Alex, votre recruteur pour ce poste.'))
     assert.ok(line.includes('Je vais vous poser 6 questions.'))
     assert.ok(line.endsWith('Présentez votre parcours.'))
   })
 
+  it('se présente sous le nom de l\'avatar choisi, accordé à son genre (ADR 0075)', () => {
+    assert.ok(spokenQuestion(0, 3, 'Camille', 'Q', CLAIRE).startsWith('Bonjour Camille. Je suis Claire, votre recruteuse pour ce poste.'))
+    assert.equal(spokenQuestion(1, 3, 'Camille', 'Q', CLAIRE), spokenQuestion(1, 3, 'Camille', 'Q', ALEX))
+  })
+
   it('enchaîne les questions suivantes par une phrase de transition', () => {
-    assert.equal(spokenQuestion(2, 6, 'Camille', 'Un projet difficile ?'), `${transitionPhrase(2)} Un projet difficile ?`)
+    assert.equal(spokenQuestion(2, 6, 'Camille', 'Un projet difficile ?', ALEX), `${transitionPhrase(2)} Un projet difficile ?`)
   })
 
   it('dit toujours la même phrase pour une question : la voix préparée à l\'avance est celle qui sera jouée', () => {
-    for (const i of [0, 1, 2, 3, 4]) assert.equal(spokenQuestion(i, 5, 'Camille', 'Q'), spokenQuestion(i, 5, 'Camille', 'Q'))
+    for (const i of [0, 1, 2, 3, 4]) assert.equal(spokenQuestion(i, 5, 'Camille', 'Q', ALEX), spokenQuestion(i, 5, 'Camille', 'Q', ALEX))
     assert.equal(closingLine('Camille'), closingLine('Camille'))
     assert.ok(closingLine('Camille').startsWith('Merci Camille, l\'entretien est terminé.'))
     // Plus de réponse de l'IA aux questions du candidat pendant l'entretien (ADR 0053) : le recruteur y répondra.
@@ -162,17 +170,18 @@ describe('phrases dites par Alex', () => {
 })
 
 describe('phrase demandée à la voix (ADR 0052)', () => {
-  const interview = { questions: ['Présentez-vous.', 'Un projet ?'], candidateName: 'Camille' }
+  const interview = { questions: ['Présentez-vous.', 'Un projet ?'], candidateName: 'Camille', speaker: ALEX }
 
   it('construit les questions, la fin et la relance à partir de l\'entretien', () => {
-    assert.equal(lineText({ kind: 'question', index: 1 }, interview), spokenQuestion(1, 2, 'Camille', 'Un projet ?'))
+    assert.equal(lineText({ kind: 'question', index: 1 }, interview), spokenQuestion(1, 2, 'Camille', 'Un projet ?', ALEX))
+    assert.ok(lineText({ kind: 'question', index: 0 }, { ...interview, speaker: CLAIRE })?.includes('Je suis Claire'))
     assert.equal(lineText({ kind: 'closing' }, interview), closingLine('Camille'))
     assert.equal(lineText({ kind: 'reprompt' }, interview), REPROMPT_LINE)
   })
 
   it('refuse une question qui n\'existe pas ou sans texte', () => {
     assert.equal(lineText({ kind: 'question', index: 2 }, interview), null)
-    assert.equal(lineText({ kind: 'question', index: 0 }, { questions: ['  '], candidateName: 'Camille' }), null)
+    assert.equal(lineText({ kind: 'question', index: 0 }, { questions: ['  '], candidateName: 'Camille', speaker: ALEX }), null)
   })
 })
 
@@ -190,5 +199,16 @@ describe('voix du navigateur en secours', () => {
     assert.equal(fallbackVoiceIndex([{ name: 'Google français', lang: 'fr-FR' }]), -1)
     assert.equal(fallbackVoiceIndex([{ name: 'Thomas', lang: 'en-US' }]), -1, 'une voix anglaise ne lit pas le français')
     assert.equal(fallbackVoiceIndex([]), -1)
+  })
+
+  it('choisit une voix française féminine pour un avatar féminin (ADR 0075)', () => {
+    const voices = [
+      { name: 'Thomas', lang: 'fr-FR' }, { name: 'Amélie', lang: 'fr-CA' }, { name: 'Daniel', lang: 'en-GB' },
+    ]
+    assert.equal(fallbackVoiceIndex(voices, 'female'), 1)
+    assert.equal(fallbackVoiceIndex([{ name: 'Microsoft Paul - French (France)', lang: 'fr-FR' }, { name: 'Microsoft Hortense - French (France)', lang: 'fr-FR' }], 'female'), 1)
+    assert.equal(fallbackVoiceIndex([{ name: 'Google français', lang: 'fr-FR' }], 'female'), 0)
+    assert.equal(fallbackVoiceIndex([{ name: 'Thomas', lang: 'fr-FR' }], 'female'), -1, 'jamais une voix masculine pour un avatar féminin')
+    assert.equal(fallbackVoiceIndex([{ name: 'Amélie', lang: 'fr-FR' }], 'male'), -1)
   })
 })

@@ -13,11 +13,14 @@ export interface GoogleVoiceSettings {
   languageCode: string
 }
 
-/** Réglages lus dans `env` ; null sans clé : Google n'est pas appelé, la voix d'OpenAI prend le relais. */
-export function googleVoiceSettings(env: Record<string, string | undefined>): GoogleVoiceSettings | null {
+/**
+ * Réglages lus dans `env` ; null sans clé : Google n'est pas appelé, la voix d'OpenAI prend le relais. `voice` : celle de
+ * l'avatar de l'entretien (ADR 0075, liste fermée de interview-avatars.ts) ; sinon GOOGLE_TTS_VOICE, sinon la voix par défaut.
+ */
+export function googleVoiceSettings(env: Record<string, string | undefined>, voiceName?: string): GoogleVoiceSettings | null {
   const apiKey = env.GOOGLE_TTS_API_KEY?.trim()
   if (!apiKey) return null
-  const voice = env.GOOGLE_TTS_VOICE?.trim() || DEFAULT_GOOGLE_VOICE
+  const voice = voiceName?.trim() || env.GOOGLE_TTS_VOICE?.trim() || DEFAULT_GOOGLE_VOICE
   // Google exige la langue en plus du nom ; un nom mal formé est refusé par Google, avec un message journalisé.
   return { apiKey, voice, languageCode: voice.split('-').slice(0, 2).join('-') }
 }

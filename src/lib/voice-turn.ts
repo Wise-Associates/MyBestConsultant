@@ -124,14 +124,18 @@ export function transitionPhrase(index: number): string {
   return TRANSITIONS[Math.abs(index) % TRANSITIONS.length]
 }
 
+/** Avatar qui pose les questions (ADR 0075) : son prénom et le genre des mots qui le désignent. */
+export interface SpeakerInfo { name: string; gender: 'male' | 'female' }
+
 /**
- * Phrase dite par Alex pour la question `index` (sur `total`) : présentation de l'entretien avant la première, phrase de
- * transition avant les suivantes. Toujours la même pour une question : sa voix est préparée pendant la question
+ * Phrase dite par l'avatar pour la question `index` (sur `total`) : présentation de l'entretien avant la première, phrase
+ * de transition avant les suivantes. Toujours la même pour une question : sa voix est préparée pendant la question
  * précédente (ADR 0052), et le texte préparé doit être exactement celui qui sera dit.
  */
-export function spokenQuestion(index: number, total: number, candidateName: string, questionText: string): string {
+export function spokenQuestion(index: number, total: number, candidateName: string, questionText: string, speaker: SpeakerInfo): string {
   if (index === 0) {
-    return `Bonjour ${candidateName}. Je suis Alex, votre recruteur pour ce poste. Je vais vous poser ${total} questions. Répondez simplement à voix haute : je passerai à la suite dès que vous aurez terminé. ${questionText}`
+    const recruiter = speaker.gender === 'female' ? 'votre recruteuse' : 'votre recruteur'
+    return `Bonjour ${candidateName}. Je suis ${speaker.name}, ${recruiter} pour ce poste. Je vais vous poser ${total} questions. Répondez simplement à voix haute : je passerai à la suite dès que vous aurez terminé. ${questionText}`
   }
   return `${transitionPhrase(index)} ${questionText}`
 }
@@ -154,12 +158,15 @@ export const REPROMPT_LINE = 'Je ne vous ai pas entendu. Prenez votre temps, et 
 export type SpeechLine = { kind: 'question'; index: number } | { kind: 'closing' } | { kind: 'reprompt' }
 
 /** Texte dit pour `line` ; null pour une question qui n'existe pas ou sans texte. Même calcul dans la page et la route. */
-export function lineText(line: SpeechLine, interview: { questions: readonly string[]; candidateName: string }): string | null {
+export function lineText(
+  line: SpeechLine,
+  interview: { questions: readonly string[]; candidateName: string; speaker: SpeakerInfo },
+): string | null {
   switch (line.kind) {
     case 'question': {
       const question = interview.questions[line.index]
       if (typeof question !== 'string' || !question.trim()) return null
-      return spokenQuestion(line.index, interview.questions.length, interview.candidateName, question)
+      return spokenQuestion(line.index, interview.questions.length, interview.candidateName, question, interview.speaker)
     }
     case 'closing':
       return closingLine(interview.candidateName)
@@ -168,12 +175,15 @@ export function lineText(line: SpeechLine, interview: { questions: readonly stri
   }
 }
 
-// Prénoms des voix françaises masculines courantes des navigateurs (macOS / iOS : Thomas, Jacques, Nicolas ; Windows :
-// Paul, Henri, Rémy, Gérard…). La voix d'Alex est masculine : en secours, le navigateur ne doit pas passer à une voix
-// féminine (« Google français » de Chrome) entre deux questions.
+// Prénoms des voix françaises courantes des navigateurs. Masculines — macOS / iOS : Thomas, Jacques, Nicolas ; Windows :
+// Paul, Henri, Rémy, Gérard… Féminines — macOS / iOS : Amélie, Audrey, Marie, Aurélie ; Windows : Julie, Hortense, Denise ;
+// Chrome : « Google français ». En secours, le navigateur doit garder le genre de l'avatar (ADR 0075) : une voix d'Alex
+// ne doit pas devenir féminine entre deux questions, ni celle de Claire masculine.
 const MALE_VOICE = /\b(thomas|jacques|nicolas|paul|henri|r[ée]my|g[ée]rard|claude|antoine|daniel|mathieu|olivier|guillaume|alain|fabrice|jean)\b/i
+const FEMALE_VOICE = /\b(am[ée]lie|audrey|marie|aur[ée]lie|julie|hortense|denise|c[ée]line|sylvie|virginie|chantal|[ée]lo[iï]se|vivienne|brigitte|google fran[çc]ais)\b/i
 
-/** Voix française masculine à prendre en secours parmi celles du navigateur, ou -1 (voix française par défaut). */
-export function fallbackVoiceIndex(voices: readonly { name: string; lang: string }[]): number {
-  return voices.findIndex(v => /^fr([-_]|$)/i.test(v.lang) && MALE_VOICE.test(v.name))
+/** Voix française du genre de l'avatar à prendre en secours parmi celles du navigateur, ou -1 (voix française par défaut). */
+export function fallbackVoiceIndex(voices: readonly { name: string; lang: string }[], gender: 'male' | 'female' = 'male'): number {
+  const pattern = gender === 'female' ? FEMALE_VOICE : MALE_VOICE
+  return voices.findIndex(v => /^fr([-_]|$)/i.test(v.lang) && pattern.test(v.name))
 }

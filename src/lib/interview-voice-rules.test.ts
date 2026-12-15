@@ -50,3 +50,11 @@ describe('voix Google de l\'entretien vocal (ADR 0052)', () => {
     assert.equal(googleFailureAllowsFallback(null), true)
   })
 })
+
+describe('voix Google d\'un avatar (ADR 0075)', () => {
+  it('prend la voix de l\'avatar avant GOOGLE_TTS_VOICE', () => {
+    assert.equal(googleVoiceSettings({ GOOGLE_TTS_API_KEY: 'k', GOOGLE_TTS_VOICE: 'fr-FR-Chirp3-HD-Puck' }, 'fr-FR-Chirp3-HD-Aoede')?.voice, 'fr-FR-Chirp3-HD-Aoede')
+    assert.equal(googleVoiceSettings({ GOOGLE_TTS_API_KEY: 'k', GOOGLE_TTS_VOICE: 'fr-FR-Chirp3-HD-Puck' }, '')?.voice, 'fr-FR-Chirp3-HD-Puck')
+    assert.equal(googleVoiceSettings({}, 'fr-FR-Chirp3-HD-Aoede'), null, 'sans clé, jamais Google')
+  })
+})
