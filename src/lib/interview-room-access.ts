@@ -122,3 +122,15 @@ export async function takeSpeechSlot(session: Models.Document, now = new Date())
     ['interviewTtsAll', 'platform', SPEECH_DAILY_LIMITS.allOrganisations],
   ], now, 'des voix')
 }
+
+/**
+ * Exemple de voix écouté par un recruteur qui choisit l'avatar d'un entretien (ADR 0075) : une place sur les quotas des
+ * voix de son organisation et de toutes (SPEECH_DAILY_LIMITS), comme une phrase de l'entretien. Pas de plafond de
+ * session : il n'y a pas encore d'entretien.
+ */
+export async function takeRecruiterSpeechSlot(tenantId: string, now = new Date()): Promise<boolean> {
+  return takeSlots([
+    ['interviewTtsOrg', tenantId, SPEECH_DAILY_LIMITS.organisation],
+    ['interviewTtsAll', 'platform', SPEECH_DAILY_LIMITS.allOrganisations],
+  ], now, 'des voix')
+}

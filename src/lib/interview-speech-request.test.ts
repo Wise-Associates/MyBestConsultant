@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseSpeechLine } from './interview-speech-request'
+import { parseSpeechLine, parseSpeechRequest } from './interview-speech-request'
 
 describe('demande de voix de l\'entretien vocal (ADR 0052)', () => {
   it('accepte une question par son rang, la fin et la relance, sans texte libre', () => {
@@ -23,5 +23,19 @@ describe('demande de voix de l\'entretien vocal (ADR 0052)', () => {
 
   it('refuse toute autre forme', () => {
     for (const body of [null, 'texte', 42, {}, { kind: 'autre' }, { text: 'Bonjour' }, []]) assert.equal(parseSpeechLine(body), null)
+  })
+})
+
+describe('passage à Alex dans la demande de voix (ADR 0075)', () => {
+  it('accepte une demande sans voix, ou avec Alex seulement', () => {
+    assert.deepEqual(parseSpeechRequest({ kind: 'closing' }), { line: { kind: 'closing' } })
+    assert.deepEqual(parseSpeechRequest({ kind: 'question', index: 0, voice: 'alex' }), { line: { kind: 'question', index: 0 }, voice: 'alex' })
+  })
+
+  it('refuse toute autre voix : la demande ne choisit jamais la voix d\'un avatar', () => {
+    for (const voice of ['claire', 'fr-FR-Chirp3-HD-Aoede', 'Alex', '', null, 1]) {
+      assert.equal(parseSpeechRequest({ kind: 'closing', voice }), null)
+    }
+    assert.equal(parseSpeechRequest({ kind: 'reply', voice: 'alex' }), null)
   })
 })
