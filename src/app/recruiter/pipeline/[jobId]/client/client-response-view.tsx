@@ -327,7 +327,7 @@ function SendDialog({ open, jobId, eligible, client, rejected, onClose, onSent }
           </fieldset>
         )}
         {rejected > 0 && (
-          <p className="text-xs" style={muted}>{plural(rejected, 'candidat refusé n’est pas proposé', 'candidats refusés ne sont pas proposés')}.</p>
+          <p className="text-xs" style={muted}>{plural(rejected, 'candidat en échec n’est pas proposé', 'candidats en échec ne sont pas proposés')}.</p>
         )}
         {error && <p role="alert" className="text-[13px]" style={{ color: '#b91c1c' }}>{error}</p>}
         <div className="flex justify-end gap-2 pt-1">

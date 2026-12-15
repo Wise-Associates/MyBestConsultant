@@ -19,9 +19,10 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /**
  * Extraction du profil : null si le CV n'a pas pu être lu (fichier illisible, IA indisponible), raison journalisée ; le
- * CV reste importé et consultable.
+ * CV reste importé et consultable. `knownEmail` : adresse du compte d'un candidat mis au vivier (ADR 0077), gardée plutôt
+ * que celle du CV, absente ou différente : « Ajouter dans le funnel » retrouve la personne par elle.
  */
-export async function buildVivierProfile(docId: string, fileId: string, tenantId: string): Promise<CvProfile | null> {
+export async function buildVivierProfile(docId: string, fileId: string, tenantId: string, knownEmail = ''): Promise<CvProfile | null> {
   try {
     const { databases } = createAdminClient()
     const { extractCvProfile } = await import('@/lib/cv-profile-extract')
@@ -30,7 +31,7 @@ export async function buildVivierProfile(docId: string, fileId: string, tenantId
     await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId, {
       cvProfileJson: JSON.stringify(profile),
       candidateName: profile.candidateName ?? '',
-      candidateEmail: profile.candidateEmail ?? '',
+      candidateEmail: knownEmail || (profile.candidateEmail ?? ''),
       candidatePhone: profile.candidatePhone ?? '',
     })
     return profile
@@ -104,7 +105,7 @@ export async function createVivierCvProfile(
 ): Promise<{ ok: boolean; notice: string | null }> {
   const tenantId = String(doc.tenantId ?? '')
   const jobId = (doc.jobId as string | null) || null
-  const profile = await buildVivierProfile(doc.$id, String(doc.cvFileId ?? ''), tenantId)
+  const profile = await buildVivierProfile(doc.$id, String(doc.cvFileId ?? ''), tenantId, String(doc.candidateEmail ?? ''))
   if (!profile) return { ok: false, notice: null }
   const notice = await matchVivierProfile(tenantId, emailVerified, jobId, doc.$id, profile)
   if (classify === 'after') after(() => classifySourceInBackground('vivier', doc.$id))

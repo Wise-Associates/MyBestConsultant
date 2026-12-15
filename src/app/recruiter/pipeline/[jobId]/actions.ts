@@ -6,10 +6,12 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { updateApplicationStatus, updateApplicationCard, deleteApplication, getJobById } from '@/lib/appwrite/jobs'
 import { logFunnelEvent, getFunnelEvents, getStagesForJob, replaceStages, ensureColumns, funnelMoveRefusal } from '@/lib/appwrite/funnel'
 import {
-  alignToColumn, columnOf, currentIndex, customizedFunnel, funnelForCandidate, sanitizeFunnel, serializeFunnel, stepColumn,
-  type FunnelStep, type StepResult, type StepStatus,
+  alignToColumn, columnOf, currentIndex, customizedFunnel, FUNNEL_LIMITS, funnelForCandidate, KO_DESTINATIONS, koStep,
+  sanitizeFunnel, serializeFunnel, stepColumn, withKo, withoutKo, type FunnelStep, type StepResult, type StepStatus,
 } from '@/lib/candidate-funnel'
 import { callLLM } from '@/lib/ai/llm-router'
+import { addCandidateToVivier } from '@/lib/candidate-vivier-store'
+import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
 import { cleanStepReport, stepReportPrompt, type InterviewAnalysisFacts } from '@/lib/step-report-prompt'
 import { sanitizeStageInputs } from '@/lib/funnel-config'
 import { screenAllApplications, sendInterviewInvitationEmail } from '@/app/recruiter/screening/actions'
@@ -19,6 +21,9 @@ import { loadOfferViewer } from '@/lib/offer-viewer'
 import { viewerCanOpenJob } from '@/lib/job-ownership'
 import type { FunnelStage, FunnelEvent } from '@/types'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
+import { z } from 'zod'
+import { startVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
 import { ScaleWeightsSchemas } from '@/lib/scoring-weights'
 import { saveRecruiterWeights } from '@/lib/scoring-weights-store'
 
@@ -57,6 +62,13 @@ async function sessionVisible(session: Record<string, unknown>, user: Awaited<Re
 const ownedByOrganisation = (owned: { application: Record<string, unknown>; job: Record<string, unknown> }, user: { tenantId?: string }) =>
   owned.application.tenantId === user.tenantId || owned.job.tenantId === user.tenantId
 
+/** Candidat sorti du funnel entre-temps (échec noté par un collègue, page pas rechargée) : raison du refus, sinon null. */
+async function outOfFunnel(application: Record<string, unknown>, tenantId: string, jobId: string): Promise<string | null> {
+  const { stages } = await getStagesForJob(tenantId, jobId)
+  const status = resolveStatus(stages, String(application.status ?? ''))
+  return Object.values(outStatuses(stages)).includes(status) ? 'Ce candidat est sorti du funnel : rechargez la page.' : null
+}
+
 // Le candidat vient de changer de colonne : son statut de phase est remis à zéro et son funnel suit (les étapes qui précèdent sont « passées »).
 async function syncFunnelToColumn(applicationId: string, columnSlug: string): Promise<void> {
   try {
@@ -69,15 +81,18 @@ async function syncFunnelToColumn(applicationId: string, columnSlug: string): Pr
   } catch { /* le funnel n'est jamais un obstacle au déplacement */ }
 }
 
+/** `fromBoard` : carte déplacée dans le funnel. La fenêtre « Candidatures » de « Mes offres » change aussi un candidat refusé. */
 export async function moveApplicationStage(
   applicationId: string,
   jobId: string,
   stageSlug: string,
+  fromBoard = false,
 ): Promise<{ error?: string }> {
   try {
     const user = await requireRecruiter()
     const { application } = await visibleApplication(applicationId, jobId, user)
-    const refusal = await funnelMoveRefusal(application, user.tenantId!, jobId, stageSlug)
+    const refusal = (fromBoard ? await outOfFunnel(application, user.tenantId!, jobId) : null)
+      ?? await funnelMoveRefusal(application, user.tenantId!, jobId, stageSlug)
     if (refusal) return { error: refusal }
     await updateApplicationStatus(applicationId, stageSlug)
     await syncFunnelToColumn(applicationId, stageSlug)
@@ -192,7 +207,8 @@ export async function launchScreeningAction(applicationId: string, jobId: string
     const target = (stageSlug && stages.some(s => s.slug === stageSlug) ? stageSlug : undefined)
       ?? stages.find(s => s.autoAction === 'screening')?.slug ?? stages.find(s => s.slug === 'screening')?.slug
     // Refusé avant l'analyse (payante) : la carte ne pourrait pas rejoindre la colonne du screening.
-    const refusal = target ? await funnelMoveRefusal(application, user.tenantId!, jobId, target) : null
+    const refusal = await outOfFunnel(application, user.tenantId!, jobId)
+      ?? (target ? await funnelMoveRefusal(application, user.tenantId!, jobId, target) : null)
     if (refusal) return { error: refusal }
     const { results, errors } = await screenAllApplications(jobId, [applicationId])
     if (errors.length > 0) return { error: errors[0] }
@@ -235,7 +251,8 @@ export async function sendPipelineInterviewAction(params: {
     // L'envoi fait passer la carte dans la colonne de l'entretien : même règle du compte rendu qu'un déplacement,
     // vérifiée avant de créer l'entretien.
     const { application, job } = await visibleApplication(params.applicationId, params.jobId, user)
-    const refusal = await funnelMoveRefusal(application, user.tenantId!, params.jobId, params.targetStage)
+    const refusal = await outOfFunnel(application, user.tenantId!, params.jobId)
+      ?? await funnelMoveRefusal(application, user.tenantId!, params.jobId, params.targetStage)
     if (refusal) return { error: refusal }
     const previousStatus = application.status as string
 
@@ -365,6 +382,8 @@ export async function saveStepProgressAction(applicationId: string, jobId: strin
     const step = f.steps.find(s => s.id === stepId)
     if (!step) return { error: 'Étape introuvable.' }
     if (step.status === 'validated') return { error: 'Cette étape est déjà validée.' }
+    const gone = await outOfFunnel(app, user.tenantId!, jobId)
+    if (gone) return { error: gone }
     const steps = f.steps.map(s => (s.id === stepId ? applyPatch(s, patch) : s))
     const stages = await persist(applicationId, jobId, user.tenantId!, steps)
     return { funnel: steps, stages }
@@ -377,6 +396,8 @@ export async function saveStepProgressAction(applicationId: string, jobId: strin
 export async function validateStepAction(applicationId: string, jobId: string, stepId: string, patch: StepPatch): Promise<FunnelResult> {
   try {
     const { user, app } = await ownApplication(applicationId, jobId)
+    const gone = await outOfFunnel(app, user.tenantId!, jobId)
+    if (gone) return { error: gone }
     const f = funnelForCandidate(app.funnelJson, app.status as string)
     const idx = f.steps.findIndex(s => s.id === stepId)
     if (idx < 0) return { error: 'Étape introuvable.' }
@@ -398,6 +419,98 @@ export async function validateStepAction(applicationId: string, jobId: string, s
     }
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erreur lors de la validation' }
+  }
+}
+
+// ── Échec (KO) à une étape et retour dans le funnel (ADR 0077) ─────────────────────────────────────
+
+const koInput = z.object({ report: z.string().trim().min(1).max(FUNNEL_LIMITS.report), destination: z.enum(KO_DESTINATIONS) })
+
+function revalidateFunnel(jobId: string) {
+  revalidatePath(`/recruiter/pipeline/${jobId}`)
+  revalidatePath('/recruiter/dashboard')
+  revalidatePath('/candidate/dashboard')
+}
+
+/** Copie au vivier sans jamais faire échouer l'appelant : raison à montrer, ou null (le candidat y est). */
+async function copyToVivier(user: Awaited<ReturnType<typeof requireRecruiter>>, application: Record<string, unknown>): Promise<string | null> {
+  try {
+    const result = await addCandidateToVivier(user, user.tenantId!, application)
+    if ('error' in result) return result.error
+    if (result.added) startVivierProfileQueue(user.tenantId!, 'ko', after)
+    return null
+  } catch (err) {
+    console.error('[vivier] CV d\'un candidat non copié', application.$id, err instanceof Error ? err.message : String(err))
+    return 'Le CV n’a pas pu être copié pour le moment : réessayez dans quelques instants.'
+  }
+}
+
+/**
+ * Candidat en échec (KO) à l'étape en cours : compte rendu obligatoire, puis il quitte les colonnes du funnel — mis au
+ * vivier de l'organisation, ou gardé comme candidat de l'offre. `vivierError` : échec noté, mais CV non copié au vivier.
+ */
+export async function failCandidateAction(
+  applicationId: string, jobId: string, input: unknown,
+): Promise<{ funnel: FunnelStep[]; status: string; vivierError?: string } | { error: string }> {
+  const parsed = koInput.safeParse(input)
+  if (!parsed.success) return { error: 'Rédigez le compte rendu de l’échec (1 200 caractères au plus), puis choisissez ce que devient le candidat.' }
+  const { report, destination } = parsed.data
+  try {
+    const { user, app, databases } = await ownApplication(applicationId, jobId)
+    const { stages } = await getStagesForJob(user.tenantId!, jobId)
+    const from = resolveStatus(stages, app.status as string)
+    const out = outStatuses(stages)
+    if (Object.values(out).includes(from)) return { error: 'Ce candidat est déjà sorti du funnel : rechargez la page.' }
+    const before = funnelForCandidate(app.funnelJson, from).steps
+    const steps = withKo(before, report)
+    const status = out[destination]
+    await databases.updateDocument(DB_ID, COLLECTIONS.APPLICATIONS, applicationId, { status, stageStatus: null, funnelJson: serializeFunnel(steps) })
+    await logFunnelEvent(applicationId, status, 'stage_change',
+      `Échec (KO) à l’étape « ${koStep(before)?.label ?? ''} » : ${destination === 'vivier' ? 'mis au vivier' : 'gardé comme candidat'}`, `${user.firstName} ${user.lastName}`.trim())
+    const vivierError = destination === 'vivier' ? await copyToVivier(user, app) : null
+    revalidateFunnel(jobId)
+    return { funnel: steps, status, ...(vivierError && { vivierError }) }
+  } catch (e) {
+    console.error('[funnel] échec du candidat non enregistré', applicationId, e instanceof Error ? e.message : String(e))
+    return { error: e instanceof Error && e.message === 'Non autorisé' ? e.message : 'L’échec n’a pas pu être enregistré. Réessayez.' }
+  }
+}
+
+/** « Remettre dans le funnel » : le candidat revient dans la colonne de l'étape où il s'est arrêté. Son CV reste au vivier. */
+export async function restoreCandidateAction(
+  applicationId: string, jobId: string,
+): Promise<{ funnel: FunnelStep[]; status: string; stages: FunnelStage[] } | { error: string }> {
+  try {
+    const { user, app, databases } = await ownApplication(applicationId, jobId)
+    const current = await getStagesForJob(user.tenantId!, jobId)
+    const from = resolveStatus(current.stages, app.status as string)
+    if (!Object.values(outStatuses(current.stages)).includes(from)) return { error: 'Ce candidat est déjà dans le funnel : rechargez la page.' }
+    const steps = withoutKo(funnelForCandidate(app.funnelJson, from).steps)
+    const step = koStep(steps)
+    if (!step) return { error: 'Ce candidat n’a aucune étape à reprendre.' }
+    // Colonne de l'étape créée si le pipeline de l'offre ne l'a pas (plus), comme pour toute étape du funnel.
+    const stages = await ensureColumns(user.tenantId!, current.pipeline?.id ?? null, [columnOf(step)])
+    const status = stepColumn(step, stages)
+    await databases.updateDocument(DB_ID, COLLECTIONS.APPLICATIONS, applicationId, { status, stageStatus: null, funnelJson: serializeFunnel(steps) })
+    await logFunnelEvent(applicationId, status, 'stage_change', `Remis dans le funnel à l’étape « ${step.label} »`, `${user.firstName} ${user.lastName}`.trim())
+    revalidateFunnel(jobId)
+    return { funnel: steps, status, stages }
+  } catch (e) {
+    console.error('[funnel] candidat non remis dans le funnel', applicationId, e instanceof Error ? e.message : String(e))
+    return { error: e instanceof Error && e.message === 'Non autorisé' ? e.message : 'Le candidat n’a pas pu être remis dans le funnel. Réessayez.' }
+  }
+}
+
+/** Candidat déjà sorti du funnel vers « Vivier » dont le CV n'est pas (encore) dans les viviers : le copie. */
+export async function addToVivierAction(applicationId: string, jobId: string): Promise<{ error?: string }> {
+  try {
+    const { user, app } = await ownApplication(applicationId, jobId)
+    const error = await copyToVivier(user, app)
+    if (error) return { error }
+    revalidatePath(`/recruiter/pipeline/${jobId}`)
+    return {}
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Le CV n’a pas pu être ajouté. Réessayez.' }
   }
 }
 

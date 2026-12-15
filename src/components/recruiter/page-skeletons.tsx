@@ -645,11 +645,12 @@ export function PipelineSkeleton() {
                     <Skeleton className="w-3.5 h-3.5 rounded shrink-0" />
                   </div>
                   <Skeleton className="h-5 w-16 rounded-full" />
-                  {/* Compte rendu de l'étape en cours, puis « Funnel » et « Étape suivante ». */}
+                  {/* Compte rendu de l'étape en cours, puis funnel, « Étape suivante » et « KO ». */}
                   <Skeleton className="h-8 w-full rounded-lg" />
                   <div className="flex gap-1.5">
+                    <Skeleton className="h-8 w-8 rounded-lg" />
                     <Skeleton className="h-8 flex-1 rounded-lg" />
-                    <Skeleton className="h-8 flex-1 rounded-lg" />
+                    <Skeleton className="h-8 w-9 rounded-lg" />
                   </div>
                 </div>
               ))}

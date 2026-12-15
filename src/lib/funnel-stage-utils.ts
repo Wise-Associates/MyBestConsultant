@@ -39,6 +39,9 @@ export function resolveStatus(stages: StageLite[], status: string): string {
   return match?.slug ?? status
 }
 
+/** Statuts des candidats sortis du funnel (échec) : mis au vivier, ou gardés comme candidats de l'offre (« Refusé »). */
+export const outStatuses = (stages: StageLite[]) => ({ vivier: resolveStatus(stages, 'on_hold'), candidate: resolveStatus(stages, 'rejected') })
+
 /** Étapes du funnel + une étape « orpheline » par statut inconnu, placées à la suite. */
 export function withOrphanStages(stages: StageLite[], statuses: string[]): StageLite[] {
   const sorted = [...stages].sort((a, b) => a.order - b.order)

@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { customizedFunnel, funnelForCandidate, stepBlockingMove, stepColumn, type FunnelStep } from './candidate-funnel'
+import {
+  customizedFunnel, failedStep, funnelForCandidate, isRetained, koStep, serializeFunnel, stepBlockingMove, stepColumn, withKo, withoutKo, type FunnelStep,
+} from './candidate-funnel'
 
 const step = (id: string, type: FunnelStep['type'], extra: Partial<FunnelStep> = {}): FunnelStep =>
   ({ id, type, label: id, status: 'todo', ...extra })
@@ -97,5 +99,64 @@ describe('funnel d’un candidat jamais enregistré', () => {
     assert.deepEqual(page.steps.map(s => s.id), ['dft0', 'dft1', 'dft2', 'dft3', 'dft4', 'dft5'])
     // Aligné sur la colonne : les étapes d'avant sont passées, la visio est l'étape en cours.
     assert.deepEqual(page.steps.map(s => s.status), ['skipped', 'skipped', 'skipped', 'todo', 'todo', 'todo'])
+  })
+})
+
+describe('échec (KO) à une étape', () => {
+  const funnel = [
+    step('scr', 'screening', { status: 'validated', result: 'positive', report: 'Bon profil.' }),
+    step('tel', 'phone'), step('visio', 'video'), step('emb', 'hired'),
+  ]
+
+  it('note l’échec sur l’étape en cours, avec son compte rendu, sans toucher aux autres', () => {
+    const ko = withKo(funnel, '  Prétentions trop hautes.  ')
+    assert.equal(failedStep(ko)?.id, 'tel')
+    assert.equal(ko[1].report, 'Prétentions trop hautes.')
+    assert.equal(ko[1].reportBy, 'manual')
+    assert.notEqual(ko[1].status, 'validated', 'l’échec n’est pas une validation : il n’entre pas dans la fiche du client')
+    assert.deepEqual([ko[0], ko[2], ko[3]], [funnel[0], funnel[2], funnel[3]])
+  })
+
+  it('garde l’origine d’un compte rendu de l’IA repris tel quel', () => {
+    const written = funnel.map(s => (s.id === 'tel' ? { ...s, report: 'Synthèse.', reportBy: 'ai' as const } : s))
+    assert.equal(withKo(written, 'Synthèse.')[1].reportBy, 'ai')
+    assert.equal(withKo(written, 'Synthèse corrigée.')[1].reportBy, 'manual')
+  })
+
+  it('rouvre la dernière étape d’un parcours terminé (embauche qui n’aboutit pas)', () => {
+    const done = funnel.map(s => ({ ...s, status: 'validated' as const, validatedAt: '2026-12-01', validatedBy: 'A B' }))
+    assert.equal(koStep(done)?.id, 'emb')
+    const ko = withKo(done, 'Désistement.')
+    assert.equal(failedStep(ko)?.id, 'emb')
+    assert.equal(ko[3].validatedAt, undefined)
+    assert.equal(ko[2].status, 'validated')
+  })
+
+  it('remet le candidat à l’étape où il a échoué, résultat et compte rendu à refaire', () => {
+    const back = withoutKo(withKo(funnel, 'Prétentions trop hautes.'))
+    assert.equal(koStep(back)?.id, 'tel')
+    assert.equal(failedStep(back), undefined)
+    assert.equal(back[1].report, undefined)
+    assert.equal(stepBlockingMove(back, stages, 'phone_interview', 'accepted')?.id, 'tel')
+    assert.equal(stepBlockingMove(back, stages, 'rejected', stepColumn(back[1], stages)), null)
+  })
+
+  it('survit à l’enregistrement en base, et ne s’invente pas pour un candidat refusé avant cette règle', () => {
+    const stored = funnelForCandidate(serializeFunnel(withKo(funnel, 'Non.')), 'rejected').steps
+    assert.deepEqual([failedStep(stored)?.type, failedStep(stored)?.report], ['phone', 'Non.'])
+    assert.equal(failedStep(funnelForCandidate(null, 'rejected').steps), undefined)
+  })
+})
+
+describe('candidat retenu', () => {
+  it('l’est dans « Embauchés », ou quand il ne reste que l’embauche', () => {
+    const toHire = [step('tel', 'phone', { status: 'validated' }), step('emb', 'hired')]
+    assert.equal(isRetained([step('tel', 'phone'), step('emb', 'hired')], 'accepted', 'accepted'), true)
+    assert.equal(isRetained(toHire, 'phone_interview', 'accepted'), true)
+    assert.equal(isRetained([toHire[0]], 'phone_interview', 'accepted'), true)
+  })
+
+  it('ne l’est pas tant qu’un entretien reste à passer', () => {
+    assert.equal(isRetained([step('tel', 'phone'), step('emb', 'hired')], 'phone_interview', 'accepted'), false)
   })
 })

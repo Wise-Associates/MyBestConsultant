@@ -132,6 +132,58 @@ export function stepBlockingMove(steps: FunnelStep[], stages: Pick<FunnelStage, 
 export const reportRequiredMessage = (step: FunnelStep) =>
   `Rédigez d’abord le compte rendu de l’étape « ${step.label} » (bouton « Funnel » de la carte) : il explique pourquoi le candidat avance.`
 
+/** Après un échec (KO), ce que devient le candidat : mis au vivier de l'organisation, ou gardé comme candidat de l'offre. */
+export const KO_DESTINATIONS = ['vivier', 'candidate'] as const
+export type KoDestination = (typeof KO_DESTINATIONS)[number]
+
+/**
+ * Étape d'un échec : l'étape en cours, ou la dernière d'un parcours terminé (une embauche qui n'aboutit pas). -1 : aucune.
+ */
+const koIndex = (steps: FunnelStep[]) => {
+  const i = currentIndex(steps)
+  return i >= 0 ? i : steps.length - 1
+}
+export const koStep = (steps: FunnelStep[]): FunnelStep | undefined => steps[koIndex(steps)]
+
+/**
+ * Échec (KO) à l'étape en cours (demande du 2026-12-15) : résultat défavorable et compte rendu, obligatoire comme pour
+ * avancer. L'étape reste l'étape en cours, non validée : elle dit où le candidat a échoué (`failedStep`) et où il revient.
+ */
+export function withKo(steps: FunnelStep[], report: string): FunnelStep[] {
+  const at = koIndex(steps)
+  const text = report.trim().slice(0, FUNNEL_LIMITS.report)
+  return steps.map((s, i) => (i !== at ? s : {
+    ...s, status: 'done' as StepStatus, result: 'negative' as StepResult, report: text,
+    // Compte rendu repris tel quel : son origine (IA ou saisie) ne change pas.
+    reportBy: s.report === text ? s.reportBy : 'manual' as const,
+    validatedAt: undefined, validatedBy: undefined,
+  }))
+}
+
+/** Étape où un candidat sorti du funnel a échoué ; undefined si elle n'a pas été notée (sorti avant le 2026-12-15). */
+export function failedStep(steps: FunnelStep[]): FunnelStep | undefined {
+  const step = steps[currentIndex(steps)]
+  return step?.result === 'negative' ? step : undefined
+}
+
+/**
+ * « Remettre dans le funnel » : le candidat reprend l'étape où il s'est arrêté. Le résultat et le compte rendu de l'échec
+ * sont effacés : gardé, ce texte permettrait d'avancer sans en rédiger un nouveau, et finirait dans la fiche du client.
+ */
+export function withoutKo(steps: FunnelStep[]): FunnelStep[] {
+  const failed = failedStep(steps)
+  return steps.map(s => (s === failed ? { ...s, status: 'todo' as StepStatus, result: undefined, report: undefined, reportBy: undefined } : s))
+}
+
+/**
+ * Candidat retenu au bout de ses entretiens : dans la colonne « Embauchés », ou plus d'entretien à passer (étape en cours :
+ * l'embauche, ou parcours terminé). Les candidats sortis du funnel sont écartés par l'appelant.
+ */
+export function isRetained(steps: FunnelStep[], status: string, acceptedStatus: string): boolean {
+  const i = currentIndex(steps)
+  return status === acceptedStatus || i < 0 || steps[i].type === 'hired'
+}
+
 export function progress(steps: FunnelStep[]): { done: number; total: number; current: FunnelStep | null } {
   const done = steps.filter(s => s.status === 'validated' || s.status === 'skipped').length
   const i = currentIndex(steps)

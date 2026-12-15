@@ -7,6 +7,7 @@ import { jobsWithVivierMatches } from '@/lib/appwrite/vivier-offer-matches'
 import { getJobsByTenant, getApplicationsByTenant, getApplicationsOfJobs, getTenantJobsOfRecruiters, countMatchesByJob } from '@/lib/appwrite/jobs'
 import { getFunnelStages } from '@/lib/appwrite/funnel'
 import { resolveStatus } from '@/lib/funnel-stage-utils'
+import { funnelForCandidate, isRetained } from '@/lib/candidate-funnel'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
@@ -168,10 +169,14 @@ export default async function RecruiterDashboard({ searchParams }: {
   }
   const indicatorApps: Record<string, IndicatorApp[]> = {}
   for (const [jobId, jobApps] of appsByJob) {
-    indicatorApps[jobId] = jobApps.map(app => ({
-      status: resolveStatus(funnelStages, app.status), candidateId: app.candidateId,
-      sentToClient: parseClientSubmission(app.clientJson) !== null,
-    }))
+    indicatorApps[jobId] = jobApps.map(app => {
+      const status = resolveStatus(funnelStages, app.status)
+      return {
+        status, candidateId: app.candidateId,
+        sentToClient: parseClientSubmission(app.clientJson) !== null,
+        retained: isRetained(funnelForCandidate(app.funnelJson, status).steps, status, keys.acceptedStatus),
+      }
+    })
   }
   const summary = summarize(jobs, indicatorApps, keys, exportedCandidates, now)
   const rows: DashboardJobRow[] = jobs.map(job => {

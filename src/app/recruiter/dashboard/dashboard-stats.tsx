@@ -38,7 +38,7 @@ export function DashboardStats({ summary, aoToReview }: { summary: DashboardSumm
         {funnel.jobs > 0 ? `sur ${count(funnel.jobs, 'offre', 'offres')} en ligne` : 'aucune sur les offres en ligne'}
       </Stat>
       <Stat label="Réponses prêtes à envoyer" value={funnel.readyAnswers}>
-        {funnel.readyAnswers === null ? 'CV format cabinet non lus' : 'CV format cabinet prêt, pas encore envoyé au client'}
+        {funnel.readyAnswers === null ? 'CV format cabinet non lus' : 'candidats retenus, CV format cabinet prêt'}
       </Stat>
       <Stat label="Recrues trouvées" value={applications.accepted}>
         sur {count(applications.total, 'candidature', 'candidatures')}

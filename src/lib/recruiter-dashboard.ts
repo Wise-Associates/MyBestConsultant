@@ -71,6 +71,8 @@ export interface IndicatorApp extends DashboardApp {
   candidateId: string
   /** Déjà envoyée au client (client-response.ts). */
   sentToClient: boolean
+  /** Retenu au bout de ses entretiens (isRetained, candidate-funnel.ts). */
+  retained: boolean
 }
 
 export interface DashboardSummary {
@@ -81,7 +83,7 @@ export interface DashboardSummary {
     people: number
     /** Offres en ligne qui ont au moins une personne dans leur funnel. */
     jobs: number
-    /** Candidats dont le CV format cabinet est prêt et qui n'ont pas encore été envoyés au client ; null : CV non lus. */
+    /** Candidats retenus dont le CV format cabinet est prêt et pas encore envoyés au client ; null : CV non lus. */
     readyAnswers: number | null
   }
   applications: {
@@ -95,7 +97,8 @@ export interface DashboardSummary {
 
 /**
  * Indicateurs du haut (demande du 2026-12-15) : AO ouverts, personnes dans le funnel, réponses prêtes à envoyer et recrues
- * trouvées. Le funnel ne porte que sur les offres en ligne, sans les candidats sortis (embauchés, refusés, vivier).
+ * trouvées. Le funnel ne porte que sur les offres en ligne, sans les candidats sortis (embauchés, refusés, vivier). Une
+ * réponse est prête pour un candidat retenu, embauchés compris : ses entretiens sont finis, il reste à l'envoyer au client.
  * `exportedCandidates` : candidats qui ont un CV format cabinet enregistré pour l'organisation ; null s'ils n'ont pas pu
  * être lus (aucun chiffre inventé).
  */
@@ -107,6 +110,7 @@ export function summarize(
   const online = jobs.filter(job => jobState(job, now) === 'online')
   const funnels = online.map(job => (appsByJob[job.$id] ?? []).filter(a => !out.has(a.status)))
   const inFunnel = funnels.flat()
+  const retained = online.flatMap(job => appsByJob[job.$id] ?? []).filter(a => a.retained && !keys.outStatuses.includes(a.status))
   const lists = Object.values(appsByJob)
   const apps = lists.flat()
   return {
@@ -114,7 +118,7 @@ export function summarize(
     funnel: {
       people: new Set(inFunnel.map(a => a.candidateId)).size,
       jobs: funnels.filter(list => list.length > 0).length,
-      readyAnswers: exportedCandidates && inFunnel.filter(a => !a.sentToClient && exportedCandidates.has(a.candidateId)).length,
+      readyAnswers: exportedCandidates && retained.filter(a => !a.sentToClient && exportedCandidates.has(a.candidateId)).length,
     },
     applications: {
       total: apps.length,

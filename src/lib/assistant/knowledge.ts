@@ -58,7 +58,7 @@ E-MAILS DE PROPOSITIONS DE MISSIONS
 const RECRUITER = `L'UTILISATEUR EST RECRUTEUR.
 
 ESPACE RECRUTEUR (/recruiter/dashboard, menu « Mon espace »)
-- Tuiles : Publier une offre, Reporting, Viviers, Screening CV, Entretiens IA, CV Thèque, Suivi des annonces, Processus de recrutement, Marque employeur, Mon équipe, Appels d'offres. Indicateurs : AO ouverts (offres en ligne), personnes dans le funnel, réponses prêtes à envoyer (CV format cabinet prêt, pas encore envoyé au client), recrues trouvées.
+- Tuiles : Publier une offre, Reporting, Viviers, Screening CV, Entretiens IA, CV Thèque, Suivi des annonces, Processus de recrutement, Marque employeur, Mon équipe, Appels d'offres. Indicateurs : AO ouverts (offres en ligne), personnes dans le funnel, réponses prêtes à envoyer (candidats retenus au bout de leurs entretiens, CV format cabinet prêt, pas encore envoyés au client), recrues trouvées.
 - « Mes offres » : cliquer une offre ouvre « Mon annonce » ; « N candidatures » ouvre ses candidats ; la colonne « Étape du recrutement » dit où en est chaque offre et « Continuer » ouvre cette étape. Icônes Matching IA et Modifier ; menu « ··· » : voir l'offre, voir le funnel, archiver ou remettre en ligne, supprimer. « Publier sur les réseaux » apparaît si ce service est configuré.
 
 PUBLIER UNE OFFRE
@@ -70,7 +70,7 @@ LES 5 ÉTAPES D'UN RECRUTEMENT (barre en haut des pages d'une offre ; toutes les
 - 1. Mon annonce : où elle est diffusée, sa description, « Modifier ».
 - 2. Trouver un candidat : nombre de profils dans votre vivier, à plus de 90 % et à 65 % ou plus de matching, d'où ils viennent, les meilleurs ; « Importer des CV », « Chercher des profils » (MBC Search).
 - 3. Analyser : la liste des candidats notés (Matching IA), critères, « Rafraîchir », « Ajouter dans le funnel ».
-- 4. Funnel : les entretiens, une colonne par phase.
+- 4. Funnel : les entretiens, une colonne par phase. « KO » sur la carte d'un candidat note un échec : expliquez pourquoi (obligatoire), puis « Mettre dans mon vivier » (son CV rejoint le vivier général de votre organisation et il est comparé à vos autres offres) ou « Garder comme candidat ». Les candidats en échec sont dans la liste « En échec (KO) » sous les colonnes, avec « Remettre dans le funnel ».
 - 5. CV format cabinet : candidats envoyés au client, leur fiche, leur CV format cabinet et la réponse du client.
 
 SUIVRE LES CANDIDATS

@@ -46,7 +46,7 @@ describe('faits d\'une ligne de « Mes offres »', () => {
 
 describe('indicateurs du tableau de bord', () => {
   const online = (id: string) => ({ $id: id, isActive: true })
-  const person = (candidateId: string, status: string, sentToClient = false): IndicatorApp => ({ candidateId, status, sentToClient })
+  const person = (candidateId: string, status: string, sentToClient = false): IndicatorApp => ({ candidateId, status, sentToClient, retained: status === 'accepted' })
 
   it('compte les AO ouverts sans les offres archivées ni expirées', () => {
     const jobs = [...Array.from({ length: 140 }, (_, i) => online(`o${i}`)), { $id: 'exp', isActive: true, expiresAt: daysAgo(2) }, { $id: 'arc', isActive: false }]
@@ -69,12 +69,20 @@ describe('indicateurs du tableau de bord', () => {
     assert.deepEqual(funnel, { people: 0, jobs: 0, readyAnswers: 0 })
   })
 
-  it('compte une réponse prête : CV format cabinet enregistré, pas encore envoyée, toujours dans le funnel', () => {
-    const { funnel } = summarize([online('a'), online('b')], {
-      a: [person('pret', 'interview'), person('envoye', 'interview', true), person('sansCv', 'interview'), person('refuse', 'rejected')],
-      b: [person('envoye', 'pending')],
-    }, keys, new Set(['pret', 'envoye', 'refuse']), now)
+  it('compte une réponse prête : candidat retenu, CV format cabinet enregistré, pas encore envoyé, offre en ligne', () => {
+    const { funnel } = summarize([online('a'), online('b'), { $id: 'arc', isActive: false }], {
+      a: [person('pret', 'accepted'), person('envoye', 'accepted', true), person('sansCv', 'accepted'), person('enEntretien', 'interview')],
+      b: [person('envoye', 'accepted')],
+      arc: [person('pret', 'accepted')],
+    }, keys, new Set(['pret', 'envoye', 'enEntretien']), now)
     assert.equal(funnel.readyAnswers, 2, '« pret » pour a, « envoye » pour b seulement')
+  })
+
+  it('compte le candidat retenu qui n\'a plus d\'entretien à passer, pas celui sorti en échec ensuite', () => {
+    const { funnel } = summarize([online('a')], {
+      a: [{ ...person('fini', 'onsite_interview'), retained: true }, { ...person('ko', 'rejected'), retained: true }],
+    }, keys, new Set(['fini', 'ko']), now)
+    assert.equal(funnel.readyAnswers, 1)
   })
 
   it('ne donne aucun chiffre de réponses prêtes quand les CV n\'ont pas pu être lus', () => {
