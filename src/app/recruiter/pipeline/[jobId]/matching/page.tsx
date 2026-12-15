@@ -1,12 +1,13 @@
 import { redirect, notFound } from 'next/navigation'
 import { after } from 'next/server'
 import { getCurrentUser } from '@/lib/appwrite/auth'
-import { getJobById, jobTabCounts } from '@/lib/appwrite/jobs'
+import { getJobById } from '@/lib/appwrite/jobs'
 import { getJobMatches, unmatchedApplicationIds } from '@/lib/matching-core'
 import { autoScreenApplication } from '@/lib/screening-core'
 import { isJobWeightsConfigured, loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { MatchingClient } from './matching-client'
-import { jobMetaLine } from '@/components/recruiter/job-tabs'
+import { offerHeader } from '@/components/recruiter/recruitment-header'
+import { loadRecruitmentProgress } from '@/lib/recruitment-progress-store'
 import { viewerCanOpenJob } from '@/lib/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { isAutoMatchingEnabled } from '@/lib/ai-matches-store'
@@ -24,10 +25,11 @@ export default async function MatchingPage({ params }: { params: Promise<{ jobId
   const job = await getJobById(jobId)
   if (!job) notFound()
   // Offre que le recruteur ouvre (ADR 0043 : un membre, les siennes seulement).
-  if (!viewerCanOpenJob(job, await loadOfferViewer(user))) redirect('/recruiter/dashboard')
+  const viewer = await loadOfferViewer(user)
+  if (!viewerCanOpenJob(job, viewer)) redirect('/recruiter/dashboard')
 
   // Scores aux poids du recruteur : ceux du candidat, sinon de l'offre (colonne de droite), sinon globaux (bouton du bandeau).
-  const [saved, tabCounts] = await Promise.all([loadWeightsForJob(user.userId, jobId), jobTabCounts(job, user.tenantId)])
+  const [saved, progress] = await Promise.all([loadWeightsForJob(user.userId, jobId), loadRecruitmentProgress(job, viewer)])
   const { weights, global, job: jobWeights, candidates, unreadable, jobUnreadable, candidatesUnreadable } = saved
   // Critères de l'offre et les miens (ADR 0061) : détail de ses scores ; critères de l'offre illisibles, la page s'arrête
   // (error.tsx) plutôt que de montrer les scores comme notés sur le barème.
@@ -40,8 +42,8 @@ export default async function MatchingPage({ params }: { params: Promise<{ jobId
 
   // Remonté quand le recruteur change ses poids (router.refresh) : la liste, gardée dans l'état du client, reprend ses
   // scores. Ses critères (ADR 0061) : la liste reprend celle du serveur sans remonter la page (onglet, messages gardés).
-  return <MatchingClient key={JSON.stringify(weights)} jobId={jobId} jobTitle={job.title} jobMeta={jobMetaLine(job)} jobSkills={job.skills ?? []}
-    initialMatches={matches} tabCounts={tabCounts ?? undefined} weights={weights} weightsUnreadable={unreadable} globalWeights={global}
+  return <MatchingClient key={JSON.stringify(weights)} jobId={jobId} offer={offerHeader(job)} progress={progress} jobSkills={job.skills ?? []}
+    initialMatches={matches} weights={weights} weightsUnreadable={unreadable} globalWeights={global}
     jobWeights={isJobWeightsConfigured() ? { weights: jobWeights, unreadable: jobUnreadable, candidates, candidatesUnreadable } : undefined} now={new Date().toISOString()}
     reviewEnabled={isAutoMatchingEnabled() && job.tenantId === user.tenantId}
     criteria={criteria && { general: criteria.general, own: criteria.own, candidates: criteria.candidates }}

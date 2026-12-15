@@ -3,9 +3,8 @@
 import { Fragment, useId, useMemo, useRef, useState, useTransition, useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { BackLink } from '@/components/recruiter/back-link'
-import { JobHeaderGrid, JobTabs } from '@/components/recruiter/job-tabs'
-import { JobInfoButton } from '@/components/recruiter/job-info-button'
+import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
+import { recruitmentProgress } from '@/lib/recruitment-steps'
 import {
   FileText, ArrowDownWideNarrow, ArrowUpWideNarrow, Settings2, Plus, X,
   Brain, Video, Pencil, Trash2, History, Loader2, GripVertical, Tag as TagIcon,
@@ -1144,14 +1143,13 @@ function EmailCard({ candidate, emails, onReplied }: {
 }
 
 export function PipelineClient({
-  jobId, jobTitle, jobMeta, initialCandidates, initialStages, initialEmails, clientCount, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport,
+  jobId, offer, initialCandidates, initialStages, initialEmails, atClient, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport,
 }: {
-  jobId: string; tenantId: string; jobTitle: string
-  /** « Paris · CDI · Publiée le 3 nov. 2026 » : rappel de l'offre dans le bandeau, sur grand écran. */
-  jobMeta: string
+  jobId: string; tenantId: string
+  offer: OfferHeader
   initialCandidates: PipelineCandidate[]; initialStages: FunnelStage[]; initialEmails: PipelineEmail[]; pipeline?: { id: string; name: string } | null
-  /** Candidats envoyés au client : pastille de l'onglet « Réponse client ». */
-  clientCount: number
+  /** Candidatures chez le client et personnes notées par l'IA : avancement du recrutement (recruitment-steps.ts). */
+  atClient: string[]; found: number
   /** Poids personnels du recruteur (scoring-weights.ts) : scores reçus déjà recalculés, nouveaux scores recalculés ici. */
   weights: RecruiterWeights; weightsUnreadable: boolean
   /** Poids propres aux candidats de l'offre, par clé candidateWeightsKey (ADR 0049) ; absent : réglage non activé. */
@@ -1161,6 +1159,7 @@ export function PipelineClient({
   /** Export « CV format cabinet » de l'organisation ; null : indisponible (stockage non configuré ou état illisible). */
   cvExport: CvExportAccess | null
 }) {
+  const jobTitle = offer.title
   const [candidates, setCandidates] = useState(initialCandidates)
   const [candWeights, setCandWeights] = useState(() => candidateWeights ?? {})
   const appKey = (appId: string) => candidateWeightsKey({ source: 'application', id: appId })
@@ -1482,44 +1481,34 @@ export function PipelineClient({
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div className="sticky top-0 z-20 min-[90rem]:static" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 pt-4 min-[90rem]:pt-3">
-          <JobHeaderGrid
-            back={<BackLink fallbackHref="/recruiter/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2 min-[90rem]:mb-1 no-underline transition-opacity hover:opacity-80"
-              style={{ color: 'var(--hero-fg-muted)' }} />}
-            main={<>
-              <h1 className="sr-only">{jobTitle}</h1>
-              <div className="flex items-center gap-3 flex-wrap lg:justify-end">
-                <JobInfoButton view="Funnel" title={jobTitle} meta={jobMeta}>
-                  <Link href={`/recruiter/funnel?tab=phases${pipeline ? `&pipeline=${pipeline.id}` : ''}`} className="text-xs font-semibold no-underline hover:underline mt-1" style={{ color: 'var(--color-primary)' }}>
-                    Colonnes : {pipeline?.name ?? 'Pipeline par défaut'} · gérer
-                  </Link>
-                </JobInfoButton>
-                <label className="flex min-[90rem]:hidden items-center gap-2 text-xs font-medium" style={{ color: 'var(--hero-fg-muted)' }}>
-                  Score min.
-                  <input type="range" min={0} max={100} step={5} value={minScore}
-                    onChange={e => setMinScore(Number(e.target.value))} />
-                  <span style={{ color: 'var(--hero-fg)', fontWeight: 700, minWidth: 26, display: 'inline-block' }}>{minScore}</span>
-                </label>
-                <button onClick={() => setSortDir(d => (d === 'desc' ? 'asc' : 'desc'))}
-                  className="inline-flex min-[90rem]:hidden items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
-                  style={{ background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
-                  {sortDir === 'desc' ? <ArrowDownWideNarrow className="h-3.5 w-3.5" /> : <ArrowUpWideNarrow className="h-3.5 w-3.5" />}
-                  Score
-                </button>
-                <StageStatsButton stats={stageStats} total={candidates.length} />
-                <ScoringWeightsButton scale="final" weights={weights.final} unreadable={weightsUnreadable} />
-                <button onClick={() => setConfigOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
-                  style={{ background: 'rgba(232,163,61,0.15)', color: 'var(--hero-accent)', border: '1px solid rgba(232,163,61,0.3)' }}>
-                  <Settings2 className="h-3.5 w-3.5" /> Étapes
-                </button>
-              </div>
-            </>}
-            tabs={<JobTabs jobId={jobId} current="pipeline" counts={{ funnel: candidates.length, client: clientCount }} />} />
-        </div>
-      </div>
+      <RecruitmentHeader offer={offer} current="funnel" width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8"
+        progress={recruitmentProgress(candidates.map(c => ({ status: c.status, atClient: atClient.includes(c.appId) })), stages, found)}
+        metaExtra={
+          <Link href={`/recruiter/funnel?tab=phases${pipeline ? `&pipeline=${pipeline.id}` : ''}`} className="font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>
+            Colonnes : {pipeline?.name ?? 'Pipeline par défaut'} · gérer
+          </Link>
+        }
+        actions={<>
+          <label className="flex min-[90rem]:hidden items-center gap-2 text-xs font-medium" style={{ color: 'var(--hero-fg-muted)' }}>
+            Score min.
+            <input type="range" min={0} max={100} step={5} value={minScore}
+              onChange={e => setMinScore(Number(e.target.value))} />
+            <span style={{ color: 'var(--hero-fg)', fontWeight: 700, minWidth: 26, display: 'inline-block' }}>{minScore}</span>
+          </label>
+          <button onClick={() => setSortDir(d => (d === 'desc' ? 'asc' : 'desc'))}
+            className="inline-flex min-[90rem]:hidden items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
+            style={{ background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
+            {sortDir === 'desc' ? <ArrowDownWideNarrow className="h-3.5 w-3.5" /> : <ArrowUpWideNarrow className="h-3.5 w-3.5" />}
+            Score
+          </button>
+          <StageStatsButton stats={stageStats} total={candidates.length} />
+          <ScoringWeightsButton scale="final" weights={weights.final} unreadable={weightsUnreadable} />
+          <button onClick={() => setConfigOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
+            style={{ background: 'rgba(232,163,61,0.15)', color: 'var(--hero-accent)', border: '1px solid rgba(232,163,61,0.3)' }}>
+            <Settings2 className="h-3.5 w-3.5" /> Étapes
+          </button>
+        </>} />
 
       <div className={`max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 py-8 min-[90rem]:py-5 min-[90rem]:grid min-[90rem]:grid-cols-[256px_minmax(0,1fr)] ${selected || !hintClosed ? 'min-[112.5rem]:grid-cols-[256px_minmax(0,1fr)_340px]' : ''} min-[90rem]:gap-5 min-[90rem]:items-start`}>
         {rail}
@@ -1643,6 +1632,7 @@ export function PipelineClient({
           </aside>
         )}
       </div>
+      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 pb-8"><StepFooter jobId={jobId} current="funnel" /></div>
 
       {cvExport?.template && (
         // key : choix et compte rendu remis à zéro pour chaque candidat
@@ -2062,7 +2052,7 @@ function StageStatsButton({ stats, total }: { stats: { stage: FunnelStage; count
       </button>
       {open && (
         <div id={panelId} role="dialog" aria-label="Candidats par phase"
-          className="absolute left-4 right-4 sm:left-0 sm:right-auto min-[90rem]:left-auto min-[90rem]:right-0 top-full mt-1.5 z-30 sm:w-72 p-3 rounded-[14px]"
+          className="absolute left-0 right-0 sm:right-auto top-full mt-1.5 z-30 sm:w-72 p-3 rounded-[14px]"
           style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 16px 40px rgba(28,28,30,0.18)' }}>
           <p className="text-[11px] font-semibold uppercase mb-2" style={{ color: 'var(--color-text-muted)', letterSpacing: '0.06em' }}>
             Candidats par phase · {total}

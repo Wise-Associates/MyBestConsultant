@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
+import { jobsWithVivierMatches } from '@/lib/appwrite/vivier-offer-matches'
 import { getJobsByTenant, getApplicationsByTenant, getApplicationsOfJobs, getTenantJobsOfRecruiters, countMatchesByJob } from '@/lib/appwrite/jobs'
 import { getFunnelStages } from '@/lib/appwrite/funnel'
 import { resolveStatus } from '@/lib/funnel-stage-utils'
@@ -11,6 +12,7 @@ import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { Query } from 'node-appwrite'
 import { jobFacts, summarize, type IndicatorApp } from '@/lib/recruiter-dashboard'
 import { parseClientSubmission } from '@/lib/client-response'
+import { recruitmentProgress, stepApp } from '@/lib/recruitment-steps'
 import { listCandidatesWithExport } from '@/lib/cv-export/store'
 import { formatDateFr } from '@/lib/format-date'
 import { listTenantRecruiters, recruiterOptions } from '@/lib/recruiter-assignment'
@@ -125,13 +127,17 @@ export default async function RecruiterDashboard({ searchParams }: {
     }),
   ])
 
-  const candidateMap = await resolveCandidateNames(allApplications)
-
   const appsByJob = new Map<string, Application[]>()
   for (const app of allApplications) {
     if (!appsByJob.has(app.jobId)) appsByJob.set(app.jobId, [])
     appsByJob.get(app.jobId)!.push(app)
   }
+
+  const [candidateMap, vivierMatchedJobs] = await Promise.all([
+    resolveCandidateNames(allApplications),
+    // Offres sans candidature ni correspondance comptée : le vivier général a pu leur trouver des profils.
+    jobsWithVivierMatches(tenantId, jobs.map(job => job.$id).filter(id => !appsByJob.has(id) && !matchCountByJob[id])),
+  ])
 
   // Pre-built for every job (not just one) so opening/closing the candidatures
   // modal is a pure client-side state flip — no server round-trip per click.
@@ -177,6 +183,7 @@ export default async function RecruiterDashboard({ searchParams }: {
       publishedOn: formatDateFr(job.createdAt),
       shared: job.tenantId !== tenantId,
       matches: matchCountByJob[job.$id] ?? 0,
+      progress: recruitmentProgress((appsByJob.get(job.$id) ?? []).map(stepApp), funnelStages, matchCountByJob[job.$id] ?? Number(vivierMatchedJobs.has(job.$id))),
       social: post && { status: post.status, results: post.results, stale: post.stale, sentOn: formatDateFr(post.sentAt ?? post.createdAt) },
       aoHref: job.tenantId === tenantId && aoOfferId && aoOfferIds.has(aoOfferId) ? aoOfferHref(aoOfferId) : null,
     }

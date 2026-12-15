@@ -8,8 +8,6 @@ import { matchesKeywordRows, isExcludedByKeywordRows, type KeywordRow } from '@/
 import { estimateJobSeniorityYears, SENIORITY_MAX } from '@/lib/job-seniority'
 import type { RecruiterSelection } from '@/lib/recruiter-job-filters'
 import { valuesByFrequency } from '@/lib/cvtheque-search'
-import { recruiterCanSeeApplication } from '@/lib/job-ownership'
-import { parseClientSubmission } from '@/lib/client-response'
 import { isDocumentId } from '@/lib/ao/access'
 
 /**
@@ -369,23 +367,4 @@ export async function countMatchesByJob(tenantId: string, jobId?: string): Promi
     console.error('[offres] correspondances IA non lues', e instanceof Error ? e.message : e)
   }
   return counts
-}
-
-/**
- * Candidats du funnel d'une offre et candidats envoyés au client : pastilles des onglets de l'offre (job-tabs.tsx), pour
- * la page qui ne lit pas les candidatures elle-même (Matching IA). Mêmes candidatures que le funnel
- * (recruiterCanSeeApplication). Pastilles seulement : illisible, null et elles restent masquées.
- */
-export async function jobTabCounts(job: Pick<Job, '$id' | 'tenantId'>, tenantId: string): Promise<{ funnel: number; client: number } | null> {
-  try {
-    const { databases } = createAdminClient()
-    const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.APPLICATIONS, [
-      Query.equal('jobId', job.$id), Query.select(['$id', 'tenantId', 'clientJson']),
-    ])
-    const visible = docs.filter(d => recruiterCanSeeApplication(job.tenantId, (d.tenantId as string) ?? '', tenantId))
-    return { funnel: visible.length, client: visible.filter(d => parseClientSubmission(d.clientJson)).length }
-  } catch (e) {
-    console.error('[offres] pastilles des onglets non lues', job.$id, e instanceof Error ? e.message : e)
-    return null
-  }
 }

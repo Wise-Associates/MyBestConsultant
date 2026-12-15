@@ -94,9 +94,10 @@ describe('nom de la page d\'origine', () => {
   it('nomme les pages de l\'espace recruteur', () => {
     assert.equal(recruiterPageLabel('/recruiter/dashboard?q=java'), 'Tableau de bord')
     assert.equal(recruiterPageLabel('/recruiter/pipeline/job42'), 'Funnel de l’offre')
-    assert.equal(recruiterPageLabel('/recruiter/offres/job42'), 'Détail de l’offre')
+    assert.equal(recruiterPageLabel('/recruiter/offres/job42'), 'Mon annonce')
     assert.equal(recruiterPageLabel('/recruiter/pipeline/job42/client'), 'Réponse client')
-    assert.equal(recruiterPageLabel('/recruiter/pipeline/job42/matching'), 'Matching IA')
+    assert.equal(recruiterPageLabel('/recruiter/pipeline/job42/trouver'), 'Trouver un candidat')
+    assert.equal(recruiterPageLabel('/recruiter/pipeline/job42/matching'), 'Analyser les candidats')
     assert.equal(recruiterPageLabel('/recruiter/candidates/app7'), 'Fiche candidat')
     assert.equal(recruiterPageLabel('/recruiter/candidate-preview/vivier/cv9'), 'Profil du candidat')
     assert.equal(recruiterPageLabel('/recruiter/cvtheque/statistiques?perimetre=vivier'), 'Statistiques des CV')

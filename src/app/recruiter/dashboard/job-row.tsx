@@ -7,9 +7,8 @@ import { MapPin, Clock, Sparkles, PanelRight } from 'lucide-react'
 import { JobActions } from './job-actions'
 import { SocialStatus, usePublish } from './social-status'
 import { JobAssigneeSelect } from './job-assignee-select'
-import type { CandidateApp } from './applications-panel'
 import type { DashboardJobRow } from './jobs-list-client'
-import type { FunnelStage } from '@/types'
+import { RECRUITMENT_STEPS } from '@/lib/recruitment-steps'
 import type { RecruiterOption } from '@/lib/recruiter-assignment'
 import { startNavigationProgress } from '@/components/shared/navigation-progress'
 import { ROW_GRID } from './dashboard-layout'
@@ -21,21 +20,19 @@ const CONTRACT_LABELS: Record<string, string> = {
 
 
 
-export function JobRow({ row, apps, stages, canPublish, recruiters, first, focused, focusRef, onOpenApplications, previewed, onPreview }: {
-  row: DashboardJobRow; apps: CandidateApp[]; stages: FunnelStage[]; canPublish: boolean
+export function JobRow({ row, canPublish, recruiters, first, focused, focusRef, onOpenApplications, previewed, onPreview }: {
+  row: DashboardJobRow; canPublish: boolean
   recruiters: RecruiterOption[] | null; first: boolean
   focused: boolean; focusRef?: Ref<HTMLElement>; onOpenApplications: () => void
   /** Offre affichée dans le panneau d'aperçu (écrans d'au moins 1800 px). */
   previewed: boolean; onPreview: () => void
 }) {
   const router = useRouter()
-  const { job, facts } = row
+  const { job, facts, progress } = row
   const publish = usePublish(job.$id)
   const matchingHref = `/recruiter/pipeline/${job.$id}/matching`
   const detailHref = `/recruiter/offres/${job.$id}`
-  const stageCounts = stages
-    .map(stage => ({ stage, count: apps.filter(a => a.status === stage.slug).length }))
-    .filter(s => s.count > 0)
+  const step = RECRUITMENT_STEPS[progress.reached]
   const working = !!row.social && ['queued', 'sent', 'images_ready'].includes(row.social.status) && !row.social.stale
   const ownOnline = !row.shared && facts.state === 'online'
 
@@ -102,40 +99,33 @@ export function JobRow({ row, apps, stages, canPublish, recruiters, first, focus
         )}
       </div>
 
-      <div className="min-w-0 flex flex-col gap-2">
-        {stageCounts.length > 0 ? (
-          <>
-            <div aria-hidden className="flex gap-0.5 h-1.5">
-              {stageCounts.map(({ stage, count }) => (
-                <span key={stage.slug} className="h-1.5 min-w-1.5 rounded-full" style={{ flex: `${count} 1 0`, background: stage.color }} />
-              ))}
-            </div>
-            <ul aria-label="Pipeline" className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              {stageCounts.map(({ stage, count }) => (
-                <li key={stage.slug} className="inline-flex items-center gap-1">
-                  <span aria-hidden className="w-1.5 h-1.5 rounded-full" style={{ background: stage.color }} />
-                  {count} {stage.label.toLowerCase()}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <>
-            <div aria-hidden className="h-1 rounded-full" style={{ border: '1px dashed var(--color-border)' }} />
-            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Aucun candidat dans le pipeline</span>
-          </>
-        )}
+      {/* Étape du recrutement (2026-12-15, à la place des candidats par phase, qui restent dans l'aperçu et sur l'offre). */}
+      <div className="min-w-0 flex flex-col gap-1.5">
+        <div aria-hidden className="flex gap-1">
+          {RECRUITMENT_STEPS.map((s, i) => (
+            <span key={s.key} className="h-1.5 flex-1 rounded-full"
+              style={{ background: progress.finished || i < progress.reached ? '#047857' : i === progress.reached ? 'var(--color-brand-orange)' : 'color-mix(in srgb, var(--color-text) 10%, transparent)' }} />
+          ))}
+        </div>
+        <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          {progress.finished
+            ? <span className="font-semibold" style={{ color: '#047857' }}>Recrue trouvée</span>
+            : <><span className="block font-semibold" style={{ color: 'var(--color-text)' }}>{step.label}</span>Étape {progress.reached + 1} sur {RECRUITMENT_STEPS.length}</>}
+        </p>
       </div>
 
-      <SocialStatus info={row.social} state={facts.state} shared={row.shared} canPublish={canPublish} publish={publish} />
+      {/* Carte (moins de 1024 px) : diffusion puis actions, chacune sur sa ligne. */}
+      <div className="col-span-2 lg:col-span-1 min-w-0">
+        <SocialStatus info={row.social} state={facts.state} shared={row.shared} canPublish={canPublish} publish={publish} />
+      </div>
 
-      <div className="flex justify-end">
+      <div className="col-span-2 lg:col-span-1 flex justify-end">
         <button type="button" onClick={onPreview} aria-pressed={previewed} title={previewed ? 'Fermer l’aperçu' : 'Afficher dans l’aperçu'}
           className="hidden min-[112.5rem]:flex w-10 h-10 rounded-[10px] items-center justify-center cursor-pointer bg-transparent border-0 transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
           style={{ color: previewed ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>
           <PanelRight className="h-4 w-4" aria-hidden /><span className="sr-only">Aperçu de {job.title}</span>
         </button>
-        <JobActions job={job} state={facts.state} shared={row.shared} matchingHref={matchingHref} aoHref={row.aoHref}
+        <JobActions job={job} state={facts.state} shared={row.shared} matchingHref={matchingHref} step={{ href: step.href(job.$id), label: step.label, finished: progress.finished }} aoHref={row.aoHref}
           canRepublish={canPublish && ownOnline && !!row.social && !working && !publish.pending}
           onRepublish={() => publish.run(true)} />
       </div>
