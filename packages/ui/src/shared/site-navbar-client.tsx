@@ -6,7 +6,7 @@ import { useState, useRef, useEffect } from 'react'
 import { LogOut, Menu, X, ChevronDown, Briefcase, LayoutDashboard, Settings, CalendarDays, LifeBuoy, UserRound } from 'lucide-react'
 import { clearRecruiterTrail } from '@mbc/core/recruiter-trail-store'
 import { CALENDLY_URL } from '@mbc/core/site-links'
-import { appHref, siteHref } from '@mbc/core/site-zone'
+import { appHref, currentZone, siteHref } from '@mbc/core/site-zone'
 import type { UserRole } from '@mbc/core/types'
 import { NAVBAR_BASE_HEIGHT, navbarSize } from '@mbc/core/navbar-size'
 
@@ -155,6 +155,18 @@ function UserDropdown({ user }: { user: NonNullable<Props['user']> }) {
   )
 }
 
+/** Bouton de la barre (bureau) : « S'inscrire », ou « Connexion » d'une personne connectée sur www. */
+function BarButton({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href}
+      style={{ padding: '8px 20px', borderRadius: 10, fontSize: 13, fontWeight: 700, color: 'white', textDecoration: 'none', background: 'linear-gradient(135deg,#2C2C2E,#3A3A3C)', border: '1px solid rgba(232,163,61,0.4)', transition: 'border-color 0.2s, box-shadow 0.2s' }}
+      onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.borderColor = 'rgba(232,163,61,0.8)'; el.style.boxShadow = '0 4px 20px rgba(232,163,61,0.2)' }}
+      onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.borderColor = 'rgba(232,163,61,0.4)'; el.style.boxShadow = 'none' }}>
+      {children}
+    </Link>
+  )
+}
+
 // ── Main navbar ───────────────────────────────────────────────────
 export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnread = 0, logoHeight }: Props) {
   const size = navbarSize(logoHeight)
@@ -162,6 +174,9 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
   const [mobileOpen, setMobileOpen] = useState(false)
   // « Demander une présentation » : visiteurs et candidats seulement (admins, recruteurs et chasseurs utilisent déjà la plateforme).
   const showCta = !user || user.role === 'candidate'
+  // Profil et déconnexion sur app seulement (demande du 2026-12-16). Sur www, une personne connectée a « Connexion » à la
+  // place : /login, sur app, la mène aussitôt à l'espace de son rôle (DASHBOARD_BY_ROLE).
+  const profile = currentZone() === 'app' ? user : null
 
   // Fond noir uniforme sur toutes les pages, y compris l'accueil : plus de variation
   // d'opacité au scroll (c'est ce qui donnait l'impression d'un header qui "change de
@@ -227,12 +242,7 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
                   onMouseLeave={e => ((e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.6)')}>
                   Connexion
                 </Link>
-                <Link href={siteHref('/register')}
-                  style={{ padding: '8px 20px', borderRadius: 10, fontSize: 13, fontWeight: 700, color: 'white', textDecoration: 'none', background: 'linear-gradient(135deg,#2C2C2E,#3A3A3C)', border: '1px solid rgba(232,163,61,0.4)', transition: 'border-color 0.2s, box-shadow 0.2s' }}
-                  onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.borderColor = 'rgba(232,163,61,0.8)'; el.style.boxShadow = '0 4px 20px rgba(232,163,61,0.2)' }}
-                  onMouseLeave={e => { const el = e.currentTarget as HTMLElement; el.style.borderColor = 'rgba(232,163,61,0.4)'; el.style.boxShadow = 'none' }}>
-                  S&apos;inscrire
-                </Link>
+                <BarButton href={siteHref('/register')}>S&apos;inscrire</BarButton>
               </>
             )}
 
@@ -240,7 +250,7 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
             {user && user.role !== 'admin' && <SupportButton role={user.role} unread={supportUnread} variant="desktop" />}
 
             {/* Plus de bouton « Publier une offre » ici (demande du 2026-12-08) : « Publier un job » du menu latéral. */}
-            {user && <UserDropdown user={user} />}
+            {profile ? <UserDropdown user={profile} /> : user && <BarButton href={siteHref('/login')}>Connexion</BarButton>}
           </div>
 
           {/* Mobile : support, menu et « Demander une présentation » groupés à droite de la barre (margin-left: auto ; les
@@ -289,19 +299,19 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
             })}
 
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-              {user ? (
+              {profile ? (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', marginBottom: 4 }}>
                     <div style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: 'white', background: 'linear-gradient(135deg,#2C2C2E,#3A3A3C)', border: '1.5px solid rgba(232,163,61,0.35)' }}>
-                      {user.firstName[0]}{user.lastName[0]}
+                      {profile.firstName[0]}{profile.lastName[0]}
                     </div>
                     <div>
-                      <p style={{ fontSize: 13, fontWeight: 600, color: 'white' }}>{user.firstName} {user.lastName}</p>
-                      <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: ROLE_COLOR[user.role] }}>{ROLE_LABEL[user.role]}</span>
+                      <p style={{ fontSize: 13, fontWeight: 600, color: 'white' }}>{profile.firstName} {profile.lastName}</p>
+                      <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: ROLE_COLOR[profile.role] }}>{ROLE_LABEL[profile.role]}</span>
                     </div>
                   </div>
-                  {user.role !== 'admin' && <SupportButton role={user.role} unread={supportUnread} variant="menu" />}
-                  {(PROFILE_LINKS[user.role] ?? []).map(({ label, href, icon }) => (
+                  {profile.role !== 'admin' && <SupportButton role={profile.role} unread={supportUnread} variant="menu" />}
+                  {(PROFILE_LINKS[profile.role] ?? []).map(({ label, href, icon }) => (
                     <Link key={href} href={siteHref(href)} onClick={() => setMobileOpen(false)}
                       style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderRadius: 10, fontSize: 14, color: 'rgba(255,255,255,0.65)', textDecoration: 'none', marginBottom: 2 }}>
                       <span style={{ color: 'rgba(255,255,255,0.3)' }}>{icon}</span>{label}
@@ -315,13 +325,16 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
                 </>
               ) : (
                 <>
-                  <Link href={siteHref('/login')} onClick={() => setMobileOpen(false)}
-                    style={{ display: 'block', padding: '12px 16px', borderRadius: 10, fontSize: 14, color: 'rgba(255,255,255,0.65)', textDecoration: 'none', marginBottom: 6 }}>
-                    Connexion
-                  </Link>
-                  <Link href={siteHref('/register')} onClick={() => setMobileOpen(false)}
+                  {user && user.role !== 'admin' && <SupportButton role={user.role} unread={supportUnread} variant="menu" />}
+                  {!user && (
+                    <Link href={siteHref('/login')} onClick={() => setMobileOpen(false)}
+                      style={{ display: 'block', padding: '12px 16px', borderRadius: 10, fontSize: 14, color: 'rgba(255,255,255,0.65)', textDecoration: 'none', marginBottom: 6 }}>
+                      Connexion
+                    </Link>
+                  )}
+                  <Link href={siteHref(user ? '/login' : '/register')} onClick={() => setMobileOpen(false)}
                     style={{ display: 'block', padding: '13px 16px', borderRadius: 10, fontSize: 14, fontWeight: 700, color: 'white', textDecoration: 'none', textAlign: 'center', background: 'linear-gradient(135deg,#2C2C2E,#3A3A3C)', border: '1px solid rgba(232,163,61,0.4)' }}>
-                    S&apos;inscrire
+                    {user ? 'Connexion' : "S'inscrire"}
                   </Link>
                 </>
               )}
