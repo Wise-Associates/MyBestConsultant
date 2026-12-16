@@ -4,6 +4,7 @@ import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, Ban, Check, CircleStop, Copy, Download, ExternalLink, Eye, Loader2, Mail, Paperclip, Phone, RotateCcw, Send, ShieldAlert, Sparkles, Users, X } from 'lucide-react'
 import { AO_CHANNEL_LABEL, type AoOfferRow } from '@/lib/ao/filters'
+import type { ClientEmailSender } from '@/lib/ao/client-email'
 import { findIdentifiers, findNames } from '@/lib/ao/name-match'
 import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import { pageFillText } from '@/lib/ao/source-page/page-fill'
@@ -15,6 +16,7 @@ import { SOCIAL_CONTEXT_MAX, type SocialEdits } from '@/lib/social-content'
 import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
 import { AoClientProfile } from './ao-client-profile'
 import { AoDescription } from './ao-description'
+import { ClientEmailLink, type ClientEmailProposal } from './client-email'
 import { CriteriaDrawer } from './criteria-editor'
 import { criteriaSetProblem } from '@/lib/offer-criteria'
 import { WorkBadge, type OfferPublication } from './offer-publications'
@@ -28,6 +30,8 @@ interface Props {
   row: AoOfferRow
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
   paths: Pick<AoDashboardPaths, 'originalApi' | 'clientApi' | 'jobs'>
+  /** Recruteur qui signe l'e-mail proposé au client (client-email.tsx) ; absent : adresses en liens « mailto: ». */
+  clientEmailSender?: ClientEmailSender
   /** Sous le formulaire de publication : ce que la publication déclenche dans cet espace. */
   publishNote: string
   /** Suivi de l'offre (validation, offre en ligne, LinkedIn, sourcing) et page où relancer une diffusion. */
@@ -52,8 +56,9 @@ interface Props {
 }
 
 /** Détail d'une offre AO (page /admin/candidats/<id> ou /recruiter/parametres/boites-ao/<id>, ao-offer-page.tsx). */
-export function AoOfferDetail({ row, actions, paths, publishNote, tracking, social, publication, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, stickyTop }: Props) {
+export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, stickyTop }: Props) {
   const { preview, draft, skillsText, running } = publication
+  const proposal: ClientEmailProposal | undefined = clientEmailSender && { offer: row, sender: clientEmailSender }
   // Version non anonymisée : client et noms gardés volontairement, seules les coordonnées personnelles sont retirées.
   const raw = draft?.anonymized === false
   const preparingRaw = running === 'preparing' && publication.mode === 'raw'
@@ -213,9 +218,9 @@ export function AoOfferDetail({ row, actions, paths, publishNote, tracking, soci
           </div>
         ))}
       </section>
-      <ClientContact row={row} />
-      {/* key : une autre offre repart de zéro (fiche, recherche en attente). */}
-      {paths.clientApi && <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} />}
+      {/* key : une autre offre repart de zéro (e-mail proposé, fiche, recherche en attente). */}
+      <ClientContact key={`contact-${row.$id}`} row={row} proposal={proposal} />
+      {paths.clientApi && <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} proposal={proposal} />}
       {row.skills.length > 0 && (
         <section>
           <p style={fieldLabel}>Compétences</p>
@@ -571,7 +576,7 @@ function PublicationPreviewCard({ draft, skills }: { draft: PublicationDraft; sk
  * Interlocuteur du client lu dans l'e-mail (nom, fonction, e-mail, téléphone) et lien vers l'annonce d'origine. Sans
  * contact lu (offre plus ancienne, tableau joint), l'expéditeur de l'e-mail d'origine, signalé comme tel.
  */
-function ClientContact({ row }: { row: AoOfferRow }) {
+function ClientContact({ row, proposal }: { row: AoOfferRow; proposal?: ClientEmailProposal }) {
   // Veille : l'expéditeur est notre scanner, pas le client.
   const fallback = !row.contact && row.senderAddress && row.channel !== 'scraping'
     ? { name: row.senderName, role: '', email: row.senderAddress, phone: '' }
@@ -588,7 +593,7 @@ function ClientContact({ row }: { row: AoOfferRow }) {
             {(contact.name || contact.role) && <p>{[contact.name, contact.role].filter(Boolean).join(' · ')}</p>}
             {/* Lien seulement pour une adresse simple : une adresse avec « ? » ou « % » pourrait ajouter un destinataire caché. */}
             {contact.email && (PLAIN_EMAIL.test(contact.email)
-              ? <p><a href={`mailto:${contact.email}`} className={link}><Mail size={13} aria-hidden className="shrink-0" />{contact.email}</a></p>
+              ? <p><ClientEmailLink email={contact.email} name={contact.name} proposal={proposal} /></p>
               : <p className="break-all">{contact.email}</p>)}
             {contact.phone && <p><a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className={link}><Phone size={13} aria-hidden className="shrink-0" />{contact.phone}</a></p>}
           </div>

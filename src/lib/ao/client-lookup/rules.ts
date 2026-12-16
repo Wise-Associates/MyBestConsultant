@@ -213,13 +213,16 @@ const ROLE_MAILBOX = /^(?:no-?reply|ne-?pas-?repondre|contact|achats?|info|comme
 /** « Service achats », « Direction des SI » : un expéditeur qui n'est pas une personne. */
 const TEAM_NAME = /^(?:service|direction|d[ée]partement|[ée]quipe|p[ôo]le|cellule|achats?|recrutement|contact|support|team)\b/i
 
+/** Nom entier d'une personne (« Camille Exemple »), pas une boîte de service ni un prénom seul. */
+export const isPersonName = (name: string) => words(name).length >= 2 && !TEAM_NAME.test(name.trim())
+
 /**
  * Interlocuteur à demander à Apollo ; null si l'AO ne donne pas le nom d'une personne (boîte de service, nom de société) :
  * Apollo ne chercherait personne de précis.
  */
 export function knownPersonOf(contact: AoContact | null, clientName: string, domain: string): KnownPerson | null {
   const name = contact?.name.trim() ?? ''
-  if (!contact || words(name).length < 2 || TEAM_NAME.test(name) || (clientName && sameCompanyName(name, clientName))) return null
+  if (!contact || !isPersonName(name) || (clientName && sameCompanyName(name, clientName))) return null
   const email = PLAIN_EMAIL.test(contact.email) && !ROLE_MAILBOX.test(contact.email) ? contact.email.toLowerCase() : ''
   return email || domain ? { name: name.slice(0, 200), email, domain } : null
 }

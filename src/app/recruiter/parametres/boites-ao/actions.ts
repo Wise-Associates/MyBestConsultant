@@ -14,6 +14,8 @@ import { SOCIAL_AI_QUOTA_MESSAGE } from '@/lib/ao/publication-social'
 import { AO_SOURCING_DAILY_LIMITS, SOURCING_QUOTA_MESSAGE, sourcingDenial } from '@/lib/ao/sourcing-access'
 import { releaseDailySlot, takeDailySlotId } from '@/lib/ao/state'
 import { aoRefusal } from '@/lib/ao/tenancy'
+import { readTenantDetails } from '@/lib/appwrite/tenant-details'
+import { rewriteQuota } from '@/lib/organisation-settings'
 import { featureDenial } from '@/lib/plans'
 import { activeJobsLimitDenial, loadTenantAccess, type TenantAccess } from '@/lib/tenant-access'
 import type { UserProfile } from '@/types'
@@ -104,9 +106,13 @@ export async function retryRecruiterAoEmail(id: string) {
   return retryAoEmailOf(me.tenantId, id, { holder: 'recruiter', path: PATH, beforeRetry: () => retrySlot(me.user, me.tenantId, limit) })
 }
 
+/** Rédactions par jour : nombre réglé par l'admin pour l'organisation (liste « Entreprises »), sinon celui de sa formule. */
+const rewriteQuotaOf = async (tenantId: string, access: TenantAccess) =>
+  rewriteQuota((await readTenantDetails(tenantId)).aoRewritePerDay, access.entitlements.dailyQuotas.aoRewrite)
+
 /**
  * Avant chaque rédaction par l'IA de la version publiée : abonnement actif, adresse vérifiée, puis une place sur les
- * quotas du jour (organisation, puis toutes). Un refus n'empêche pas de publier : la version des règles automatiques
+ * quotas du jour (organisation, puis toutes : rewriteQuota). Un refus n'empêche pas de publier : la version des règles automatiques
  * est proposée à la place, avec ce message.
  */
 async function rewriteSlot(user: UserProfile, tenantId: string): Promise<string | null> {
@@ -117,10 +123,10 @@ async function rewriteSlot(user: UserProfile, tenantId: string): Promise<string 
   if (refusal === 'not_included') return 'suivi des appels d\'offres non compris dans la formule de votre organisation'
   if (!user.emailVerification) return 'vérifiez votre adresse e-mail (lien reçu à l\'inscription) pour faire rédiger cette version par l\'IA'
   const now = new Date()
-  const limit = access.entitlements.dailyQuotas.aoRewrite
+  const { limit, shared } = await rewriteQuotaOf(tenantId, access)
   const own = await takeDailySlotId('aoRewriteOrg', tenantId, now, limit)
   if (!own) return PUBLICATION_AI_QUOTA_MESSAGE.organisation(limit)
-  if (!(await takeDailySlotId('aoRewriteAll', 'platform', now, AO_PUBLICATION_AI_DAILY_LIMITS.allOrganisations))) {
+  if (shared && !(await takeDailySlotId('aoRewriteAll', 'platform', now, AO_PUBLICATION_AI_DAILY_LIMITS.allOrganisations))) {
     console.warn('AO: plafond quotidien des rédactions de publications par l\'IA atteint pour toutes les organisations')
     // La place de l'organisation n'a pas servi : rendue, pour ne pas compter un refus de la plateforme contre elle.
     await releaseDailySlot(own)
@@ -138,10 +144,10 @@ async function rewriteSlot(user: UserProfile, tenantId: string): Promise<string 
 async function socialSlot(tenantId: string): Promise<string | null> {
   const access = await loadTenantAccess(tenantId)
   const now = new Date()
-  const limit = access.entitlements.dailyQuotas.aoRewrite
+  const { limit, shared } = await rewriteQuotaOf(tenantId, access)
   const own = await takeDailySlotId('aoSocialOrg', tenantId, now, limit)
   if (!own) return SOCIAL_AI_QUOTA_MESSAGE.organisation(limit)
-  if (!(await takeDailySlotId('aoSocialAll', 'platform', now, AO_PUBLICATION_AI_DAILY_LIMITS.allOrganisations))) {
+  if (shared && !(await takeDailySlotId('aoSocialAll', 'platform', now, AO_PUBLICATION_AI_DAILY_LIMITS.allOrganisations))) {
     console.warn('AO: plafond quotidien des rédactions de posts par l\'IA atteint pour toutes les organisations')
     // La place de l'organisation n'a pas servi : rendue, pour ne pas compter un refus de la plateforme contre elle.
     await releaseDailySlot(own)

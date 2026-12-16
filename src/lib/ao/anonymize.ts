@@ -107,6 +107,18 @@ export function scrubContacts(text: string, names: string[][], label = DEFAULT_C
     .replace(/(?<![ \t])[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** Intitulé sans sa référence d'appel d'offres, son libellé et leurs restes (« (DH038917) », « BNPP - RFC… - Analyste ») ; le reste intact. */
+export function titleWithoutReference(title: string): string {
+  return title
+    .replace(REFERENCE_CODE, REFERENCE_MARK)
+    .replace(LABELLED_REFERENCE, '')
+    .replaceAll(REFERENCE_MARK, '')
+    .replace(EMPTY_BRACKETS, '')
+    .replace(DOUBLED_SEPARATOR, ' $1 ')
+    .replace(/(\S)[ \t]{2,}(?=\S)/g, '$1 ')
+    .replace(TITLE_EDGES, '')
+}
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Libellé générique au fil du texte, après un article (« le client confidentiel »). */

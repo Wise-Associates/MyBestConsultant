@@ -9,10 +9,9 @@ import { senderOf } from '../offer-index'
 import { identifyingLabel, isOwn } from '../origin'
 import { aoAccessFor } from '../platform-view'
 import { listAoOfferDetails } from '../repo'
-import { acquireSyncLock, isLockHeld, releaseDailySlot, releaseSyncLock, takeDailySlotId } from '../state'
+import { acquireSyncLock, isLockHeld, releaseSyncLock } from '../state'
 import type { AoContact } from '../types'
-import { CLIENT_LOOKUP_DAILY_LIMITS, CLIENT_LOOKUP_QUOTA_MESSAGE } from './access'
-import { ClientLookupError, lookUpClient, namesSomeone, type Dated, type LookupDeps } from './engine'
+import { ClientLookupError, lookUpClient, type Dated, type LookupDeps } from './engine'
 import { CHOICE_PROMPT, PLAN_PROMPT, choiceRequest, parseChoice, parsePlan, planRequest, type AoForClient } from './prompts'
 import { canRefresh, isSamePerson, startsAlone, toClientPerson, type ClientLookupResponse, type ClientPerson } from './rules'
 import { deleteLookup, personKey, saveCompany, saveLookup, savePerson, storedCompany, storedLookup, storedPerson } from './store'
@@ -39,23 +38,13 @@ export async function readClientLookup(tenantId: string, offerId: string, now = 
   return { auto: startsAlone({ status: offer.status, receivedAt: email?.email.receivedAt ?? offer.createdAt }, now) }
 }
 
-/** Place du jour de l'organisation, puis de la plateforme ; un message si l'une est atteinte. Une recherche en échec compte (IA et Apollo ont pu être facturés). */
-async function takeSlot(tenantId: string, limit: number, now: Date): Promise<string | null> {
-  const own = await takeDailySlotId('aoClientOrg', tenantId, now, limit)
-  if (!own) return CLIENT_LOOKUP_QUOTA_MESSAGE.organisation(limit)
-  if (await takeDailySlotId('aoClientAll', 'platform', now, CLIENT_LOOKUP_DAILY_LIMITS.allOrganisations)) return null
-  console.warn('[ao-client] plafond quotidien des recherches de clients atteint pour toutes les organisations')
-  await releaseDailySlot(own)
-  return CLIENT_LOOKUP_QUOTA_MESSAGE.platform
-}
-
 /**
  * Cherche le client de l'offre et enregistre sa fiche. Une seule recherche à la fois par offre (verrou : deux onglets ou
  * deux collègues paieraient deux fois). `refresh` : refait une fiche existante si elle le mérite (canRefresh) ; sinon elle
- * est rendue telle quelle. `limit` : recherches par jour de la formule de l'organisation.
+ * est rendue telle quelle.
  */
 export async function runClientLookup(
-  tenantId: string, offerId: string, { refresh, holder, limit }: { refresh: boolean; holder: string; limit: number },
+  tenantId: string, offerId: string, { refresh, holder }: { refresh: boolean; holder: string },
 ): Promise<ClientLookupResponse> {
   const now = new Date()
   const access = aoAccessFor(tenantId)
@@ -78,11 +67,6 @@ export async function runClientLookup(
       ?? (sender?.address && !isOwn(sender.address, ownDomains) ? { name: sender.name, role: '', email: sender.address, phone: '' } : null)
     const people = [contact?.name, sender?.name].filter((name): name is string => !!name)
     const ao: AoForClient = { offer, citedClients: mail?.email.citedClients ?? [], senderDomain, ownDomains, people }
-    if (namesSomeone(ao)) {
-      const refused = await takeSlot(tenantId, limit, now)
-      if (refused) return { error: refused }
-    }
-
     const { lookup, keptSince } = await lookUpClient(ao, contact, depsFor(tenantId, ao, now))
     try {
       await saveLookup(tenantId, offer.$id, lookup, keptSince)

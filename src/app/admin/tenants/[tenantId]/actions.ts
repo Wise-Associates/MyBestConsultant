@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { isDocumentId } from '@/lib/ao/access'
 import { requireAdmin } from '@/lib/appwrite/auth'
-import { reactivateOrganisation, suspendOrganisation, transferOrganisation, updateOrganisation } from '@/lib/admin/org-admin'
+import { changeOrganisationSetting, reactivateOrganisation, suspendOrganisation, transferOrganisation, updateOrganisation } from '@/lib/admin/org-admin'
 import { runOrgDeletion, type OrgDeletionResult } from '@/lib/admin/org-deletion'
+import { settingChangeSchema } from '@/lib/organisation-settings'
 
 // Actions de la fiche d'une organisation (ADR 0073). Une Server Action est un point d'entrée POST public : chacune
 // vérifie l'admin elle-même et la forme des identifiants reçus avant d'appeler le module.
@@ -28,6 +29,13 @@ async function run(tenantId: unknown, act: (adminId: string, id: string) => Prom
 
 export async function updateOrganisationAction(tenantId: unknown, input: { name: unknown; siret: unknown }): Promise<Result> {
   return run(tenantId, (adminId, id) => updateOrganisation(adminId, id, { name: input?.name, siret: input?.siret }))
+}
+
+export async function changeOrganisationSettingAction(tenantId: unknown, change: unknown): Promise<Result> {
+  return run(tenantId, (adminId, id) => {
+    const parsed = settingChangeSchema.safeParse(change)
+    return parsed.success ? changeOrganisationSetting(adminId, id, parsed.data) : Promise.resolve({ error: 'Réglage invalide : rechargez la page.' })
+  })
 }
 
 export async function transferOrganisationAction(tenantId: unknown, newOwnerAuthId: unknown): Promise<Result> {

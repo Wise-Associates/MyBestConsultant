@@ -18,12 +18,10 @@ describe('formules et droits des organisations', () => {
       mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, vivierMatching: 200, interviewAi: 500,
       // Nouveau le 2026-12-08 (ADR 0067) : les imports dans les viviers n'avaient pas de limite.
       vivierImport: 300,
-      // Nouveau le 2026-12-16 (ADR 0080) : recherche du client d'un AO chez Apollo.
-      aoClient: 30,
     })
   })
 
-  it('réserve le téléphone de MBC Search aux formules payées et en cours, et limite la recherche du client d\'un AO, sans rien retirer d\'autre', () => {
+  it('réserve le téléphone de MBC Search aux formules payées et en cours, sans rien retirer d\'autre', () => {
     for (const tenant of [
       { plan: 'free', subscriptionStatus: 'active' }, { plan: 'pro', subscriptionStatus: 'past_due' }, { plan: 'essentiel', subscriptionStatus: 'canceled' },
       { plan: '', subscriptionStatus: 'active' }, { plan: undefined }, { plan: null, subscriptionStatus: 'active' },
@@ -31,11 +29,7 @@ describe('formules et droits des organisations', () => {
       assert.deepEqual(entitlementsOf(tenant), UNPAID_ENTITLEMENTS, JSON.stringify(tenant))
     }
     assert.equal(UNPAID_ENTITLEMENTS.features.mbcPhone, false)
-    assert.equal(UNPAID_ENTITLEMENTS.dailyQuotas.aoClient, 5)
-    assert.deepEqual({
-      ...UNPAID_ENTITLEMENTS, features: { ...UNPAID_ENTITLEMENTS.features, mbcPhone: true },
-      dailyQuotas: { ...UNPAID_ENTITLEMENTS.dailyQuotas, aoClient: STANDARD_ENTITLEMENTS.dailyQuotas.aoClient },
-    }, STANDARD_ENTITLEMENTS)
+    assert.deepEqual({ ...UNPAID_ENTITLEMENTS, features: { ...UNPAID_ENTITLEMENTS.features, mbcPhone: true } }, STANDARD_ENTITLEMENTS)
     assert.match(featureDenial(UNPAID_ENTITLEMENTS, 'mbcPhone') ?? '', /téléphone.*pas compris dans la formule/)
     // Offre sur mesure : le téléphone seulement si l'offre le comprend et qu'elle est payée.
     const withPhone = custom({})

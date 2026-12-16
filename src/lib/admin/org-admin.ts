@@ -4,6 +4,7 @@ import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { adminWriteTenantDetails, isTenantDetailsConfigured, readTenantDetails, type TenantDetails } from '@/lib/appwrite/tenant-details'
+import type { SettingChange } from '@/lib/organisation-settings'
 import { parseRecruiterOrganisation } from '@/lib/signup-organisation'
 import { loadTeam, transferOwnership, type TeamMember } from '@/lib/team'
 import { recordedSubscription } from '@/lib/stripe-subscription'
@@ -74,6 +75,19 @@ export async function updateOrganisation(adminId: string, tenantId: string, inpu
     // Ce qui a été écrit est noté, même si l'écriture suivante a échoué.
     if (changed.length) await recordAudit({ action: 'organisation.modifier', entityType: 'organisation', entityId: tenantId, adminId, status: 'terminée', details: { champs: changed } })
   }
+  return {}
+}
+
+/**
+ * Enregistre un réglage de l'organisation (organisation-settings.ts) : fiche du client d'un AO chez Apollo (crédits à nos
+ * frais, sans limite par jour ; fermée : fiches gardées jusqu'à leurs 90 jours, plus affichées) ou rédactions d'AO par l'IA
+ * par jour.
+ */
+export async function changeOrganisationSetting(adminId: string, tenantId: string, change: SettingChange): Promise<{ error?: string }> {
+  if (!isTenantDetailsConfigured()) return { error: 'Réglage non enregistrable : APPWRITE_COLLECTION_TENANT_DETAILS absente.' }
+  if (!(await loadOrgAdminView(tenantId))) return { error: 'Organisation introuvable.' }
+  await adminWriteTenantDetails(tenantId, change)
+  await recordAudit({ action: 'organisation.modifier', entityType: 'organisation', entityId: tenantId, adminId, status: 'terminée', details: { champs: Object.keys(change), ...change } })
   return {}
 }
 

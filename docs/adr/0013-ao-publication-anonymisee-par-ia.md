@@ -58,3 +58,15 @@ avant publication.
   sociales, rédigées à partir de l'offre publiée, en héritent.
 - Un appel d'IA de plus par préparation, à nos frais ; ses échecs n'empêchent pas de publier.
 - Ce que l'IA écrit peut être inexact : la relecture est la garantie, d'où la case obligatoire.
+
+## Complément du 2026-12-16 : nombre de rédactions réglable par organisation
+
+Demande de l'utilisateur : les 30 rédactions par jour ne suffisaient plus à Wise Associates. L'admin règle le nombre dans la
+liste Admin → Entreprises (« Rédactions IA / jour », 0 à 1 000 ; vide : le nombre de la formule), enregistré dans
+`tenant_details.aoRewritePerDay` et noté au journal de l'admin. Il vaut pour la version publiée et, compté à part, pour les
+textes du post LinkedIn (ADR 0058). Une organisation ainsi réglée ne compte plus dans le plafond de 300 de toutes les
+organisations : ce plafond protège des inscriptions libres, et rendrait un nombre plus élevé inatteignable. Effet immédiat,
+places déjà prises dans la journée comprises.
+
+Mise en place : `npm run schema:push -- dev|prod` (attribut « available » dans la console), puis déploiement, puis le réglage.
+Code déployé avant l'attribut : nombre de la formule, et enregistrer le réglage répond par une erreur.

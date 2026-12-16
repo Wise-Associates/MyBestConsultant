@@ -1,4 +1,5 @@
 import { AppwriteException, Query } from 'node-appwrite'
+import { organisationSettingsOf, type OrganisationSettings } from '@/lib/organisation-settings'
 import { parseSiret } from '@/lib/signup-organisation'
 import { createAdminClient } from './client'
 import { DB_ID, COLLECTIONS } from './config'
@@ -32,7 +33,7 @@ export async function deleteTenantDetails(tenantId: string): Promise<void> {
   }
 }
 
-export interface TenantDetails {
+export interface TenantDetails extends OrganisationSettings {
   siret: string
   /** Suspendue depuis l'admin (premier temps de la suppression, ADR 0073) ; null sinon. */
   suspendedAt: string | null
@@ -42,7 +43,7 @@ export interface TenantDetails {
   suspendedAuthIds: string[]
 }
 
-const EMPTY_DETAILS: TenantDetails = { siret: '', suspendedAt: null, statusBeforeSuspension: '', suspendedAuthIds: [] }
+const EMPTY_DETAILS: TenantDetails = { siret: '', suspendedAt: null, statusBeforeSuspension: '', suspendedAuthIds: [], ...organisationSettingsOf({}) }
 
 /** Données légales et état de suspension de l'organisation ; absentes ou collection non configurée : valeurs vides. */
 export async function readTenantDetails(tenantId: string): Promise<TenantDetails> {
@@ -54,6 +55,7 @@ export async function readTenantDetails(tenantId: string): Promise<TenantDetails
       suspendedAt: typeof d.suspendedAt === 'string' && d.suspendedAt ? d.suspendedAt : null,
       statusBeforeSuspension: typeof d.statusBeforeSuspension === 'string' ? d.statusBeforeSuspension : '',
       suspendedAuthIds: Array.isArray(d.suspendedAuthIds) ? d.suspendedAuthIds.filter((x): x is string => typeof x === 'string') : [],
+      ...organisationSettingsOf(d),
     }
   } catch (err) {
     // Document absent seulement : une collection introuvable (variable fausse) est une panne, pas « non suspendue ».
@@ -64,9 +66,9 @@ export async function readTenantDetails(tenantId: string): Promise<TenantDetails
 
 /**
  * Écrit des champs des données de l'organisation (création si absentes). **Réservée à l'admin** (vérifié par l'appelant :
- * modification du SIRET, suspension) ; l'inscription passe par createTenantSiret, création seulement.
+ * modification du SIRET, suspension, réglages) ; l'inscription passe par createTenantSiret, création seulement.
  */
-export async function adminWriteTenantDetails(tenantId: string, patch: Partial<{ siret: string; suspendedAt: string | null; statusBeforeSuspension: string; suspendedAuthIds: string[] }>): Promise<void> {
+export async function adminWriteTenantDetails(tenantId: string, patch: Partial<{ siret: string; suspendedAt: string | null; statusBeforeSuspension: string; suspendedAuthIds: string[] } & OrganisationSettings>): Promise<void> {
   if (!isTenantDetailsConfigured()) throw new Error('APPWRITE_COLLECTION_TENANT_DETAILS absente : données de l\'organisation non enregistrables')
   if (patch.siret !== undefined && patch.siret !== '') {
     const parsed = parseSiret(patch.siret)
@@ -88,4 +90,16 @@ export async function listSuspendedTenantIds(): Promise<Set<string>> {
   const { databases } = createAdminClient()
   const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.TENANT_DETAILS, [Query.isNotNull('suspendedAt'), Query.select(['$id'])])
   return new Set(docs.map(d => d.$id))
+}
+
+/**
+ * Réglages des organisations (liste de l'admin) ; absente : aucun réglage. Documents lus en entier, sans Query.select : sur
+ * un projet dont la structure n'a pas encore un réglage (schema:push), Appwrite refuserait la requête et la liste ne
+ * s'afficherait plus.
+ */
+export async function listOrganisationSettings(): Promise<Map<string, OrganisationSettings>> {
+  if (!isTenantDetailsConfigured()) return new Map()
+  const { databases } = createAdminClient()
+  const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.TENANT_DETAILS, [])
+  return new Map(docs.map(d => [d.$id, organisationSettingsOf(d)]))
 }
