@@ -5419,6 +5419,71 @@
             ]
         },
         {
+            "$id": "ao_client_profiles",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "ao client profiles",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "tenantId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 100,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "kind",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 10,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "dataJson",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 20000,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "fetchedAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "tenantId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "tenantId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "fetchedAt_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "fetchedAt"
+                    ],
+                    "orders": []
+                }
+            ]
+        },
+        {
             "$id": "criteria_judgements",
             "$permissions": [],
             "databaseId": "bestconsultant-dev",

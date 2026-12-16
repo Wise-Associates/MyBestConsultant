@@ -328,6 +328,7 @@ const STEPS: Step[] = [
   byTenant('CV format cabinet', isCvExportStorageConfigured() ? COLLECTIONS.CV_EXPORTS : '', doc => deleteFile(BUCKETS.CV_EXPORTS, str(doc.fileId))),
   cvTemplateStep,
   byTenant('Commentaires des appels d’offres', COLLECTIONS.AO_COMMENTS),
+  byTenant('Fiches client des appels d’offres (Apollo)', COLLECTIONS.AO_CLIENT_PROFILES),
   aoEmailsStep,
   byTenant('Index des appels d’offres', COLLECTIONS.AO_OFFER_INDEX),
   byTenant('Boîtes d’appels d’offres', COLLECTIONS.AO_SOURCES),
