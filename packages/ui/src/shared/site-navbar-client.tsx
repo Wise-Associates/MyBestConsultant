@@ -177,6 +177,9 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
   // Profil et déconnexion sur app seulement (demande du 2026-12-16). Sur www, une personne connectée a « Connexion » à la
   // place : /login, sur app, la mène aussitôt à l'espace de son rôle (DASHBOARD_BY_ROLE).
   const profile = currentZone() === 'app' ? user : null
+  // Largeur à partir de laquelle les liens remplacent le bouton de menu. Avec « Demander une présentation », la barre a
+  // besoin d'environ 1 170 px (1 210 px pour un candidat connecté) : en dessous, ce bouton sortait de l'écran.
+  const desktopFrom = showCta ? 1240 : 768
 
   // Fond noir uniforme sur toutes les pages, y compris l'accueil : plus de variation
   // d'opacité au scroll (c'est ce qui donnait l'impression d'un header qui "change de
@@ -372,15 +375,17 @@ export function SiteNavbarClient({ siteName, logoUrl, navLinks, user, supportUnr
         @keyframes mbc-support-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.55); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
         .mbc-support-mobile { display: none !important; }
         @media (max-width: 1099px) { .mbc-support-label { display: none; } .mbc-support-btn:not(.mbc-support-btn-menu):not(.mbc-support-mobile) { padding: 9px 11px !important; } }
-        @media (min-width: 768px) {
+        @media (min-width: ${desktopFrom}px) {
           .nav-desktop { display: flex !important; }
           .nav-mobile-btn { display: none !important; }
           .nav-mobile-only { display: none !important; }
         }
-        @media (max-width: 767px) {
+        @media (max-width: ${desktopFrom - 0.02}px) {
           .nav-desktop { display: none !important; }
           .nav-mobile-btn { display: flex !important; }
           .mbc-support-mobile { display: flex !important; }
+        }
+        @media (max-width: 767px) {
           .mbc-nav-cta { padding: 9px 12px !important; }
           .mbc-nav-cta-text { display: none; }
         }
