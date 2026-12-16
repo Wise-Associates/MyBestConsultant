@@ -46,7 +46,7 @@ export function ImageUpload({ value, onChange, label = 'Image', className = '' }
   const inp = "bg-white/[0.06] border-white/[0.1] text-white/80 placeholder:text-white/25 focus:border-white/30 focus:ring-0 rounded-lg text-sm h-9"
 
   async function uploadFile(file: File) {
-    if (!file.type.startsWith('image/')) { setError('Fichier image requis (jpg, png, webp, gif, svg)'); return }
+    if (!file.type.startsWith('image/')) { setError('Fichier image requis (jpg, png ou webp)'); return }
     setUploading(true); setError('')
     try {
       const compressed = await compressImage(file)
