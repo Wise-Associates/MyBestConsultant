@@ -42,4 +42,14 @@ Rien n'est supprimé côté serveur : mêmes Server Actions, mêmes contrôles, 
   affichées » n'a plus d'objet.
 - Avec le menu du recruteur ouvert, les sept colonnes par défaut tiennent à 1440 px ; plus étroit, les colonnes défilent de
   côté ; sur téléphone, elles sont l'une sous l'autre.
+- **Complément du 2026-12-16, une ligne par personne sur « Analyser »** : l'écran listait les notations (`getJobMatches`),
+  « Trouver un candidat » comptait les personnes (ADR 0076). Un candidat ajouté au funnel avait deux lignes, sa source et sa
+  candidature : 43 candidats d'un côté, 40 de l'autre, et 2 profils à 65 ou plus au lieu de 1. Les deux écrans et le
+  rapport partent maintenant de la même règle (`groupByPerson`, `src/lib/found-people.ts`) : score et source de la notation
+  du matching ; celle de la candidature seulement s'il n'y en a pas d'autre. Le score final reste affiché sur la ligne
+  (« Score final 66 »), et le détail passe d'une notation à l'autre : « Relancer le matching », poids, revue et fiche de
+  chacune sont gardés. Le filtre par source reprend les noms et les nombres de « Trouver un candidat » ; « Dans le funnel »
+  montre toute personne qui a une candidature, d'où qu'elle vienne. « Ajouter dans le funnel » prend la notation affichée,
+  ou une autre qui a un CV si celle-ci n'en a pas (profil MBC Search, `rowToAdd`), et la correspondance de la personne dans
+  la base candidats passe à « Retenu » même si elle est ajoutée par son CV du vivier (`addToFunnelAction`).
 - Les formes de chargement `MatchingSkeleton` et `PipelineSkeleton` suivent ces écrans : à changer avec eux.

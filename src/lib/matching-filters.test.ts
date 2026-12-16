@@ -1,19 +1,23 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  EMPTY_MATCHING_FILTERS, filterMatches, isFilteringMatches, matchingFiltersFromSearchParams, withMatchingFilters,
-  type MatchingFilters, type MatchRow,
+  EMPTY_MATCHING_FILTERS, filterPeople, isFilteringMatches, matchingFiltersFromSearchParams, withMatchingFilters,
+  type FilterablePerson, type MatchingFilters, type MatchRow,
 } from './matching-filters'
 
-// Candidats fictifs.
-const rows: (MatchRow & { id: string })[] = [
-  { id: 'a', source: 'application', name: 'Élodie Martin', email: 'elodie.martin@exemple.fr', score: 82 },
-  { id: 'b', source: 'pool', name: 'Jean Dupont', email: 'jean.dupont@exemple.fr', score: 65, review: 'retenu', city: 'Lyon', skills: ['NestJS', 'PostgreSQL'] },
-  { id: 'c', source: 'pool', name: 'Karim Benali', email: 'k.benali@exemple.fr', score: 64 },
-  { id: 'd', source: 'vivier', name: 'Sophie Leroy', email: '', score: 40 },
-  { id: 'e', source: 'application', name: 'Paul Morel', email: 'paul.morel@exemple.fr', score: null },
+// Candidats fictifs, une notation chacun.
+const person = (id: string, source: FilterablePerson['source'], main: Omit<MatchRow, 'source'>, inFunnel = source === 'application') => {
+  const r: MatchRow = { source: source === 'mbcSearch' ? 'vivier' : source, ...main }
+  return { id, source, inFunnel, main: r, rows: [r] }
+}
+const people = [
+  person('a', 'application', { name: 'Élodie Martin', email: 'elodie.martin@exemple.fr', score: 82 }),
+  person('b', 'pool', { name: 'Jean Dupont', email: 'jean.dupont@exemple.fr', score: 65, review: 'retenu', city: 'Lyon', skills: ['NestJS', 'PostgreSQL'] }, true),
+  person('c', 'pool', { name: 'Karim Benali', email: 'k.benali@exemple.fr', score: 64 }),
+  person('d', 'vivier', { name: 'Sophie Leroy', email: '', score: 40 }),
+  person('e', 'application', { name: 'Paul Morel', email: 'paul.morel@exemple.fr', score: null }),
 ]
-const ids = (f: Partial<MatchingFilters>) => filterMatches(rows, { ...EMPTY_MATCHING_FILTERS, ...f }).map(r => r.id)
+const ids = (f: Partial<MatchingFilters>) => filterPeople(people, { ...EMPTY_MATCHING_FILTERS, ...f }).map(p => p.id)
 
 describe('filtres du Matching IA', () => {
   it('garde tout sans filtre, dans l’ordre de la page', () => {
@@ -25,6 +29,23 @@ describe('filtres du Matching IA', () => {
     assert.deepEqual(ids({ source: 'application' }), ['a', 'e'])
     assert.deepEqual(ids({ source: 'pool' }), ['b', 'c'])
     assert.deepEqual(ids({ source: 'vivier' }), ['d'])
+    assert.deepEqual(ids({ source: 'mbcSearch' }), [])
+  })
+
+  it('retrouve toute personne qui a une candidature, quelle que soit sa source', () => {
+    assert.deepEqual(ids({ source: 'funnel' }), ['a', 'b', 'e'])
+  })
+
+  it('cherche et filtre par revue dans toutes les notations d’une personne', () => {
+    const [main, other]: MatchRow[] = [
+      { source: 'vivier', name: 'A. Durand', email: 'ana@exemple.fr', score: 70 },
+      { source: 'pool', name: 'Ana Durand', email: 'ana@exemple.fr', score: 60, review: 'ecarte', city: 'Nantes' },
+    ]
+    const ana = { source: 'vivier' as const, inFunnel: false, main, rows: [main, other] }
+    const kept = (f: Partial<MatchingFilters>) => filterPeople([ana], { ...EMPTY_MATCHING_FILTERS, ...f }).length
+    assert.deepEqual([kept({ q: 'nantes' }), kept({ review: 'ecarte' }), kept({ review: 'nouveau' })], [1, 1, 0])
+    // Son score est celui de sa notation principale : elle n'est pas comptée des deux côtés du seuil.
+    assert.deepEqual([kept({ score: 'match' }), kept({ score: 'below' })], [1, 0])
   })
 
   it('sépare au seuil « correspond » de 65, et les candidats pas encore notés', () => {
@@ -68,6 +89,12 @@ describe('filtres du Matching IA dans l’adresse', () => {
 
   it('n’écrit pas les valeurs par défaut et garde les autres paramètres', () => {
     assert.equal(withMatchingFilters(new URLSearchParams('autre=1&type=pool'), EMPTY_MATCHING_FILTERS).toString(), 'autre=1')
+  })
+
+  it('relit chaque source proposée par la page', () => {
+    for (const source of ['vivier', 'mbcSearch', 'pool', 'application', 'funnel'] as const) {
+      assert.equal(matchingFiltersFromSearchParams(withMatchingFilters(new URLSearchParams(), { ...EMPTY_MATCHING_FILTERS, source })).source, source)
+    }
   })
 
   it('ignore une valeur inconnue et borne la recherche', () => {

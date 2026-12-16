@@ -263,9 +263,10 @@ export async function addToFunnelAction(
       const application = await createApplication({ jobId, tenantId, candidateId, cvFileId })
       await logFunnelEvent(application.$id, application.status, 'stage_change')
       added++
-      // Correspondance de la base mise dans le funnel : retenue (ADR 0047). Sans revue activée, ou en échec : journalisé,
-      // la candidature est créée.
-      if (sel.source === 'pool' && isAutoMatchingEnabled() && access.ownOffer) {
+      // Correspondance de la base mise dans le funnel : retenue (ADR 0047), aussi par le CV d'un vivier de la même personne
+      // (une seule ligne sur « Analyser ») ; sans correspondance, rien à marquer. Sans revue activée, ou en échec :
+      // journalisé, la candidature est créée.
+      if (isAutoMatchingEnabled() && access.ownOffer) {
         await setMatchReview(jobId, poolRowId(jobId, candidateId), 'retenu', access.profileId)
           .catch(e => console.error('[matching] correspondance non marquée retenue', jobId, e instanceof Error ? e.message : e))
       }
