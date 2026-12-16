@@ -1,0 +1,55 @@
+/* Les 4 étapes de la méthode, reliées par un trait qui se dessine de l'une à l'autre. Chaque étape porte le trait qui
+   mène à la suivante : il garde la bonne longueur quelle que soit la hauteur des textes. */
+.steps {
+  --gap: 32px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.step {
+  position: relative;
+  animation: rise 0.5s both;
+  animation-delay: calc(var(--step) * 0.45s);
+}
+.step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 31px;
+  left: 10px;
+  width: calc(100% + var(--gap));
+  height: 3px;
+  background: var(--color-text);
+  transform-origin: left;
+  animation: draw-across 0.45s linear both;
+  animation-delay: calc(var(--step) * 0.45s + 0.15s);
+}
+.marker {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 820px) {
+  .steps { --gap: 30px; grid-template-columns: minmax(0, 1fr); }
+  .step { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 20px; }
+  .step:not(:last-child)::before {
+    top: 14px;
+    left: 31px;
+    width: 3px;
+    height: calc(100% + var(--gap));
+    transform-origin: top;
+    animation-name: draw-down;
+  }
+  .marker { height: 28px; justify-content: center; margin: 0; }
+  .step:last-child { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .step:last-child .marker { height: 64px; justify-content: flex-start; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes draw-across { from { transform: scaleX(0); } }
+@keyframes draw-down { from { transform: scaleY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .step, .step:not(:last-child)::before { animation: none; }
+}
