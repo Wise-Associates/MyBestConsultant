@@ -221,6 +221,8 @@ export interface AoDashboardPaths {
   expiredApi: string
   /** E-mail d'origine et pièces jointes : `${originalApi}/${emailId}`. */
   originalApi: string
+  /** Fiche du client chez Apollo (ADR 0080) : `${clientApi}/<offre>` ; absent : pas de section « Client » (espace admin, ou fonction non activée). */
+  clientApi?: string
   /** Liste des offres publiées, quand l'offre publique n'est pas connue. */
   jobs: string
 }

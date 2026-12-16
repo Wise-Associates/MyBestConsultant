@@ -71,6 +71,12 @@ async function getOrNull(id: string) {
   }
 }
 
+/** Le verrou est-il tenu en ce moment ? (pour l'afficher ; seul acquireSyncLock protège) */
+export async function isLockHeld(lockId: string, now: Date): Promise<boolean> {
+  const current = await getOrNull(lockId)
+  return !!current && new Date(String(current.expiresAt)).getTime() > now.getTime()
+}
+
 /** Rend le verrou, seulement s'il est toujours le nôtre (il a pu expirer et être repris entre-temps). */
 export async function releaseSyncLock(lock: SyncLock): Promise<void> {
   const { databases } = createAdminClient()

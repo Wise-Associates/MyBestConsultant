@@ -1,21 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isAuthorizedCronRequest } from '@/lib/cron-auth'
-import { isMbcRevealStoreConfigured, purgeExpiredReveals } from '@/lib/mbc-search/reveal-store'
+import { purgeClientProfiles } from '@/lib/ao/client-lookup/store'
+import { purgeExpiredReveals } from '@/lib/mbc-search/reveal-store'
 
-// Conservation des profils révélés par MBC Search : MBC_REVEAL_RETENTION_DAYS (ADR 0018). Appelée chaque jour par
-// Vercel Cron ; un passage interrompu reprend au suivant.
+// Conservation des données d'Apollo : profils révélés par MBC Search (ADR 0018) et fiches des clients d'AO (ADR 0080),
+// MBC_REVEAL_RETENTION_DAYS. Appelée chaque jour (deploy/crontab ; Vercel Cron) ; un passage interrompu reprend au suivant.
 export const maxDuration = 300
 
 export async function GET(req: NextRequest) {
   if (!isAuthorizedCronRequest(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  if (!isMbcRevealStoreConfigured()) return NextResponse.json({ purged: 0, configured: false })
-  try {
-    const purged = await purgeExpiredReveals(new Date(), Date.now() + 240_000)
-    return NextResponse.json({ purged })
-  } catch (err) {
-    console.error('[mbc-search] purge des profils révélés en échec', err instanceof Error ? err.message : String(err))
-    return NextResponse.json({ error: 'Purge en échec' }, { status: 500 })
+  // L'une en échec n'empêche pas l'autre ; la tâche répond alors 500 pour être vue. Collection non configurée : rien à purger.
+  const now = new Date()
+  const [reveals, clients] = await Promise.allSettled([
+    purgeExpiredReveals(now, Date.now() + 240_000), purgeClientProfiles(now, Date.now() + 240_000),
+  ])
+  for (const [what, res] of [['profils révélés', reveals], ['fiches des clients d\'AO', clients]] as const) {
+    if (res.status === 'rejected') console.error(`[mbc-search] purge en échec : ${what}`, res.reason instanceof Error ? res.reason.message : String(res.reason))
   }
+  if (reveals.status === 'rejected' || clients.status === 'rejected') return NextResponse.json({ error: 'Purge en échec' }, { status: 500 })
+  return NextResponse.json({ purged: reveals.value, purgedClients: clients.value })
 }

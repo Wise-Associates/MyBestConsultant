@@ -264,6 +264,8 @@ export async function deleteAoOfferAndDetails(offerId: string): Promise<void> {
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFERS, offerId).catch(ignoreMissing)
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_DETAILS, offerId).catch(ignoreMissing)
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_INDEX, offerId).catch(ignoreMissing)
+  // Fiche du client (contacts : données personnelles), de même identifiant que l'offre ; facultative (ADR 0080).
+  if (COLLECTIONS.AO_CLIENT_PROFILES) await databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, offerId).catch(ignoreMissing)
 }
 
 // ── Index de la liste (offer-index.ts, ADR 0019) ─────────────────
@@ -570,6 +572,7 @@ export async function purgeAoRecords(before: Date, maxDeletes = 100): Promise<nu
       if (collection === COLLECTIONS.AO_OFFERS) {
         await remove(COLLECTIONS.AO_OFFER_DETAILS, doc.$id)
         await remove(COLLECTIONS.AO_OFFER_INDEX, doc.$id)
+        if (COLLECTIONS.AO_CLIENT_PROFILES) await remove(COLLECTIONS.AO_CLIENT_PROFILES, doc.$id)
       }
       await remove(collection, doc.$id)
       deleted++

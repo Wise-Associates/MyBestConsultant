@@ -8,6 +8,7 @@ import {
   type OutreachChannel,
 } from './rules'
 import { parsePhoneRequest, type MbcPhoneNumber } from './phone'
+import { employeesQuery, parseApolloCompany, peopleRequest, type ClientCompany, type KnownPerson } from '@/lib/ao/client-lookup/rules'
 import {
   briefCriteriaPrompt, briefQuestionsPrompt, outreachPrompt, refinePrompt, strategiesPrompt, type MbcPrompt,
 } from './prompts'
@@ -23,6 +24,8 @@ const APOLLO_REVEAL_URL = 'https://api.apollo.io/api/v1/people/bulk_match?reveal
 // pas de webhook à exposer), jusqu'à 8 crédits de plus par numéro trouvé.
 const APOLLO_PHONE_URL = 'https://api.apollo.io/api/v1/people/match?reveal_personal_emails=false&reveal_phone_number=true&poll_only=true'
 const APOLLO_RESULT_URL = 'https://api.apollo.io/api/v1/webhook_result/'
+// Société (fiche client d'un AO, ADR 0080) : 1 crédit par société trouvée.
+const APOLLO_COMPANY_URL = 'https://api.apollo.io/api/v1/organizations/enrich'
 const APOLLO_TIMEOUT_MS = 15_000
 const BRIEF_TIMEOUT_MS = 30_000
 
@@ -31,7 +34,7 @@ const BRIEF_TIMEOUT_MS = 30_000
  * (clé absente ou refusée, crédits épuisés, débit dépassé) : une recherche en plusieurs requêtes s'arrête.
  */
 export class ApolloSearchError extends Error {
-  constructor(message: string, readonly blocking: boolean = false) {
+  constructor(message: string, readonly blocking: boolean = false, readonly status?: number) {
     super(message)
   }
 }
@@ -45,19 +48,19 @@ const LOW_DAILY_SEARCHES = 100
 
 /**
  * Appel à Apollo avec la clé de la plateforme ; erreurs traduites pour le recruteur, statut seul dans les journaux.
- * `retry` : un second essai après un refus passager (`retryDelayMs`) ; seulement pour la recherche, gratuite : un
+ * `body` absent : lecture (GET). `retry` : un second essai après un refus passager (`retryDelayMs`) ; seulement pour la recherche, gratuite : un
  * enrichissement est payant.
  */
-async function postApollo(url: string, body: unknown, what: string, retry = false): Promise<unknown> {
+async function callApollo(url: string, body: unknown, what: string, retry = false): Promise<unknown> {
   const apiKey = process.env.APOLLO_API_KEY
   if (!apiKey) throw new ApolloSearchError('La recherche Apollo n\'est pas configurée sur la plateforme : contactez le support.', true)
   for (let attempt = 1; ; attempt++) {
     let res: Response
     try {
       res = await fetch(url, {
-        method: 'POST',
+        method: body === undefined ? 'GET' : 'POST',
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'x-api-key': apiKey },
-        body: JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
         signal: AbortSignal.timeout(APOLLO_TIMEOUT_MS),
       })
@@ -79,12 +82,16 @@ async function postApollo(url: string, body: unknown, what: string, retry = fals
     if (res.status === 429) throw new ApolloSearchError('Trop de demandes envoyées à Apollo : réessayez dans une minute.', true)
     if (res.status === 401 || res.status === 403) throw new ApolloSearchError('La clé Apollo de la plateforme est refusée : contactez le support.', true)
     if (res.status === 402) throw new ApolloSearchError('Crédits Apollo de la plateforme épuisés : contactez le support.', true)
-    throw new ApolloSearchError('Apollo n\'a pas pu traiter la demande : modifiez les critères ou réessayez.')
+    throw new ApolloSearchError('Apollo n\'a pas pu traiter la demande : modifiez les critères ou réessayez.', false, res.status)
   }
 }
 
 export async function searchApolloPeople(criteria: MbcCriteria, page: number, perPage: number): Promise<{ total: number; profiles: MbcProfile[] }> {
-  const parsed = parseApolloPeople(await postApollo(APOLLO_SEARCH_URL, toApolloQuery(criteria, page, perPage), 'recherche', true))
+  return readPeople(await callApollo(APOLLO_SEARCH_URL, toApolloQuery(criteria, page, perPage), 'recherche', true))
+}
+
+function readPeople(json: unknown): { total: number; profiles: MbcProfile[] } {
+  const parsed = parseApolloPeople(json)
   if (!parsed) {
     console.error('[mbc-search] réponse de recherche Apollo d\'une forme inattendue')
     throw new ApolloSearchError('Réponse d\'Apollo illisible : réessayez dans quelques instants.')
@@ -94,7 +101,11 @@ export async function searchApolloPeople(criteria: MbcCriteria, page: number, pe
 
 /** Profils complets (10 au plus, payants : un crédit par personne trouvée). */
 export async function revealApolloPeople(ids: string[]): Promise<MbcRevealed[]> {
-  const parsed = parseApolloMatches(await postApollo(APOLLO_REVEAL_URL, toRevealRequest(ids), 'enrichissement'))
+  return readMatches(await callApollo(APOLLO_REVEAL_URL, toRevealRequest(ids), 'enrichissement'))
+}
+
+function readMatches(json: unknown): MbcRevealed[] {
+  const parsed = parseApolloMatches(json)
   if (!parsed) {
     console.error('[mbc-search] réponse d\'enrichissement Apollo d\'une forme inattendue')
     throw new ApolloSearchError('Réponse d\'Apollo illisible : réessayez dans quelques instants.')
@@ -102,9 +113,36 @@ export async function revealApolloPeople(ids: string[]): Promise<MbcRevealed[]> 
   return parsed
 }
 
+/**
+ * Société par son domaine, sinon par son nom (fiche client d'un AO, ADR 0080) ; null si Apollo ne la connaît pas. La
+ * société rendue n'est pas forcément celle demandée : l'appelant la vérifie (isExpectedCompany).
+ */
+export async function findApolloCompany(query: { domain: string; name: string }): Promise<ClientCompany | null> {
+  const params = new URLSearchParams(query.domain ? { domain: query.domain } : { name: query.name })
+  try {
+    const json = await callApollo(`${APOLLO_COMPANY_URL}?${params}`, undefined, 'société')
+    if (json === null) throw new ApolloSearchError('Réponse d\'Apollo illisible : réessayez dans quelques instants.')
+    return parseApolloCompany(json)
+  } catch (err) {
+    // Inconnue, ou domaine qu'Apollo refuse (déjà journalisé) : pas une panne.
+    if (err instanceof ApolloSearchError && (err.status === 404 || err.status === 422)) return null
+    throw err
+  }
+}
+
+/** Employés d'une société aux fonctions demandées (sans crédit, noms de famille masqués). */
+export async function searchApolloEmployees(companyId: string, titles: string[], inFrance: boolean): Promise<MbcProfile[]> {
+  return readPeople(await callApollo(APOLLO_SEARCH_URL, employeesQuery(companyId, titles, inFrance), 'employés', true)).profiles
+}
+
+/** Contacts d'un client : l'interlocuteur par son nom et son adresse, d'autres par leur identifiant (un crédit par personne trouvée). */
+export async function findApolloContacts(known: KnownPerson | null, ids: string[]): Promise<MbcRevealed[]> {
+  return readMatches(await callApollo(APOLLO_REVEAL_URL, peopleRequest(known, ids), 'contacts'))
+}
+
 /** Demande le téléphone d'une personne : numéros déjà donnés et, si Apollo cherche encore, le numéro de la demande. */
 export async function requestApolloPhone(id: string): Promise<{ numbers: MbcPhoneNumber[]; requestId: string | null }> {
-  const parsed = parsePhoneRequest(await postApollo(APOLLO_PHONE_URL, { id }, 'téléphone'))
+  const parsed = parsePhoneRequest(await callApollo(APOLLO_PHONE_URL, { id }, 'téléphone'))
   if (!parsed) {
     console.error('[mbc-search] réponse de la demande de téléphone d\'une forme inattendue')
     throw new ApolloSearchError('Réponse d\'Apollo illisible : réessayez dans quelques instants.')

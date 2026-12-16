@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
 import type { AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import { filtersFromSearchParams, listSizeFromSearchParams, listToSearchParams, type AoOfferRow } from '@/lib/ao/filters'
+import { isClientLookupConfigured } from '@/lib/ao/client-lookup/service'
 import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platform-view'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import { loadAoTracking } from '@/lib/ao/tracking-store'
@@ -85,7 +86,10 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
         setStatus: setRecruiterAoOfferStatus, sourcing: recruiterAoOfferSourcing, stopTasks: stopRecruiterAoPublicationTasks,
         saveCriteria: saveRecruiterAoCriteria, reviseCriteria: reviseRecruiterAoCriteria, suggestTitles: suggestRecruiterAoTitles,
       }}
-      paths={{ list: '/recruiter/parametres/boites-ao', originalApi: '/api/recruiter/ao/original', jobs: '/recruiter/annonces' }}
+      paths={{
+        list: '/recruiter/parametres/boites-ao', originalApi: '/api/recruiter/ao/original', jobs: '/recruiter/annonces',
+        clientApi: isClientLookupConfigured() ? '/api/recruiter/ao/client' : undefined,
+      }}
       copy={{
         title: 'Appels d’offres',
         publishNote: 'Comme pour vos autres offres, la publication déclenche la diffusion sur les réseaux et le sourcing automatiques s’ils sont activés.',

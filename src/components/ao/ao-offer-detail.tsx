@@ -13,6 +13,7 @@ import { linkedInPostOf, splitSkills, type SocialPreview } from '@/lib/ao/public
 import { takeOpening } from '@/lib/ao/recruiter-opening'
 import { SOCIAL_CONTEXT_MAX, type SocialEdits } from '@/lib/social-content'
 import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
+import { AoClientProfile } from './ao-client-profile'
 import { AoDescription } from './ao-description'
 import { CriteriaDrawer } from './criteria-editor'
 import { criteriaSetProblem } from '@/lib/offer-criteria'
@@ -26,7 +27,7 @@ import {
 interface Props {
   row: AoOfferRow
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
-  paths: Pick<AoDashboardPaths, 'originalApi' | 'jobs'>
+  paths: Pick<AoDashboardPaths, 'originalApi' | 'clientApi' | 'jobs'>
   /** Sous le formulaire de publication : ce que la publication déclenche dans cet espace. */
   publishNote: string
   /** Suivi de l'offre (validation, offre en ligne, LinkedIn, sourcing) et page où relancer une diffusion. */
@@ -213,6 +214,8 @@ export function AoOfferDetail({ row, actions, paths, publishNote, tracking, soci
         ))}
       </section>
       <ClientContact row={row} />
+      {/* key : une autre offre repart de zéro (fiche, recherche en attente). */}
+      {paths.clientApi && <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} />}
       {row.skills.length > 0 && (
         <section>
           <p style={fieldLabel}>Compétences</p>

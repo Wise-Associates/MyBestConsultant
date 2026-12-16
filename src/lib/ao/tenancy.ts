@@ -88,6 +88,8 @@ const COUNTER_PREFIX = {
   cvProfileUser: 'cx',
   // Enregistrements d'entretien commencés (recording-upload.ts) : par organisation, pour toute la plateforme.
   recordingOrg: 'rk', recordingAll: 'rl',
+  // Fiches client des AO (crédits Apollo et IA, ADR 0080) : par organisation, pour toutes.
+  aoClientOrg: 'ac', aoClientAll: 'ad',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 
