@@ -285,7 +285,7 @@ secteur du client ne compte pas (il a son propre champ) ; un profil data en banq
 business analyst, MOA et AMOA sont « Conseil fonctionnel, MOA » ; consultants BI, ETL et MDM avec la data ; conformité en
 « Finance » ; marketing en « Commercial, achats » ; test et qualité logicielle en « Autre ».
 
-- Textes : `JOB_FAMILY_DEFINITIONS` (`cv-classification.ts`, testé), repris dans `CLASSIFICATION_SYSTEM`. Les règles sans IA
+- Textes : `JOB_FAMILY_DEFINITIONS` (`cv-classification.ts`, testé), repris dans les consignes (`classificationSystem`). Les règles sans IA
   (`ROLE_SEED`) suivent les mêmes choix. Clés et libellés des familles inchangés : filtres et statistiques aussi.
 - `CLASSIFICATION_VERSION` passe à 2. Rien n'est refait tout seul : un CV est reclassé à son prochain dépôt ou par
   `npm run cv:classify` (payant : simulation d'abord, `--limit` pour un essai, production par un humain), puis la
@@ -296,7 +296,24 @@ business analyst, MOA et AMOA sont « Conseil fonctionnel, MOA » ; consultants 
   justes sur 56, aucune réponse illisible ; sur ces 56 CV et avec les anciennes consignes, GPT-4o mini 44 et le v5 43
   (écart trop faible pour conclure ; Haiku n'a pas été mesuré avec les anciennes consignes). Coût réel : 0,0015 $ par CV,
   soit environ 1,50 $ pour 1 000 CV.
-- Non tranché : les consignes ne donnent pas la date du jour et ne disent pas s'il faut reprendre le nombre d'années
-  écrit dans le CV (« 20 ans ») ou le calculer d'après les dates des postes. Haiku calcule, GPT-4o mini reprend.
 - Le 3B affiné (v1 à v5) a appris les anciennes consignes : garder Claude ou GPT sur la ligne « Classification des CV »
   jusqu'à un nouvel affinage.
+
+## Addendum (2026-12-16) : années d'expérience
+
+Pourquoi : les consignes demandaient les années « d'après les dates des postes » sans donner la date du jour ni dire quoi
+faire d'un total écrit dans le CV. Claude Haiku recalculait (36 ans pour un CV qui écrit « 25 ans »), GPT-4o mini
+reprenait le total. La séniorité, déduite de ce nombre, en dépend.
+
+Décision de l'utilisateur : le total écrit dans le CV l'emporte ; sinon, calcul d'après les dates des postes, un poste en
+cours allant jusqu'au mois en cours et les chevauchements comptés une fois. C'est déjà la règle du classement sans IA
+(`yearsOf`, `cv-classification-rules.ts`) : les changer ensemble.
+
+- `classificationSystem(now)` remplace la constante `CLASSIFICATION_SYSTEM` : mois et année de Paris dans les consignes,
+  date donnée par `classifyWithFallback`. `CLASSIFICATION_VERSION` passe à 3 (la 2 n'a jamais été déployée).
+- Exemples d'affinage (ADR 0058) : chacun porte la date de sa classification (`classifiedAt`) ; `split` refuse les
+  exemples collectés avant, sans date.
+- Mesure avec Claude Haiku 5.5 (56 CV relus, un passage, 0,09 $) : sur les 19 CV dont le début écrit un total, 19 justes
+  au lieu de 13 ; familles inchangées (47 sur 56). Sans total écrit, pas de référence fiable (les réponses relues comptent
+  souvent jusqu'à une date plus ancienne) : dates relues sur les écarts, un CV nettement surestimé (8 ans pour 6 environ).
+- Non tranché : stages et alternance, comptés ou non selon les CV.

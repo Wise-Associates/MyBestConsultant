@@ -12,9 +12,10 @@ import { JOB_FAMILIES, type JobFamily } from './job-families'
 /**
  * À changer quand les consignes ou les champs changent : toutes les classifications sont alors refaites, au dépôt suivant
  * du CV ou par `npm run cv:classify` (payant) ; d'ici là, les anciennes restent lues.
- * 2 : définition de chaque famille de métiers (2026-12-16).
+ * 2 : définition de chaque famille de métiers ; 3 : années d'expérience écrites dans le CV, sinon calculées jusqu'au mois
+ * en cours (2026-12-16).
  */
-export const CLASSIFICATION_VERSION = 2
+export const CLASSIFICATION_VERSION = 3
 
 // Liste des familles dans job-families.ts, lue aussi dans le navigateur (filtre « Métier » de la CV Thèque).
 export { JOB_FAMILIES, type JobFamily }
@@ -110,7 +111,14 @@ const familyDefinitions = (Object.keys(JOB_FAMILIES) as JobFamily[]).map(f => ` 
 
 const enumList = (values: readonly string[]) => `${values.map(v => `« ${v} »`).join(', ')}`
 
-export const CLASSIFICATION_SYSTEM = `Tu classes un CV pour un cabinet de recrutement. Réponds UNIQUEMENT avec un objet JSON valide, sans markdown :
+/** Mois et année de Paris (« décembre 2026 ») : le jour ne change pas un nombre d'années. */
+const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Europe/Paris' })
+
+/**
+ * Consignes du classement, à la date `now` : sans elle, le modèle devine jusqu'où compte un poste en cours. Années
+ * d'expérience : même règle que le classement sans IA (yearsOf, cv-classification-rules.ts) ; les changer ensemble.
+ */
+export const classificationSystem = (now: Date) => `Tu classes un CV pour un cabinet de recrutement. Réponds UNIQUEMENT avec un objet JSON valide, sans markdown :
 {
   "roles": ["métier exercé"],
   "famille": "…",
@@ -132,7 +140,7 @@ export const CLASSIFICATION_SYSTEM = `Tu classes un CV pour un cabinet de recrut
 ${familyDefinitions}
   - Chef de projet dont tout le parcours est dans la cybersécurité, l'infrastructure ou un ERP : cette famille, pas « pilotage_projet ».
   - Dirigeant technique (CTO) : la famille de ce qu'il réalise.
-- "annees_experience" : années d'expérience professionnelle d'après les dates des postes, entier ; null si non déductible.
+- "annees_experience" : entier. Si le CV écrit le total d'années d'expérience de la personne (« 20 ans d'expérience », « 15+ ans »), ce nombre, même si les dates donnent un autre résultat ; jamais celui d'un outil ou d'un poste. Sinon, calcule-le d'après les dates des postes : nous sommes en ${MONTH.format(now)}, un poste en cours va jusqu'à ce mois, les périodes qui se chevauchent comptent une seule fois. null si non déductible.
 - "competences" : jusqu'à ${CLASSIFICATION_LIMITS.skills} technologies, outils, méthodes et expertises métier cités dans le CV, sous leur nom usuel (« JavaScript », « SAP FI », « Power BI », « SAFe ») ; jamais de qualité personnelle.
 - "secteurs" : secteurs d'activité des expériences, parmi ${enumList(Object.keys(SECTORS))}.
 - "clients" : entreprises clientes ou employeurs cités, ${CLASSIFICATION_LIMITS.clients} au plus.
