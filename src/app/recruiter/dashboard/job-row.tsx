@@ -80,7 +80,7 @@ export function JobRow({ row, canPublish, recruiters, first, focused, focusRef, 
         </div>
       </div>
 
-      <div className="flex flex-col gap-1 min-w-0">
+      <div className="col-span-2 sm:col-span-1 flex flex-col gap-1 min-w-0">
         <button type="button" onClick={onOpenApplications} title="Voir les candidatures"
           className="self-start inline-flex items-baseline gap-1.5 bg-transparent border-0 p-0 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)">
           <span className="text-xl min-[90rem]:text-base font-semibold tabular-nums" style={{ color: facts.applications > 0 ? 'var(--color-text)' : 'var(--color-text-muted)' }}>{facts.applications}</span>
@@ -99,23 +99,8 @@ export function JobRow({ row, canPublish, recruiters, first, focused, focusRef, 
         )}
       </div>
 
-      {/* Étape du recrutement (2026-12-15, à la place des candidats par phase, qui restent dans l'aperçu et sur l'offre). */}
-      <div className="min-w-0 flex flex-col gap-1.5">
-        <div aria-hidden className="flex gap-1">
-          {RECRUITMENT_STEPS.map((s, i) => (
-            <span key={s.key} className="h-1.5 flex-1 rounded-full"
-              style={{ background: progress.finished || i < progress.reached ? '#047857' : i === progress.reached ? 'color-mix(in srgb, var(--color-brand-orange) 55%, white)' : 'color-mix(in srgb, var(--color-text) 10%, transparent)' }} />
-          ))}
-        </div>
-        <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          {progress.hired
-            ? <><span className="block font-semibold" style={{ color: '#047857' }}>Recrue trouvée</span>{!progress.finished && 'CV à préparer'}</>
-            : <><span className="block font-semibold" style={{ color: 'var(--color-text)' }}>{step.label}</span>Étape {progress.reached + 1} sur {RECRUITMENT_STEPS.length}</>}
-        </p>
-      </div>
-
-      {/* Carte (moins de 1024 px) : diffusion puis actions, chacune sur sa ligne. */}
-      <div className="col-span-2 lg:col-span-1 min-w-0">
+      {/* Carte (moins de 1024 px) : diffusion à côté des candidatures dès 640 px, sur sa ligne en dessous ; puis les actions. */}
+      <div className="col-span-2 sm:col-span-1 min-w-0">
         <SocialStatus info={row.social} state={facts.state} shared={row.shared} canPublish={canPublish} publish={publish} />
       </div>
 

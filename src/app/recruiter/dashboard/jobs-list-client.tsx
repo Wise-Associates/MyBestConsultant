@@ -33,7 +33,7 @@ export interface DashboardJobRow {
   shared: boolean
   /** Candidats déjà notés par l'IA pour l'offre (base et vivier de l'offre). */
   matches: number
-  /** Où en est le recrutement : colonne « Étape » et bouton « Continuer ». */
+  /** Où en est le recrutement : étape ouverte par « Continuer », ou « Voir le rapport » une fois terminé. */
   progress: RecruitmentProgress
   social?: SocialInfo
   /** Offre publiée depuis un appel d'offres de l'organisation encore présent : sa page (« Voir l'offre originale ») ; null sinon. */
@@ -283,7 +283,7 @@ export function JobsListClient({
 
           <div aria-hidden className={`hidden lg:grid ${ROW_GRID} px-6 py-2.5 min-[90rem]:px-5 min-[90rem]:py-2 text-xs font-semibold`}
             style={{ ...muted, background: 'color-mix(in srgb, var(--color-text) 2.5%, transparent)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
-            <span>Offre</span><span>Candidatures</span><span>Étape du recrutement</span><span>Diffusion</span><span className="text-right">Actions</span>
+            <span>Offre</span><span>Candidatures</span><span>Diffusion</span><span className="text-right">Actions</span>
           </div>
 
           {shown.length === 0 ? (

@@ -59,7 +59,7 @@ const RECRUITER = `L'UTILISATEUR EST RECRUTEUR.
 
 ESPACE RECRUTEUR (/recruiter/dashboard, menu « Mon espace »)
 - Tuiles : Publier une offre, Reporting, Viviers, Screening CV, Entretiens IA, CV Thèque, Suivi des annonces, Processus de recrutement, Marque employeur, Mon équipe, Appels d'offres. Indicateurs : AO ouverts (offres en ligne), personnes dans le funnel, réponses prêtes à envoyer (candidats retenus au bout de leurs entretiens, CV format cabinet prêt en français et en anglais, pas encore envoyés au client), recrues trouvées.
-- « Mes offres » : cliquer une offre ouvre « Mon annonce » ; « N candidatures » ouvre ses candidats ; la colonne « Étape du recrutement » dit où en est chaque offre et « Continuer » ouvre cette étape ; une fois le recrutement terminé, « Voir le rapport » le remplace. Icônes Matching IA et Modifier ; menu « ··· » : voir l'offre, voir le funnel, archiver ou remettre en ligne, supprimer. « Publier sur les réseaux » apparaît si ce service est configuré.
+- « Mes offres » : cliquer une offre ouvre « Mon annonce » ; « N candidatures » ouvre ses candidats ; « Continuer » ouvre l'étape où en est le recrutement ; une fois le recrutement terminé, « Voir le rapport » le remplace. Icônes Matching IA et Modifier ; menu « ··· » : voir l'offre, voir le funnel, archiver ou remettre en ligne, supprimer. « Publier sur les réseaux » apparaît si ce service est configuré.
 
 PUBLIER UNE OFFRE
 - « Publier une offre » : saisie manuelle ou « Import IA / Excel ». Champs : titre, localisation, type de contrat (Mission, Freelance, CDI, CDD), télétravail, TJM ou salaire, compétences, description. « Générer l'annonce » ou « Améliorer l'offre » font rédiger l'IA ; « Bibliothèque » repart d'une offre déjà publiée.

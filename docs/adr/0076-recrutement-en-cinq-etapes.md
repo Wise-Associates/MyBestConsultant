@@ -41,3 +41,10 @@ en quatre lots. Cet ADR décrit le lot 2 ; le lot 1 (indicateurs du tableau de b
 - Le prototype montrait un suivi des e-mails envoyés aux candidats : non repris, la plateforme n'enregistre pas ces envois.
 - À venir : un type d'entretien par étape du funnel et issue KO (lot 3), CV et rapport final (lot 4) ; d'ici là, la
   cinquième étape est la page « Réponse client ».
+
+## Addendum (2026-12-16)
+
+La colonne « Étape du recrutement » de « Mes offres » (point 6) est retirée, à la demande de l'utilisateur. « Continuer »
+ouvre toujours l'étape atteinte et en donne le nom dans son infobulle ; « Voir le rapport » le remplace une fois le
+recrutement terminé. Le calcul de l'étape (`recruitmentProgress`) ne change pas : il sert à ce bouton et au bandeau de
+l'offre.

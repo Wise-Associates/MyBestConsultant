@@ -4,8 +4,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
-  BarChart3, Bell, Building2, ChevronDown, CreditCard, FilePlus2, FileText, FolderOpen, FolderSearch, GitBranch, Inbox, LayoutDashboard, Loader2,
-  MessageSquare, PanelLeftClose, PanelLeftOpen, Radar, UserCog, Users,
+  BellRing, BotMessageSquare, Building2, ChartColumnIncreasing, ChevronDown, CreditCard, FileText, FileUser, FolderHeart, LayoutDashboard, Loader2,
+  Megaphone, PanelLeftClose, PanelLeftOpen, ScrollText, Search, SquareKanban, UserCog, Users,
 } from 'lucide-react'
 import {
   SIDEBAR_COOKIE, recruiterAccountSections, recruiterNavGroups, recruiterSectionOf, type RecruiterSection, type RecruiterSectionKey,
@@ -22,18 +22,19 @@ import { useCvTemplateMenu, type CvTemplateMenu } from './cv-template-menu'
 // (organisation, utilisateurs, abonnement) et la fenêtre « Modèle CV » (2026-12-10), et à côté l'icône qui réduit ou rouvre le menu. Plus étroit : une barre sous la barre du site, qui montre la rubrique courante et ouvre la liste des rubriques.
 // Couleurs du thème du site (var(--color-…)), comme le reste de l'espace recruteur.
 
+// Icônes de la maquette « Icônes de la barre latérale » (demande du 2026-12-16).
 const ICONS: Record<RecruiterSectionKey, ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>> = {
-  publier: FilePlus2,
+  publier: Megaphone,
   dashboard: LayoutDashboard,
-  funnel: GitBranch,
-  ao: Inbox,
-  reporting: BarChart3,
-  vivier: FolderOpen,
-  alertes: Bell,
-  cvtheque: FolderSearch,
-  mbcsearch: Radar,
+  funnel: SquareKanban,
+  ao: ScrollText,
+  reporting: ChartColumnIncreasing,
+  vivier: FolderHeart,
+  alertes: BellRing,
+  cvtheque: FileUser,
+  mbcsearch: Search,
   equipe: Users,
-  interviews: MessageSquare,
+  interviews: BotMessageSquare,
   utilisateurs: UserCog,
   abonnement: CreditCard,
   organisation: Building2,
