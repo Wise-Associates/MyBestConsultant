@@ -12,7 +12,7 @@ import { LocalTime } from '@/components/shared/local-time'
 import { getMatchesAction, refreshPoolMatchingAction, refreshVivierMatchingAction, addToFunnelAction, runApplicationMatchingAction, setMatchReviewAction } from '../matching-actions'
 import type { JobMatchResult } from '@/lib/matching-core'
 import {
-  EMPTY_MATCHING_FILTERS, filterMatches, isFilteringMatches, matchingFiltersFromSearchParams, withMatchingFilters,
+  EMPTY_MATCHING_FILTERS, filterPeople, isFilteringMatches, matchingFiltersFromSearchParams, reviewOf, withMatchingFilters,
   type MatchingFilters, type MatchReviewFilter, type MatchScoreFilter, type MatchSourceFilter,
 } from '@/lib/matching-filters'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewStatus } from '@/lib/match-review'
@@ -22,7 +22,7 @@ import { DEFAULT_WEIGHTS, candidateWeightsKey, mergeOverride, withOverride, type
 import type { ActiveScale } from '@/lib/match-scoring'
 import { ScoringGuide, ScoreCriteriaList } from './score-detail'
 import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
-import { matchProfileHref } from '@/lib/found-people'
+import { PERSON_SOURCE_LABEL, groupByPerson, matchProfileHref, rowToAdd, type MatchPerson, type PersonSource } from '@/lib/found-people'
 import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import { ScoringWeightsButton } from '../scoring-weights-dialog'
 import { CandidateWeightsPanel, JobWeightsPanel } from '../weights-override-panel'
@@ -69,7 +69,16 @@ function scoreColor(s: number) {
 // Trois types : candidature reçue, base candidats de la plateforme, viviers de l'organisation (« Vivier de <nom> » de celui qui a importé le CV, ADR 0066).
 const SOURCE_LABEL: Record<JobMatchResult['source'], string> = { pool: 'Base candidats', vivier: 'Vivier', application: 'Candidature' }
 
-const sourceLabel = (m: JobMatchResult) => m.source === 'vivier' && m.vivierOwner ? `Vivier de ${m.vivierOwner}` : SOURCE_LABEL[m.source]
+const sourceLabel = (m: JobMatchResult) => {
+  const label = m.source === 'vivier' && m.vivierOwner ? `Vivier de ${m.vivierOwner}` : SOURCE_LABEL[m.source]
+  // Profil de MBC Search gardé dans un vivier : compté à part, comme sur « Trouver un candidat ».
+  return m.source === 'vivier' && !m.cvFileId ? `${PERSON_SOURCE_LABEL.mbcSearch} · ${label}` : label
+}
+
+/** Une personne de la liste, avec toutes ses notations (sa source et sa candidature, par exemple). */
+type Person = MatchPerson<JobMatchResult>
+/** Sources du filtre, dans l'ordre et avec les noms de « Trouver un candidat ». */
+const PERSON_SOURCES: PersonSource[] = ['vivier', 'mbcSearch', 'pool', 'application']
 
 // Revue d'une correspondance de la base candidats (ADR 0047) : couleurs des statuts, actions proposées (un statut
 // actif recliqué revient à « Nouveau »).
@@ -181,6 +190,8 @@ export function MatchingClient({
     setSeed(initialMatches)
     setMatches(initialMatches)
   }
+  // Une ligne par personne, comme « Trouver un candidat » : tout ce que la page compte ou liste part de là.
+  const people = groupByPerson(matches)
   // Poids propres aux candidats : mis à jour sur place à l'enregistrement, puis la liste est relue (scores recalculés par le serveur).
   const [candWeights, setCandWeights] = useState(() => jobWeights?.candidates ?? {})
   const rowWeights = (m: JobMatchResult) => withOverride(weights, candWeights[candidateWeightsKey(m)])
@@ -191,8 +202,8 @@ export function MatchingClient({
     ? 'Notation sur vos critères en cours : score de l’offre affiché en attendant'
     : m.criteriaStale ? 'Score calculé sur les anciens critères de l’offre, renotation en cours ou interrompue'
       : `Détail du score indisponible : score calculé ${isCriteriaSummary(m.reason) ? 'sur d’autres critères de l’offre' : 'avant la notation par critères'}`)
-  const pendingCount = matches.filter(m => m.criteriaPending).length
-  const staleCount = matches.filter(m => m.criteriaStale).length
+  const pendingCount = people.filter(p => p.rows.some(m => m.criteriaPending)).length
+  const staleCount = people.filter(p => p.rows.some(m => m.criteriaStale)).length
   /** Raison affichée : la phrase de l'IA, sans le résumé des jugements (lettres pour un score noté sur critères). */
   const reasonOf = (m: JobMatchResult, b: { rest: string } | null) => (b ? b.rest : reasonWithoutCriteria(m.reason))
   /** Le candidat a ses propres poids pour le barème de son score. */
@@ -341,24 +352,27 @@ export function MatchingClient({
     }
     setReviewing(null)
   }
-  const reviewCounts = REVIEW_STATUSES.map(status => ({ status, n: matches.filter(m => m.source === 'pool' && (m.review ?? 'nouveau') === status).length }))
+  const reviewCounts = REVIEW_STATUSES.map(status => ({ status, n: people.filter(p => reviewOf(p) === status).length }))
   const hasPool = matches.some(m => m.source === 'pool')
   const newFromAi = matches.filter(m => m.source === 'pool' && m.origin === 'auto' && (m.review ?? 'nouveau') === 'nouveau').length
 
-  const shown = filterMatches(matches, filters)
+  const shown = filterPeople(people, filters)
   const filtering = isFilteringMatches(filters)
   const types: { source: MatchSourceFilter; label: string; n: number }[] = [
-    { source: 'all', label: 'Toutes les sources', n: matches.length },
-    { source: 'application', label: 'Candidatures', n: matches.filter(m => m.source === 'application').length },
-    { source: 'pool', label: 'Base candidats', n: matches.filter(m => m.source === 'pool').length },
-    { source: 'vivier', label: 'Vivier', n: matches.filter(m => m.source === 'vivier').length },
+    { source: 'all', label: 'Toutes les sources', n: people.length },
+    ...PERSON_SOURCES.map(source => ({ source, label: PERSON_SOURCE_LABEL[source], n: people.filter(p => p.source === source).length })),
+    { source: 'funnel', label: 'Dans le funnel', n: people.filter(p => p.inFunnel).length },
   ]
 
-  function toggle(m: JobMatchResult) {
-    if (m.alreadyInFunnel) return
+  const isSelected = (p: Person) => p.rows.some(m => selected.has(m.id))
+  /** Sélectionne la personne par une seule de ses notations (celle affichée, `m`), ou la retire : jamais deux ajouts au funnel pour elle. */
+  function toggle(p: Person, m: JobMatchResult = p.main) {
+    if (p.inFunnel) return
+    const on = isSelected(p)
     setSelected(prev => {
       const s = new Set(prev)
-      s.has(m.id) ? s.delete(m.id) : s.add(m.id)
+      for (const r of p.rows) s.delete(r.id)
+      if (!on) s.add(rowToAdd(p, m).id)
       return s
     })
   }
@@ -413,12 +427,13 @@ export function MatchingClient({
   }
 
   const keyOf = (m: JobMatchResult) => `${m.source}-${m.id}`
-  // Candidat ouvert dans le panneau de droite ; « Précédent » et « Suivant » suivent la liste filtrée.
-  const openIndex = openKey === null ? -1 : shown.findIndex(m => keyOf(m) === openKey)
+  // Personne ouverte dans le panneau de droite (`openKey` : celle de ses notations qui est affichée) ; « Précédent » et
+  // « Suivant » suivent la liste filtrée.
+  const openIndex = openKey === null ? -1 : shown.findIndex(p => p.rows.some(m => keyOf(m) === openKey))
   const opened = shown[openIndex] ?? null
-  const scoreCounts = (['all', 'match', 'below', 'pending'] as const).map(score => ({ score, n: filterMatches(matches, { ...filters, score }).length }))
+  const scoreCounts = (['all', 'match', 'below', 'pending'] as const).map(score => ({ score, n: filterPeople(people, { ...filters, score }).length }))
   // Histogramme des scores (tranches de 10), dans les réglages : où se situe le seuil de 65 pour cette offre.
-  const histogram = Array.from({ length: 10 }, (_, i) => matches.filter(m => m.score !== null && Math.min(9, Math.floor(m.score / 10)) === i).length)
+  const histogram = Array.from({ length: 10 }, (_, i) => people.filter(p => p.main.score !== null && Math.min(9, Math.floor(p.main.score / 10)) === i).length)
   const histogramPeak = Math.max(1, ...histogram)
   const selectedMatches = matches.filter(m => selected.has(m.id))
   const appliedCriteria = criteria && (criteria.own ?? criteria.general)
@@ -469,12 +484,12 @@ export function MatchingClient({
     </div>
   )
 
-  const checkbox = (m: JobMatchResult) => {
-    const on = selected.has(m.id)
-    return m.alreadyInFunnel ? (
+  const checkbox = (p: Person) => {
+    const on = isSelected(p)
+    return p.inFunnel ? (
       <span title="Déjà dans le funnel" className="w-5 h-5 inline-flex items-center justify-center"><CheckCircle2 className="h-4 w-4" style={{ color: '#047857' }} aria-label="Déjà dans le funnel" /></span>
     ) : (
-      <button type="button" role="checkbox" aria-checked={on} aria-label={`Sélectionner ${m.name}`} onClick={e => { e.stopPropagation(); toggle(m) }}
+      <button type="button" role="checkbox" aria-checked={on} aria-label={`Sélectionner ${p.main.name}`} onClick={e => { e.stopPropagation(); toggle(p) }}
         // Zone de clic plus grande que la case (doigt).
         className={`relative w-5 h-5 rounded-md flex items-center justify-center cursor-pointer before:absolute before:-inset-3 before:content-[''] ${focusRing}`}
         style={{ background: on ? 'var(--color-primary)' : 'transparent', border: `1.5px solid ${on ? 'var(--color-primary)' : 'color-mix(in srgb, var(--color-text) 30%, transparent)'}` }}>
@@ -494,22 +509,26 @@ export function MatchingClient({
     )
   }
 
-  const row = (m: JobMatchResult) => {
+  const row = (p: Person) => {
+    const m = p.main
     const breakdown = m.score != null ? scoreBreakdown(m.reason, rowWeights(m)) : null
     const reasonText = reasonOf(m, breakdown ?? criteriaDetailOf(m))
-    const work = workOf(m)
+    const work = p.rows.map(workOf).find(w => w !== null) ?? null
     const cv = cvHref(m)
+    const pool = p.rows.find(r => r.source === 'pool')
+    // Ajoutée au funnel depuis sa source : le score final de sa candidature, calculé autrement, reste visible à côté.
+    const application = p.rows.find(r => r.source === 'application' && r !== m)
     return (
       <li key={keyOf(m)} onClick={() => setOpenKey(keyOf(m))}
         className="grid grid-cols-[20px_minmax(0,1fr)_auto] lg:grid-cols-[20px_230px_minmax(0,1fr)_132px_44px] items-center gap-x-4 gap-y-1.5 px-4 py-3.5 cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_2.5%,transparent)]"
         // Écartée par le recruteur : gardée dans la liste (le statut se change dans son détail), en retrait.
-        style={{ borderTop: '1px solid var(--color-border)', opacity: m.source === 'pool' && m.review === 'ecarte' ? 0.6 : undefined }}>
-        {checkbox(m)}
+        style={{ borderTop: '1px solid var(--color-border)', opacity: reviewOf(p) === 'ecarte' ? 0.6 : undefined }}>
+        {checkbox(p)}
         <div className="min-w-0">
           <button type="button" onClick={e => { e.stopPropagation(); setOpenKey(keyOf(m)) }} aria-haspopup="dialog"
             className={`block max-w-full truncate text-left text-[15px] font-semibold bg-transparent border-0 p-0 cursor-pointer rounded-sm ${focusRing}`} style={{ color: 'var(--color-text)' }}>{m.name}</button>
-          <p className="text-xs truncate" style={muted}>{sourceLabel(m)}{m.alreadyInFunnel && <span style={{ color: '#047857' }}> · Dans le funnel</span>}</p>
-          {m.source === 'pool' && <span className="flex flex-wrap gap-1 mt-1 empty:hidden"><ReviewChips m={m} reviewEnabled={reviewEnabled} /></span>}
+          <p className="text-xs truncate" style={muted}>{sourceLabel(m)}{p.inFunnel && <span style={{ color: '#047857' }}> · Dans le funnel</span>}</p>
+          {pool && <span className="flex flex-wrap gap-1 mt-1 empty:hidden"><ReviewChips m={pool} reviewEnabled={reviewEnabled} /></span>}
         </div>
         <p className="col-start-2 col-span-2 row-start-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 text-[13px] leading-snug line-clamp-2" style={{ color: 'var(--color-text)' }}>{reasonText}</p>
         <div className="col-start-3 row-start-1 lg:col-start-4 flex flex-col items-end lg:items-start gap-1">
@@ -522,6 +541,7 @@ export function MatchingClient({
             </span>
           ) : !work && <span className="text-[13px]" style={muted}>Non noté</span>}
           {work && <WorkBadge work={work} short />}
+          {application && application.score !== null && <span className="text-xs whitespace-nowrap" style={muted}>Score final <span className="tabular-nums">{application.score}</span></span>}
           {m.score == null && !work && canRun(m) && runButton(m)}
           {ownWeights(m, breakdown) && <OwnWeightsBadge />}
         </div>
@@ -536,7 +556,8 @@ export function MatchingClient({
   }
 
   // Détail d'un candidat (clic sur sa ligne) : score critère par critère, ses propres réglages, revue, CV et fiche.
-  const detail = (m: JobMatchResult) => {
+  const detail = (p: Person) => {
+    const m = p.rows.find(r => keyOf(r) === openKey) ?? p.main
     const breakdown = m.score != null ? scoreBreakdown(m.reason, rowWeights(m)) : null
     const criteriaDetail = breakdown ? null : criteriaDetailOf(m)
     const reasonText = reasonOf(m, breakdown ?? criteriaDetail)
@@ -545,7 +566,7 @@ export function MatchingClient({
     const profile = matchProfileHref(m)
     const iconButton = `h-10 w-10 rounded-[10px] inline-flex items-center justify-center bg-transparent border-0 cursor-pointer disabled:opacity-30 disabled:cursor-default hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] ${focusRing}`
     const step = (to: number, label: string, icon: ReactNode) => (
-      <button type="button" disabled={!shown[to]} onClick={() => setOpenKey(keyOf(shown[to]))} aria-label={label} title={label} className={iconButton}>{icon}</button>
+      <button type="button" disabled={!shown[to]} onClick={() => setOpenKey(keyOf(shown[to].main))} aria-label={label} title={label} className={iconButton}>{icon}</button>
     )
     return (
       <div className="min-h-full flex flex-col">
@@ -560,10 +581,24 @@ export function MatchingClient({
             <SheetTitle style={{ color: 'var(--color-text)', fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>{m.name}</SheetTitle>
             {m.email && <p className="text-[13px] wrap-break-word" style={muted}>{m.email}</p>}
             <p className="flex flex-wrap items-center gap-1.5 text-[13px] mt-1" style={muted}>
-              {sourceLabel(m)}{m.alreadyInFunnel && <span style={{ color: '#047857' }}>· Dans le funnel</span>}
+              {sourceLabel(m)}{p.inFunnel && <span style={{ color: '#047857' }}>· Dans le funnel</span>}
               <ReviewChips m={m} reviewEnabled={reviewEnabled} />
             </p>
           </div>
+          {p.rows.length > 1 && (
+            <div role="group" aria-label={`Notations de ${p.main.name}`} className="flex flex-wrap gap-1.5">
+              {p.rows.map(r => {
+                const on = r === m
+                return (
+                  <button key={keyOf(r)} type="button" aria-pressed={on} onClick={() => setOpenKey(keyOf(r))}
+                    className={`min-h-9 px-3 py-1 rounded-[10px] inline-flex items-center gap-1.5 text-left text-[13px] font-semibold cursor-pointer transition-colors ${focusRing}`}
+                    style={on ? { background: 'var(--color-text)', color: 'var(--color-surface)', border: '1px solid var(--color-text)' } : plain}>
+                    {r.source === 'application' ? 'Candidature, score final' : sourceLabel(r)} <span className="tabular-nums font-normal" style={{ opacity: 0.75 }}>{r.score ?? 'non noté'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {m.score != null ? (
             <p className="flex items-baseline gap-2 flex-wrap">
               <span className="font-bold tabular-nums" style={{ color: 'var(--color-text)', fontSize: 32, lineHeight: 1, letterSpacing: '-0.02em' }}>{m.score}</span>
@@ -609,10 +644,10 @@ export function MatchingClient({
         <div className="sticky bottom-0 p-4 flex flex-wrap gap-2" style={{ background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
           {cv && <a href={cv} target="_blank" rel="noopener noreferrer" className={button} style={plain}><FileText className="h-4 w-4" aria-hidden />Voir le CV</a>}
           {profile && <a href={profile} target="_blank" rel="noopener noreferrer" className={button} style={plain}>Fiche candidat <ExternalLink className="h-3 w-3" aria-hidden /></a>}
-          {!m.alreadyInFunnel && (
-            <button type="button" onClick={() => toggle(m)} aria-pressed={selected.has(m.id)} className={`${button} flex-1 whitespace-nowrap`}
-              style={selected.has(m.id) ? plain : { background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
-              {selected.has(m.id) ? <><Check className="h-4 w-4" aria-hidden />Sélectionné</> : 'Sélectionner'}
+          {!p.inFunnel && (
+            <button type="button" onClick={() => toggle(p, m)} aria-pressed={isSelected(p)} className={`${button} flex-1 whitespace-nowrap`}
+              style={isSelected(p) ? plain : { background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
+              {isSelected(p) ? <><Check className="h-4 w-4" aria-hidden />Sélectionné</> : 'Sélectionner'}
             </button>
           )}
         </div>
@@ -699,7 +734,7 @@ export function MatchingClient({
                   <input type="search" value={filters.q} onChange={e => update({ q: e.target.value })}
                     placeholder="Nom, e-mail, ville, compétence…" className={`${field} w-full pl-9 font-normal text-sm`} style={fieldStyle} />
                 </label>
-                <select aria-label="Type de candidat" value={filters.source} onChange={e => update({ source: e.target.value as MatchSourceFilter })} className={field} style={fieldStyle}>
+                <select aria-label="Source des candidats" value={filters.source} onChange={e => update({ source: e.target.value as MatchSourceFilter })} className={field} style={fieldStyle}>
                   {types.map(t => <option key={t.source} value={t.source}>{t.label} ({t.n})</option>)}
                 </select>
                 {reviewEnabled && hasPool && (
@@ -717,7 +752,7 @@ export function MatchingClient({
               )}
               {filtering && (
                 <p className="mb-3 text-[13px] flex items-center gap-2 flex-wrap" style={muted}>
-                  {plural(shown.length, 'candidat')} sur {matches.length}
+                  {plural(shown.length, 'candidat')} sur {people.length}
                   <button type="button" onClick={() => update(EMPTY_MATCHING_FILTERS)} className={`font-semibold underline cursor-pointer rounded-sm ${focusRing}`} style={{ color: 'var(--color-text)' }}>
                     Réinitialiser les filtres
                   </button>

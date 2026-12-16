@@ -1,10 +1,10 @@
 import type { JobMatchResult } from './matching-core'
 import { SOURCING_MIN_SCORE } from './sourcing-rules'
 
-// Étape « Trouver un candidat » d'un recrutement (demande du 2026-12-15) : combien de personnes l'IA a trouvées pour
-// l'offre, d'où elles viennent et les meilleures. Mêmes lignes et mêmes scores que l'étape « Analyser » (getJobMatches),
-// mais une personne y compte une fois : sur « Analyser », une personne ajoutée au funnel a deux lignes (sa source et sa
-// candidature). Règles pures, testées dans found-people.test.ts.
+// Personnes trouvées pour une offre. getJobMatches donne une ligne par notation : une personne ajoutée au funnel en a deux
+// (sa source et sa candidature), une personne dont deux recruteurs ont importé le CV aussi. `groupByPerson` les réunit, pour
+// que « Trouver un candidat » (demande du 2026-12-15), « Analyser » et le rapport donnent les mêmes nombres (2026-12-16 :
+// « Analyser » comptait les lignes). Règles pures, testées dans found-people.test.ts.
 
 /** « Plus de 90 % de matching » : à appeler en premier. */
 export const TOP_MATCH_SCORE = 90
@@ -16,6 +16,16 @@ export const PERSON_SOURCE_LABEL: Record<PersonSource, string> = {
   vivier: 'Mon vivier', mbcSearch: 'MBC Search', pool: 'Base candidats', application: 'Candidatures reçues',
 }
 type Row = Pick<JobMatchResult, 'source' | 'id' | 'candidateId' | 'applicationId' | 'name' | 'email' | 'score' | 'cvFileId' | 'alreadyInFunnel'>
+
+/** Une personne et toutes ses notations pour l'offre. */
+export interface MatchPerson<T extends Row = Row> {
+  /** Notation qui représente la personne : son score et sa source sont ceux affichés et comptés. */
+  main: T
+  /** Toutes ses notations, la principale d'abord. */
+  rows: T[]
+  source: PersonSource
+  inFunnel: boolean
+}
 
 export interface FoundPerson {
   id: string; name: string; source: PersonSource
@@ -47,26 +57,39 @@ const sourceOf = (m: Row): PersonSource => (m.source === 'vivier' && !m.cvFileId
 /** Source retenue pour une personne trouvée plusieurs fois : son vivier d'abord, sa candidature en dernier. */
 const SOURCE_RANK: Record<PersonSource, number> = { vivier: 0, mbcSearch: 1, pool: 2, application: 3 }
 
-export function foundPeople(matches: Row[]): FoundPeople {
+/** Une entrée par personne, meilleur score d'abord. */
+export function groupByPerson<T extends Row>(matches: T[]): MatchPerson<T>[] {
   // Même personne : même candidat, ou même adresse (CV d'un vivier, qui n'a pas de compte).
   const candidateByEmail = new Map(matches.flatMap(m => (m.candidateId && m.email ? [[m.email.toLowerCase(), m.candidateId] as const] : [])))
-  const keyOf = (m: Row) => {
+  const keyOf = (m: T) => {
     const email = m.email.toLowerCase()
     return m.candidateId ?? candidateByEmail.get(email) ?? (email || m.id)
   }
-  const groups = new Map<string, Row[]>()
+  const groups = new Map<string, T[]>()
   for (const m of matches) groups.set(keyOf(m), [...(groups.get(keyOf(m)) ?? []), m])
 
-  const people = [...groups.values()].map((rows): FoundPerson => {
-    const [main, ...others] = [...rows].sort((a, b) => SOURCE_RANK[sourceOf(a)] - SOURCE_RANK[sourceOf(b)])
-    return {
-      id: main.id, name: main.name, source: sourceOf(main),
-      // Score du matching (CV comparé à l'annonce) ; celui de la candidature seulement s'il n'y en a pas d'autre.
-      score: main.score ?? others.find(o => o.score !== null)?.score ?? null,
-      inFunnel: rows.some(r => r.source === 'application' || r.alreadyInFunnel),
-      href: matchProfileHref(main),
-    }
-  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+  const points = (m: T) => m.score ?? -1
+  return [...groups.values()].map((group): MatchPerson<T> => {
+    // Score du matching (CV comparé à l'annonce) ; celui de la candidature seulement s'il n'y en a pas d'autre. Une
+    // candidature pas encore notée ne représente jamais une personne qui a un score.
+    const rows = [...group].sort((a, b) =>
+      Number(a.score === null) - Number(b.score === null) || SOURCE_RANK[sourceOf(a)] - SOURCE_RANK[sourceOf(b)] || points(b) - points(a))
+    return { main: rows[0], rows, source: sourceOf(rows[0]), inFunnel: rows.some(r => r.source === 'application' || r.alreadyInFunnel) }
+  }).sort((a, b) => points(b.main) - points(a.main))
+}
+
+/**
+ * Notation par laquelle une personne s'ajoute au funnel : celle affichée (`shown`), sinon une autre qui a un CV. Un profil
+ * gardé depuis MBC Search n'en a pas, et l'ajout le refuse (resolveCandidateFromVivier).
+ */
+export function rowToAdd<T extends Row>(p: MatchPerson<T>, shown: T = p.main): T {
+  return shown.cvFileId ? shown : p.rows.find(r => r.cvFileId) ?? shown
+}
+
+export function foundPeople(matches: Row[]): FoundPeople {
+  const people = groupByPerson(matches).map(({ main, source, inFunnel }): FoundPerson => ({
+    id: main.id, name: main.name, source, score: main.score, inFunnel, href: matchProfileHref(main),
+  }))
 
   const bySource: Record<PersonSource, number> = { vivier: 0, mbcSearch: 0, pool: 0, application: 0 }
   for (const p of people) bySource[p.source]++
