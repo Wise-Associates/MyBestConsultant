@@ -2,14 +2,36 @@ import Link from 'next/link'
 import { createAdminClient } from '@/lib/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@/lib/appwrite/config'
 import { listAllDocuments } from '@/lib/appwrite/list-all'
+import { STANDARD_DAILY_QUOTAS } from '@/lib/plans'
 import { requireAdmin } from '@/lib/appwrite/auth'
-import { listSuspendedTenantIds } from '@/lib/appwrite/tenant-details'
+import { isTenantDetailsConfigured, listOrganisationSettings, listSuspendedTenantIds } from '@/lib/appwrite/tenant-details'
 import { Query } from 'node-appwrite'
 import { Building2, Users, Briefcase, Calendar, ExternalLink } from 'lucide-react'
+import { ClientLookupToggle } from './client-lookup-toggle'
 import { CreateTenantDialog } from './create-tenant-dialog'
+import { RewriteLimitInput } from './rewrite-limit-input'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 
 export const dynamic = 'force-dynamic'
+
+const COLUMNS: { label: string; className?: string; hint?: string }[] = [
+  { label: 'Entreprise' },
+  { label: 'Slug', className: 'px-6 hidden xl:table-cell' },
+  { label: 'Recruteurs', className: 'px-6 hidden md:table-cell' },
+  { label: 'Offres', className: 'px-6 hidden md:table-cell' },
+  {
+    label: 'Fiche client AO',
+    className: 'px-2 md:px-6',
+    hint: 'Sur la page d’un appel d’offres : société et contacts du client chez Apollo (5 crédits au plus par recherche, sans limite par jour) et e-mail de prise de contact, écrit au nom de Wise Associates.',
+  },
+  {
+    label: 'Rédactions IA / jour',
+    className: 'px-6 hidden md:table-cell',
+    hint: `« Préparer la publication » d’un appel d’offres : versions rédigées par l’IA chaque jour. Vide : le nombre de la formule (${STANDARD_DAILY_QUOTAS.aoRewrite} en standard).`,
+  },
+  { label: 'Créé le', className: 'px-6 hidden xl:table-cell' },
+  { label: '', className: 'px-4 md:px-6' },
+]
 
 export default async function AdminTenantsPage() {
   await requireAdmin()
@@ -17,12 +39,13 @@ export default async function AdminTenantsPage() {
 
   // Toutes les organisations, recruteurs et offres (lus par pages : la liste s'arrêtait à 100 organisations, les comptes à
   // 200 recruteurs et offres). Champs utiles seulement.
-  const [tenants, users, jobs, suspended] = await Promise.all([
+  const [tenants, users, jobs, suspended, settings] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.TENANTS, [Query.orderDesc('$createdAt'), Query.select(['$id', '$createdAt', 'name', 'slug'])]),
     listAllDocuments(databases, DB_ID, COLLECTIONS.USERS, [Query.equal('role', 'recruiter'), Query.select(['$id', 'tenantId'])]),
     listAllDocuments(databases, DB_ID, COLLECTIONS.JOBS, [Query.select(['$id', 'tenantId', 'isActive'])]),
     // Suspension de la fiche (ADR 0073), pas le statut d'abonnement « suspended » (aussi un gel de facturation).
     listSuspendedTenantIds(),
+    listOrganisationSettings(),
   ])
 
   const jobsByTenant = new Map<string, number>()
@@ -33,6 +56,7 @@ export default async function AdminTenantsPage() {
     if (u.tenantId) recruitersByTenant.set(u.tenantId as string, (recruitersByTenant.get(u.tenantId as string) ?? 0) + 1)
   }
 
+  const detailsEnabled = isTenantDetailsConfigured()
   const STATS = [
     { label: 'Entreprises',    value: tenants.length,                              icon: Building2, accent: '#3b82f6' },
     { label: 'Recruteurs',     value: users.length,                                icon: Users,     accent: '#8b5cf6' },
@@ -64,7 +88,7 @@ export default async function AdminTenantsPage() {
       </div>
 
       {/* Table */}
-      <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
+      <div className="rounded-2xl overflow-x-auto" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
         <div className="px-6 py-4 flex items-center justify-between" style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
           <h2 className="font-semibold text-sm text-white">Tous les espaces clients</h2>
           <span className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>{tenants.length} résultats</span>
@@ -72,10 +96,10 @@ export default async function AdminTenantsPage() {
         <table className="w-full text-sm">
           <thead>
             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              {['Entreprise', 'Slug', 'Recruteurs', 'Offres', 'Créé le', ''].map((h, i) => (
-                <th key={i} className={`text-left px-6 py-3 text-xs font-medium ${i >= 4 ? (i === 4 ? 'hidden lg:table-cell' : '') : i >= 1 ? 'hidden md:table-cell' : ''}`}
+              {COLUMNS.map(c => (
+                <th key={c.label} title={c.hint} className={`text-left py-3 text-xs font-medium ${c.className ?? 'px-6'}`}
                   style={{ color: 'rgba(255,255,255,0.3)' }}>
-                  {h}
+                  {c.label}
                 </th>
               ))}
             </tr>
@@ -83,7 +107,7 @@ export default async function AdminTenantsPage() {
           <tbody>
             {tenants.length === 0 ? (
               <tr>
-                <td colSpan={6} className="text-center py-20" style={{ color: 'rgba(255,255,255,0.25)' }}>
+                <td colSpan={COLUMNS.length} className="text-center py-20" style={{ color: 'rgba(255,255,255,0.25)' }}>
                   <Building2 className="h-10 w-10 mx-auto mb-3 opacity-20" />
                   <p>Aucune entreprise enregistrée</p>
                 </td>
@@ -105,7 +129,7 @@ export default async function AdminTenantsPage() {
                     )}
                   </Link>
                 </td>
-                <td className="px-4 py-4 hidden md:table-cell">
+                <td className="px-4 py-4 hidden xl:table-cell">
                   <code className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)' }}>
                     {t.slug as string}
                   </code>
@@ -122,7 +146,13 @@ export default async function AdminTenantsPage() {
                     {jobsByTenant.get(t.$id) ?? 0}
                   </span>
                 </td>
-                <td className="px-4 py-4 hidden lg:table-cell">
+                <td className="px-2 md:px-6 py-4">
+                  <ClientLookupToggle tenantId={t.$id} name={String(t.name ?? '') || t.$id} initialEnabled={settings.get(t.$id)?.aoClientLookup ?? false} disabled={!detailsEnabled} />
+                </td>
+                <td className="px-6 py-4 hidden md:table-cell">
+                  <RewriteLimitInput tenantId={t.$id} name={String(t.name ?? '') || t.$id} initialLimit={settings.get(t.$id)?.aoRewritePerDay ?? null} disabled={!detailsEnabled} />
+                </td>
+                <td className="px-4 py-4 hidden xl:table-cell">
                   <span className="flex items-center gap-1.5 text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
                     <Calendar className="h-3.5 w-3.5" />
                     {new Date(t.$createdAt as string).toLocaleDateString('fr-FR')}

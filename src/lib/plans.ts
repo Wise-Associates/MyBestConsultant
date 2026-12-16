@@ -42,7 +42,7 @@ const NOT_INCLUDED: Record<Feature, string> = {
 }
 
 /** Quotas du jour (UTC) d'une organisation ; les plafonds pour toutes les organisations restent dans chaque module. */
-export const DAILY_QUOTAS = ['mbcSearch', 'mbcReveal', 'mbcPhone', 'cvExport', 'aoSourcing', 'aoRewrite', 'aoRetry', 'aoClient', 'vivierMatching', 'vivierImport', 'interviewAi'] as const
+export const DAILY_QUOTAS = ['mbcSearch', 'mbcReveal', 'mbcPhone', 'cvExport', 'aoSourcing', 'aoRewrite', 'aoRetry', 'vivierMatching', 'vivierImport', 'interviewAi'] as const
 export type DailyQuota = (typeof DAILY_QUOTAS)[number]
 
 /** Nom affiché de chaque quota du jour (offre sur mesure : page Abonnement, admin). */
@@ -54,7 +54,6 @@ export const DAILY_QUOTA_LABEL: Record<DailyQuota, string> = {
   aoSourcing: 'Recherches de candidats sur un AO',
   aoRewrite: 'Rédactions d\'AO par l\'IA',
   aoRetry: 'Relances d\'e-mails AO',
-  aoClient: 'Recherches du client d\'un AO (Apollo)',
   vivierMatching: 'CV du vivier comparés aux offres',
   vivierImport: 'CV importés dans les viviers',
   interviewAi: 'Analyses IA (entretiens et screening)',
@@ -78,10 +77,9 @@ export interface Entitlements {
  * `vivierImport` (2026-12-08, ADR 0067) : chaque CV importé dans un vivier coûte au moins deux appels d'IA (profil,
  * classification), créés en arrière-plan par la file ; sans borne, une inscription libre pourrait en faire traiter des
  * milliers aux frais de la plateforme.
- * `aoClient` (2026-12-16, ADR 0080) : 5 crédits Apollo au plus par recherche.
  */
 export const STANDARD_DAILY_QUOTAS: Readonly<Record<DailyQuota, number>> = {
-  mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, aoClient: 30, vivierMatching: 200, vivierImport: 300,
+  mbcSearch: 300, mbcReveal: 100, mbcPhone: 20, cvExport: 20, aoSourcing: 20, aoRewrite: 30, aoRetry: 30, vivierMatching: 200, vivierImport: 300,
   interviewAi: 500,
 }
 
@@ -98,15 +96,12 @@ export const STANDARD_ENTITLEMENTS: Readonly<Entitlements> = {
 }
 
 /**
- * Formule gratuite, ou formule payée qui ne l'est plus : les mêmes droits, sauf moins de recherches du client d'un AO
- * (ADR 0080 : crédits Apollo, l'inscription est libre) et le téléphone de MBC Search, réservé aux
+ * Formule gratuite, ou formule payée qui ne l'est plus : les mêmes droits, sauf le téléphone de MBC Search, réservé aux
  * formules payées (demande du 2026-11-17, ADR 0042 : jusqu'à 8 crédits Apollo par numéro, l'inscription est libre).
  */
 export const UNPAID_ENTITLEMENTS: Readonly<Entitlements> = {
   ...STANDARD_ENTITLEMENTS,
   features: { ...STANDARD_ENTITLEMENTS.features, mbcPhone: false },
-  // Plafond commun de 200 recherches par jour : à 30 chacune, sept inscriptions gratuites le prendraient aux clients.
-  dailyQuotas: { ...STANDARD_DAILY_QUOTAS, aoClient: 5 },
 }
 
 /** Formules payées, dont les anciennes formules de l'admin (« custom » sans conditions lues : droits standard). */

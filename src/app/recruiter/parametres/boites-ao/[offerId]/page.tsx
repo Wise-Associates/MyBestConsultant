@@ -1,8 +1,10 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/appwrite/auth'
+import { readTenantDetails } from '@/lib/appwrite/tenant-details'
 import type { AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import { filtersFromSearchParams, listSizeFromSearchParams, listToSearchParams, type AoOfferRow } from '@/lib/ao/filters'
+import { WISE_PRESENTATION } from '@/lib/ao/client-email-presentation'
 import { isClientLookupConfigured } from '@/lib/ao/client-lookup/service'
 import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platform-view'
 import type { TrackingStep } from '@/lib/ao/tracking'
@@ -70,6 +72,14 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
   } catch (err) {
     console.error('AO: recruteur affecté illisible', user.tenantId, offerId, err instanceof Error ? err.message : err)
   }
+  // Fiche du client chez Apollo et e-mail proposé : ouverts par l'admin à l'organisation (ADR 0080). Lu à part, son échec
+  // n'empêche pas d'afficher l'offre (les deux sont alors masqués ; la route de la fiche refait ce contrôle).
+  let clientLookup = false
+  try {
+    clientLookup = (await readTenantDetails(user.tenantId)).aoClientLookup
+  } catch (err) {
+    console.error('AO: réglages de l\'organisation illisibles, fiche du client masquée', user.tenantId, err instanceof Error ? err.message : err)
+  }
   const assignOffer = assignRecruiterAoOffer.bind(null, row.$id)
   return (
     <AoOfferPage
@@ -88,7 +98,7 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
       }}
       paths={{
         list: '/recruiter/parametres/boites-ao', originalApi: '/api/recruiter/ao/original', jobs: '/recruiter/annonces',
-        clientApi: isClientLookupConfigured() ? '/api/recruiter/ao/client' : undefined,
+        clientApi: clientLookup && isClientLookupConfigured() ? '/api/recruiter/ao/client' : undefined,
       }}
       copy={{
         title: 'Appels d’offres',
@@ -96,6 +106,7 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
         // ?offre=<id> : le tableau de bord fait défiler « Mes offres » jusqu'à cette offre (jobs-list-client.tsx).
         social: { href: '/recruiter/dashboard', label: 'Republier depuis le tableau de bord', jobParam: 'offre' },
       }}
+      clientEmailSender={clientLookup ? { name: `${user.firstName} ${user.lastName}`.trim(), presentation: WISE_PRESENTATION } : undefined}
       stickyTop={RECRUITER_NAVBAR_HEIGHT}
     />
   )

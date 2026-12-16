@@ -14,7 +14,8 @@ import type { AoOfferFields } from './types'
  * Rédactions par l'IA demandées par les recruteurs, par jour (UTC) : par organisation, et pour toutes ensemble (l'admin
  * n'est pas compté). L'IA est aux frais de la plateforme et l'inscription est libre.
  */
-// `perOrganisation` : quota des formules standard (plans.ts) ; une offre sur mesure peut le changer (Entitlements.dailyQuotas).
+// `perOrganisation` : quota des formules standard (plans.ts) ; une offre sur mesure (Entitlements.dailyQuotas) ou
+// l'admin (organisation-settings.ts) peut le changer.
 export const AO_PUBLICATION_AI_DAILY_LIMITS = { perOrganisation: STANDARD_DAILY_QUOTAS.aoRewrite, allOrganisations: 300 } as const
 
 /** Raisons affichées dans la phrase « L'IA n'a pas rédigé cette version (…) » du panneau. */

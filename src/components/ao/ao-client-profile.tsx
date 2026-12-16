@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, Building2, ExternalLink, Globe, Loader2, Mail, MapPin, Phone, RefreshCw, Search, Sparkles } from 'lucide-react'
+import { AlertTriangle, Building2, ExternalLink, Globe, Loader2, MapPin, Phone, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { Skeleton, SkeletonRegion } from '@/components/shared/skeleton'
 import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import {
   MAX_CREDITS, canRefresh, formatRevenue, industryLabel, sameCompanyName, type ClientCompany, type ClientContact, type ClientLookup, type ClientLookupResponse,
 } from '@/lib/ao/client-lookup/rules'
 import { fieldLabel, formatDay, secondaryButton } from '@/app/admin/candidats/labels'
+import { ClientEmailLink, type ClientEmailProposal } from './client-email'
 
 // Section « Client » de la page d'un AO (ADR 0080) : société et contacts trouvés chez Apollo d'après ce que l'IA lit dans
 // l'AO. La fiche enregistrée est relue à l'ouverture (sans frais) ; sans fiche, la recherche part seule.
@@ -24,7 +25,7 @@ const POLL_TRIES = 36
 const muted = { color: 'var(--admin-fg-muted)' }
 const link = 'inline-flex items-center gap-1.5 hover:underline break-all'
 
-export function AoClientProfile({ offerId, api }: { offerId: string; api: string }) {
+export function AoClientProfile({ offerId, api, proposal }: { offerId: string; api: string; proposal?: ClientEmailProposal }) {
   const [answer, setAnswer] = useState<ClientLookupResponse>({})
   const [phase, setPhase] = useState<'reading' | 'searching' | 'idle'>('reading')
   const url = `${api}/${encodeURIComponent(offerId)}`
@@ -115,12 +116,12 @@ export function AoClientProfile({ offerId, api }: { offerId: string; api: string
           </div>
         </SkeletonRegion>
       )}
-      {lookup && <Result lookup={lookup} />}
+      {lookup && <Result lookup={lookup} proposal={proposal} />}
     </section>
   )
 }
 
-function Result({ lookup }: { lookup: ClientLookup }) {
+function Result({ lookup, proposal }: { lookup: ClientLookup; proposal?: ClientEmailProposal }) {
   const { company, endClient, contacts, notes, warning } = lookup
   return (
     <div className="mt-2 space-y-3">
@@ -142,7 +143,7 @@ function Result({ lookup }: { lookup: ClientLookup }) {
         </div>
         {contacts.length > 0 && (
           <ul aria-label="Contacts du client" className="space-y-3">
-            {contacts.map(c => <Contact key={c.id} contact={c} companyName={company?.name ?? ''} />)}
+            {contacts.map(c => <Contact key={c.id} contact={c} companyName={company?.name ?? ''} proposal={proposal} />)}
           </ul>
         )}
       </div>
@@ -184,7 +185,7 @@ function Company({ company: c, label }: { company: ClientCompany; label: string 
   )
 }
 
-function Contact({ contact: c, companyName }: { contact: ClientContact; companyName: string }) {
+function Contact({ contact: c, companyName, proposal }: { contact: ClientContact; companyName: string; proposal?: ClientEmailProposal }) {
   // Employeur dit seulement s'il n'est pas le client : la personne a pu changer de société.
   const elsewhere = c.company && !(companyName && sameCompanyName(c.company, companyName)) ? c.company : ''
   return (
@@ -196,9 +197,10 @@ function Contact({ contact: c, companyName }: { contact: ClientContact; companyN
         {c.origin === 'email' ? 'Interlocuteur de l’e-mail' : `Choisi par l’IA${c.reason ? ` : ${c.reason}` : ''}`}
       </p>
       <div className="mt-2 space-y-0.5">
-        {/* Lien seulement pour une adresse simple (comme « Contact client ») : pas de destinataire caché. */}
+        {/* Lien seulement pour une adresse simple (comme « Contact client ») : pas de destinataire caché. L'adresse écrite dans
+            l'AO n'a pas de statut Apollo (engine.ts) : toute autre vient d'Apollo. */}
         {PLAIN_EMAIL.test(c.email)
-          ? <p><a href={`mailto:${c.email}`} className={link}><Mail size={13} aria-hidden className="shrink-0" />{c.email}</a>{c.emailStatus === 'verified' && <span className="text-xs" style={muted}> vérifié</span>}</p>
+          ? <p><ClientEmailLink email={c.email} name={c.name} fromApollo={c.origin === 'ai' || c.emailStatus !== ''} proposal={proposal} />{c.emailStatus === 'verified' && <span className="text-xs" style={muted}> vérifié</span>}</p>
           : <p className="text-xs" style={muted}>E-mail professionnel inconnu d’Apollo</p>}
         {c.linkedinUrl && <p><External href={c.linkedinUrl}>LinkedIn<span className="sr-only"> de {c.name}</span></External></p>}
         {c.location && <p className="text-xs" style={muted}>{c.location}</p>}

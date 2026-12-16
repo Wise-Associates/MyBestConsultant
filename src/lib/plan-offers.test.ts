@@ -60,6 +60,12 @@ describe('offre lue et appliquée', () => {
     assert.equal(offer.terms.features.mbcSearch, false)
   })
 
+  it('relit une offre enregistrée avec un quota retiré depuis (recherches du client d\'un AO, 2026-12-16), ignoré', () => {
+    const offer = offerOf({ ...stored(), quotasJson: '{"mbcSearch":200,"aoClient":30}' })
+    assert.equal(offer?.terms.dailyQuotas.mbcSearch, 200)
+    assert.equal('aoClient' in offer!.terms.dailyQuotas, false)
+  })
+
   it('enregistre à l\'acceptation les conditions facturées, en entier', () => {
     const offer = offerOf(stored())!
     const doc = acceptedDocument(offer, { acceptedAt: NOW.toISOString(), acceptedBy: 'u1', stripeSubscriptionId: 'sub_1' })
