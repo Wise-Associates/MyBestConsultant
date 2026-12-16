@@ -17,7 +17,9 @@ async function extractCVText(cvFileId: string, bucketId: string): Promise<string
     const { storage } = createAdminClient()
     const bytes = await storage.getFileDownload(bucketId, cvFileId)
     return await cvProfileTextFromBuffer(Buffer.from(bytes))
-  } catch {
+  } catch (err) {
+    // Profil non pré-rempli : le dépôt du CV n'en dépend pas. Raison dans le journal (sans le contenu du CV).
+    console.warn('[cv-profile] lecture du CV impossible :', err instanceof Error ? err.message : err, cvFileId)
     return ''
   }
 }
