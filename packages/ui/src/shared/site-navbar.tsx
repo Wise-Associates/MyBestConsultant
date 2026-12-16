@@ -2,6 +2,7 @@ import { getViewer } from '@mbc/core/appwrite/auth'
 import { getSiteConfig, getLayoutConfig } from '@mbc/core/site-config'
 import { SiteNavbarClient } from './site-navbar-client'
 import { countUnreadForUser } from '@mbc/core/support'
+import { currentZone } from '@mbc/core/site-zone'
 import type { UserRole } from '@mbc/core/types'
 
 const NAV_BY_ROLE: Record<UserRole, { label: string; href: string }[]> = {
@@ -25,6 +26,9 @@ const NAV_BY_ROLE: Record<UserRole, { label: string; href: string }[]> = {
   ],
 }
 
+/** Barre d'app pour un visiteur (connexion, inscription, offres). */
+const APP_VISITOR_NAV = [{ label: 'Offres', href: '/jobs' }]
+
 export async function SiteNavbar() {
   const [user, config, layout] = await Promise.all([
     getViewer(),
@@ -36,7 +40,7 @@ export async function SiteNavbar() {
 
   // The role-specific links above are app navigation (dashboard shortcuts), not site
   // content — the rest of the menu is entirely admin-managed from /admin/pages so any
-  // page (code-defined or created through the CMS) can be added without a code change.
+  // page (code-defined or created through the CMS) can be added without a code change (www only, see navLinks below).
   const roleLinks = user ? (NAV_BY_ROLE[user.role] ?? []) : []
   const roleHrefs = new Set(roleLinks.map(l => l.href))
   const managedLinks = layout.header.navLinks.filter(l => !roleHrefs.has(l.href))
@@ -45,7 +49,11 @@ export async function SiteNavbar() {
   // « MBC Agency » (cabinet de conseil en recrutement, demande du 2026-11-16) : de même, en fin de menu, sauf si l'admin
   // l'a déjà placé dans le menu géré.
   const agencyLink = managedLinks.some(l => l.href === '/mbc-agency') ? [] : [{ label: 'MBC Agency', href: '/mbc-agency' }]
-  const navLinks = [...roleLinks, ...employersLink, ...managedLinks, ...agencyLink]
+  // Sur app, seulement la navigation des espaces (demande du 2026-12-16) : les pages du site public, menu géré en admin
+  // compris, sont sur www et feraient quitter l'application. Le logo y ramène.
+  const navLinks = currentZone() === 'app'
+    ? (user ? roleLinks : APP_VISITOR_NAV)
+    : [...roleLinks, ...employersLink, ...managedLinks, ...agencyLink]
 
   return (
     <SiteNavbarClient
