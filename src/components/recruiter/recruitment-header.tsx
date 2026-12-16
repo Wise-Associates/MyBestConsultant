@@ -30,7 +30,7 @@ export function offerHeader(job: Job, now = new Date()): OfferHeader {
   }
 }
 
-export function RecruitmentHeader({ offer, current, progress, width, actions, metaExtra }: {
+export function RecruitmentHeader({ offer, current, progress, width, actions }: {
   offer: OfferHeader
   current: RecruitmentStepKey
   /** null : candidatures illisibles ; la barre reste, sans dire ce qui est fait. */
@@ -38,8 +38,6 @@ export function RecruitmentHeader({ offer, current, progress, width, actions, me
   /** Largeur et marges du contenu de la page (mêmes classes que lui). */
   width: string
   actions?: ReactNode
-  /** Complément de la ligne de l'offre (funnel : « Colonnes : … · gérer »). */
-  metaExtra?: ReactNode
 }) {
   const badge = STATE_BADGES[offer.state]
   // Recrutement terminé : son rapport, depuis chaque étape. Sur la dernière, le bandeau du bas le propose déjà en grand.
@@ -62,10 +60,9 @@ export function RecruitmentHeader({ offer, current, progress, width, actions, me
               <h1 style={{ color: 'var(--hero-fg)', fontWeight: 300, fontSize: '1.5rem', lineHeight: 1.3 }}>{offer.title}</h1>
               <span className="h-6 px-2.5 rounded-full inline-flex items-center text-xs font-semibold" style={badge.style}>{badge.label}</span>
             </div>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{offer.meta}{metaExtra && <> · {metaExtra}</>}</p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--hero-fg-muted)' }}>{offer.meta}</p>
           </div>
-          {/* relative : sur mobile, le panneau « Statistiques » du funnel s’ouvre sous les boutons, à leur largeur. */}
-          {(actions || report) && <div className="relative flex items-center gap-2 flex-wrap">{actions}{report}</div>}
+          {(actions || report) && <div className="flex items-center gap-2 flex-wrap">{actions}{report}</div>}
         </div>
         <StepsBar jobId={offer.id} current={current} progress={progress} />
       </div>

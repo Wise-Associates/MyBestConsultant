@@ -12,7 +12,7 @@ import {
   judgeOwnCriteriaAction, reviseCriteriaAction, saveCandidateCriteriaAction, saveOfferCriteriaAction, saveOwnCriteriaAction, suggestTitlesAction,
 } from '../matching-actions'
 
-// Détail d'un score noté sur les critères de l'offre (ADR 0061) : comme ScoreDetail (score-detail.tsx) pour le barème,
+// Détail d'un score noté sur les critères de l'offre (ADR 0061) : comme ScoreCriteriaList (score-detail.tsx) pour le barème,
 // mais critères et libellés sont ceux qui s'appliquent au candidat pour ce recruteur, relus dans ses critères
 // (criteriaBreakdown). Et les critères eux-mêmes (phase 3) : ceux de l'offre — modifiables par qui peut modifier l'offre,
 // en lecture sinon —, les miens pour l'offre et pour un candidat ; ils remplacent la pondération par offre de l'ADR 0049.
@@ -24,13 +24,11 @@ const strong: CSSProperties = { color: 'var(--color-text)' }
 const barColor = (percent: number) => (percent >= 85 ? '#10b981' : percent >= 70 ? '#3b82f6' : percent >= 55 ? '#f59e0b' : '#ef4444')
 const pts = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-/** `list` : un critère par ligne (panneau du candidat) ; `card` : grille sous la ligne du tableau. */
-export function CriteriaScoreDetail({ breakdown, match, variant }: { breakdown: CriteriaBreakdown; match: JobMatchResult & { score: number }; variant: 'card' | 'list' }) {
+export function CriteriaScoreDetail({ breakdown, match }: { breakdown: CriteriaBreakdown; match: JobMatchResult & { score: number } }) {
   const adjustment = scoreAdjustment(match.source, match.score, breakdown.score, !!match.recommendation)
-  const card = variant === 'card'
   return (
-    <div className={card ? 'mt-2.5 rounded-xl px-3 py-2.5' : ''} style={card ? { background: 'color-mix(in srgb, var(--color-text) 3%, transparent)', border: '1px solid var(--color-border)' } : undefined}>
-      <ul aria-label="Détail du score sur les critères de l’offre" className={card ? 'grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5' : 'flex flex-col gap-2'}>
+    <div>
+      <ul aria-label="Détail du score sur les critères de l’offre" className="flex flex-col gap-2.5">
         {breakdown.parts.map(p => (
           <li key={p.id} className="min-w-0" title={`${p.name} : ${p.detail}`}>
             <div className="flex items-baseline justify-between gap-2 text-[11.5px]">
@@ -40,7 +38,7 @@ export function CriteriaScoreDetail({ breakdown, match, variant }: { breakdown: 
             <div aria-hidden className="mt-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--color-text) 10%, transparent)' }}>
               <div className="h-full rounded-full" style={{ width: `${p.percent}%`, background: barColor(p.percent) }} />
             </div>
-            <p className={`mt-1 text-[10.5px] ${card ? 'truncate' : ''}`} style={muted}>{p.detail}</p>
+            <p className="mt-1 text-xs" style={muted}>{p.detail}</p>
           </li>
         ))}
       </ul>
@@ -103,7 +101,7 @@ export interface MatchingCriteria {
 }
 
 /**
- * Critères de l'offre et les miens, dans la colonne de droite du Matching IA (ADR 0061 phase 3) : un résumé de chacun et
+ * Critères de l'offre et les miens, dans les réglages de la notation du Matching IA (ADR 0061 phase 3) : un résumé de chacun et
  * « Configurer », qui ouvre l'éditeur dans un panneau à droite. `criteria` null : offre encore notée sur le barème ;
  * `canEdit` lui donne alors ses premiers critères (`start`, critères par défaut de l'offre). Un enregistrement relit la
  * page (scores recalculés par le serveur) ; une notation par l'IA tourne en arrière-plan.

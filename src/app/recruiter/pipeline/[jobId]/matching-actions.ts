@@ -322,7 +322,7 @@ async function scoreAddedCandidates(added: AddedCandidate[], stage: string | und
 }
 
 /**
- * Poids du matching de cette offre pour le recruteur connecté (ADR 0049, colonne de droite du Matching IA) : offre qu'il
+ * Poids du matching de cette offre pour le recruteur connecté (ADR 0049, « Régler la notation » du Matching IA) : offre qu'il
  * ouvre (requireJobAccess), enregistrés sur son compte seulement, refusés s'ils ne sont pas valides (un entier par
  * critère du barème, total 100). `weights` null : retire ceux de l'offre, ses poids globaux s'appliquent de nouveau.
  */
