@@ -300,7 +300,8 @@ function monthOf(name: string | undefined, digits: string | undefined): number |
  * Années d'expérience : celles que l'en-tête du CV écrit (« 12 ans d'expérience » — ailleurs, c'est souvent celles d'un
  * outil : « 2 ans d'expérience sur Jira »), sinon la durée réunie des périodes du parcours (« janv. 2019 –
  * aujourd'hui », « 2013 - 2016 », « depuis 2022 »), chevauchements comptés une fois ; null sans période. Une année
- * seule va de janvier à janvier (« 2013 - 2016 » : 3 ans) ; un mois de fin est compris.
+ * seule va de janvier à janvier (« 2013 - 2016 » : 3 ans) ; un mois de fin est compris. Même règle pour l'IA
+ * (classificationSystem, cv-classification.ts).
  */
 function yearsOf(lines: Line[], now: Date): number | null {
   const text = zoneOf(lines, isCareer).toLowerCase()

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLASSIFICATION_SYSTEM, CLASSIFICATION_VERSION, parseClassification, type CvClassification } from '../cv-classification'
+import { CLASSIFICATION_VERSION, classificationSystem, parseClassification, type CvClassification } from '../cv-classification'
 import { answerFromClassification, assignSplits, chatExample, csvCell, isInsideDir, maskClassification, maskLeftoverContacts, maskPersonName, parseNameAnswer, planSplits, textKey } from './cv-classification-dataset'
 
 const classification: CvClassification = {
@@ -123,9 +123,10 @@ describe('dossier de sortie hors du dépôt', () => {
 })
 
 describe('exemple d\'entraînement', () => {
-  it('trois messages : consignes de MBC, texte du CV, réponse JSON', () => {
-    const example = chatExample('texte du CV', classification)
-    assert.equal(example.messages[0].content, CLASSIFICATION_SYSTEM)
+  it('trois messages : consignes de MBC à la date du classement, texte du CV, réponse JSON', () => {
+    const classifiedAt = new Date('2026-03-10T10:00:00.000Z')
+    const example = chatExample('texte du CV', classification, classifiedAt)
+    assert.equal(example.messages[0].content, classificationSystem(classifiedAt))
     assert.equal(example.messages[1].content, 'texte du CV')
     assert.deepEqual(JSON.parse(example.messages[2].content), answerFromClassification(classification))
   })

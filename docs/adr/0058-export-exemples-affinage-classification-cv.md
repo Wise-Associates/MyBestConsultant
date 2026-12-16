@@ -15,8 +15,8 @@ avec l'accord du DPO pour les CV de DEV et de production. L'affinage lui-même s
 - **`npm run finetune:cv-dataset`** (`scripts/finetune-cv-dataset.mts`), en lecture seule (aucune écriture dans
   Appwrite, aucun appel d'IA), en deux temps : `collect <fichier .env> [--prod] --out <dossier>` par projet, puis
   `split --out <dossier>`.
-- **Un exemple = ce que le modèle a vraiment reçu, et la réponse enregistrée** : consignes `CLASSIFICATION_SYSTEM`,
-  texte du CV comme au classement (`readCvForScoring` pour un fichier, `profileText` pour un profil sans fichier :
+- **Un exemple = ce que le modèle a vraiment reçu, et la réponse enregistrée** : consignes `classificationSystem`
+  (à la date du classement depuis le 2026-12-16), texte du CV comme au classement (`readCvForScoring` pour un fichier, `profileText` pour un profil sans fichier :
   la même fonction, exportée de `cv-classify.ts`), et la classification enregistrée remise au format de réponse des
   consignes (`answerFromClassification`, qui redonne la même classification par `parseClassification`, testé).
   Seulement les classifications **faites par l'IA pour la version actuelle du CV** (`isUpToDate`) : une classification

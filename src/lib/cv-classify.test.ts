@@ -41,4 +41,10 @@ describe('classification d\'un CV quand l\'IA ne répond pas (ADR 0044)', () => 
     const fromAi = { classification, model: 'claude-haiku-5-5' }
     assert.deepEqual(await classifyWithFallback(CV, 'candidate', 'candidatFictif', deps(async () => fromAi)), fromAi)
   })
+
+  it('donne la date du classement à l\'IA : un poste en cours compte jusque-là', async () => {
+    let received: Date | undefined
+    await classifyWithFallback(CV, 'candidate', 'candidatFictif', deps(async (_text, now) => { received = now; return null }))
+    assert.equal(received?.toISOString(), '2026-11-18T10:00:00.000Z')
+  })
 })

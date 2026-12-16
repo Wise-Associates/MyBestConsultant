@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { isAbsolute, relative, sep } from 'node:path'
 import { parseModelJson } from '../ai/model-json'
-import { CLASSIFICATION_SYSTEM, type CvClassification } from '../cv-classification'
+import { classificationSystem, type CvClassification } from '../cv-classification'
 
 // Exemples d'entraînement pour affiner un modèle open source sur la classification des CV (ADR 0058) : le texte du CV
 // tel que MBC l'envoie au modèle, et la classification enregistrée comme réponse attendue. Règles pures, testées dans
 // cv-classification-dataset.test.ts ; lecture des données et écriture des fichiers : scripts/finetune-cv-dataset.mts.
 
-/** Réponse JSON telle que CLASSIFICATION_SYSTEM la demande au modèle : parseClassification la relit à l'identique. */
+/** Réponse JSON telle que classificationSystem la demande au modèle : parseClassification la relit à l'identique. */
 export function answerFromClassification(c: CvClassification) {
   return {
     roles: c.roles,
@@ -31,11 +31,14 @@ export interface ChatExample {
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[]
 }
 
-/** Un exemple : mêmes consignes et même message que classifyCvText (cv-classify.ts), puis la réponse attendue. */
-export function chatExample(cvText: string, c: CvClassification): ChatExample {
+/**
+ * Un exemple : mêmes consignes et même message que classifyCvText (cv-classify.ts), puis la réponse attendue.
+ * `classifiedAt` : date de cette réponse, donnée par les consignes ; une autre date fausserait les années d'expérience.
+ */
+export function chatExample(cvText: string, c: CvClassification, classifiedAt: Date): ChatExample {
   return {
     messages: [
-      { role: 'system', content: CLASSIFICATION_SYSTEM },
+      { role: 'system', content: classificationSystem(classifiedAt) },
       { role: 'user', content: cvText },
       { role: 'assistant', content: JSON.stringify(answerFromClassification(c)) },
     ],

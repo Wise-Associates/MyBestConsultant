@@ -42,6 +42,8 @@ interface RawExample {
   family: string
   textKey: string
   cvText: string
+  /** Date du classement (ISO) : celle que donnent les consignes de l'exemple. */
+  classifiedAt: string
   classification: import('../src/lib/cv-classification').CvClassification
 }
 
@@ -78,7 +80,7 @@ if (command === 'collect') {
   const [users, viviers, stored] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.USERS, [Query.equal('role', ['candidate', 'hunter_profile']), Query.select(['$id', 'cvFileId', 'cvProfileJson', 'firstName', 'lastName'])]),
     listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [Query.select(['$id', 'cvFileId', 'cvProfileJson', 'candidateName'])]),
-    listAllDocuments(databases, DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, [Query.select(['$id', 'kind', 'sourceId', 'sourceKey', 'version', 'model', 'data'])]),
+    listAllDocuments(databases, DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, [Query.select(['$id', 'kind', 'sourceId', 'sourceKey', 'version', 'model', 'data', '$updatedAt'])]),
   ])
   const sources = new Map<string, { kind: 'candidate' | 'vivier'; doc: Record<string, unknown> }>()
   for (const d of users) sources.set(classificationId('candidate', d.$id), { kind: 'candidate', doc: d })
@@ -96,7 +98,7 @@ if (command === 'collect') {
     try {
       const classification = JSON.parse(String(s.data ?? '')) as RawExample['classification']
       if (typeof classification?.jobFamily !== 'string') throw new Error('classification sans famille')
-      return [{ id: s.$id, ...source, model: meta.model, classification }]
+      return [{ id: s.$id, ...source, model: meta.model, classifiedAt: s.$updatedAt, classification }]
     } catch {
       counts.unreadable++
       return []
@@ -120,7 +122,7 @@ if (command === 'collect') {
     return {
       key: createHash('sha256').update(`${env.APPWRITE_PROJECT_ID}:${u.id}`).digest('hex').slice(0, 24),
       project: env.APPWRITE_PROJECT_ID, kind: u.kind, sourceId: String(doc.$id), model: u.model,
-      family: classification.jobFamily, textKey: textKey(cvText), cvText, classification,
+      family: classification.jobFamily, textKey: textKey(cvText), cvText, classifiedAt: u.classifiedAt, classification,
     }
   })).filter((e): e is RawExample => e !== null)
 
@@ -152,7 +154,7 @@ if (command === 'collect') {
     .filter(f => { const s = lstatSync(join(inDir, f)); return s.isFile() && !s.isSymbolicLink() && s.size <= 10_000_000 })
 
   const { callLLM } = await import('../src/lib/ai/llm-router')
-  const { CLASSIFICATION_SYSTEM, parseClassification } = await import('../src/lib/cv-classification')
+  const { classificationSystem, parseClassification } = await import('../src/lib/cv-classification')
   const { readCvBufferForScoring } = await import('../src/lib/sourcing-core')
   const { mapLimit } = await import('../src/lib/concurrency')
   const { NAME_HEADER_CHARS, NAME_SYSTEM, maskClassification, maskLeftoverContacts, maskPersonName, parseNameAnswer, textKey } = await import('../src/lib/finetune/cv-classification-dataset')
@@ -172,7 +174,8 @@ if (command === 'collect') {
       const cvText = maskLeftoverContacts(maskPersonName(text, names))
       // Nom absent du texte : le masquage ne peut pas être vérifié, l'exemple pourrait garder le nom de la personne.
       if (!cvText.includes('[NOM]')) { counts.nameNotFound++; return null }
-      const answer = await callLLM([{ role: 'user', content: cvText }], CLASSIFICATION_SYSTEM, { ...GPT, maxTokens: 4000, timeoutMs: 90_000 })
+      const now = new Date()
+      const answer = await callLLM([{ role: 'user', content: cvText }], classificationSystem(now), { ...GPT, maxTokens: 4000, timeoutMs: 90_000 })
       const parsed = parseClassification(answer.content)
       if (!parsed) { counts.badAnswer++; return null }
       const classification = maskClassification(parsed, names)
@@ -181,7 +184,7 @@ if (command === 'collect') {
       return {
         key: createHash('sha256').update(`fichiers:${name}:${key}`).digest('hex').slice(0, 24),
         project: 'fichiers', kind: 'file', sourceId: name, model: 'gpt-4o-mini',
-        family: classification.jobFamily, textKey: key, cvText, classification,
+        family: classification.jobFamily, textKey: key, cvText, classifiedAt: now.toISOString(), classification,
       }
     } catch (error) {
       counts.aiFailed++
@@ -204,11 +207,14 @@ if (command === 'collect') {
   const files = readdirSync(outDir).filter(f => /^raw-.+\.jsonl$/.test(f)).sort()
   if (!files.length) { console.error(`Aucun fichier raw-*.jsonl dans ${outDir} : lancez d'abord « collect ».`); process.exit(1) }
   const raw: RawExample[] = files.flatMap(f => readFileSync(join(outDir, f), 'utf-8').split('\n').filter(Boolean).map(l => JSON.parse(l) as RawExample))
+  // Exemples collectés avant le 2026-12-16 : réponses faites avec d'autres consignes, sans date.
+  const undated = raw.filter(e => !e.classifiedAt).length
+  if (undated) { console.error(`${undated} exemples sans date de classement, faits avec d'anciennes consignes : reclassez les CV (npm run cv:classify), puis relancez « collect ».`); process.exit(1) }
   // Même CV dans DEV et en production (copie de données), ou fichier déjà dans MBC : gardé une fois, sinon il pourrait finir
   // à la fois dans l'entraînement et dans le test. CV tirés de fichiers : entraînement seulement (planSplits).
   const { duplicates, ...bySplit } = planSplits(raw)
   for (const [name, list] of Object.entries(bySplit)) {
-    writePrivate(join(outDir, `${name}.jsonl`), list.map(e => JSON.stringify(chatExample(e.cvText, e.classification))).join('\n') + '\n')
+    writePrivate(join(outDir, `${name}.jsonl`), list.map(e => JSON.stringify(chatExample(e.cvText, e.classification, new Date(e.classifiedAt)))).join('\n') + '\n')
   }
   // Relecture humaine des réponses du test (ADR 0058) : la mesure finale se fait contre des réponses vérifiées.
   const review = [

@@ -9,7 +9,7 @@ import {
 } from '@/lib/appwrite/cv-classifications'
 import { indexClassifiedCv } from '@/lib/search/cv-index'
 import { MeiliError, facetCounts, isSearchConfigured } from '@/lib/search/meili'
-import { CLASSIFICATION_SYSTEM, RULES_MODEL, classificationSourceKey, isUpToDate, parseClassification, type CvClassification } from '@/lib/cv-classification'
+import { RULES_MODEL, classificationSourceKey, classificationSystem, isUpToDate, parseClassification, type CvClassification } from '@/lib/cv-classification'
 import { buildRuleVocabulary, classifyCvByRules, type RuleVocabulary } from '@/lib/cv-classification-rules'
 import { readCvForScoring } from '@/lib/sourcing-core'
 import { profileForAi, type ProfileToScore } from '@/lib/vivier-matching'
@@ -28,11 +28,11 @@ export const CLASSIFIER_MODELS: Partial<Record<string, string>> = { claude: 'cla
  * Classe le texte d'un CV par le modèle de la ligne « Classification des CV », puis la chaîne de repli ; null si la
  * réponse est illisible. Lève LLMChainError (cause de chaque modèle, à journaliser par llmFailureDetail) quand toute la
  * chaîne a échoué. `model` enregistré : celui de CLASSIFIER_MODELS, sinon l'identifiant du fournisseur (« teckia »,
- * « os-… »). `tenantId` : organisation du CV du vivier, vide pour un candidat ou un chasseur (journal de consommation de
- * l'IA, ADR 0070).
+ * « os-… »). `now` : date du classement, jusqu'à laquelle compte un poste en cours. `tenantId` : organisation du CV du
+ * vivier, vide pour un candidat ou un chasseur (journal de consommation de l'IA, ADR 0070).
  */
-export async function classifyCvText(cvText: string, tenantId = ''): Promise<{ classification: CvClassification; model: string } | null> {
-  const { content, provider } = await callLLM([{ role: 'user', content: cvText }], CLASSIFICATION_SYSTEM, {
+export async function classifyCvText(cvText: string, now: Date, tenantId = ''): Promise<{ classification: CvClassification; model: string } | null> {
+  const { content, provider } = await callLLM([{ role: 'user', content: cvText }], classificationSystem(now), {
     ...CLASSIFICATION_AI, providerModels: CLASSIFIER_MODELS, maxTokens: 4000, timeoutMs: 90_000, usage: { feature: 'cv-classify', tenantId },
     // Classement de champs : réflexion courte (Haiku 5.5 réfléchit par défaut, effort moyen) ; ignoré hors Claude.
     effort: 'low',
@@ -111,7 +111,7 @@ const byRules = async (text: string, vocabulary: () => Promise<RuleVocabulary>, 
 
 /** Dépendances de classifyWithFallback, remplacées par les tests (cv-classify.test.ts). */
 export interface FallbackDeps {
-  byAi: (text: string) => Promise<Classified | null>
+  byAi: (text: string, now: Date) => Promise<Classified | null>
   vocabulary: () => Promise<RuleVocabulary>
   now: () => Date
 }
@@ -126,7 +126,7 @@ const DEFAULT_DEPS: FallbackDeps = { byAi: classifyCvText, vocabulary: ruleVocab
 export async function classifyWithFallback(text: string, kind: ClassifiedKind, sourceId: string, deps: FallbackDeps = DEFAULT_DEPS): Promise<Classified | null> {
   let result: Classified | null
   try {
-    result = await deps.byAi(text)
+    result = await deps.byAi(text, deps.now())
   } catch (err) {
     if (!(err instanceof LLMChainError)) throw err
     console.warn('[classification] aucune IA disponible : classement par règles, à refaire par l\'IA', kind, sourceId, classifyFailureText(err).slice(0, 400))
@@ -163,7 +163,7 @@ export async function classifySource(kind: ClassifiedKind, sourceId: string, { r
 
   const tenantId = kind === 'vivier' ? str(doc.tenantId) : ''
   const result = rulesOnly ? await byRules(text, ruleVocabulary, new Date())
-    : await classifyWithFallback(text, kind, sourceId, { ...DEFAULT_DEPS, byAi: t => classifyCvText(t, tenantId) })
+    : await classifyWithFallback(text, kind, sourceId, { ...DEFAULT_DEPS, byAi: (t, now) => classifyCvText(t, now, tenantId) })
   if (!result) return 'invalid_answer'
   const ownerId = kind === 'vivier' ? str(doc.recruiterId) : str(doc.hunterUserId)
   await saveClassification({ kind, sourceId, sourceKey, model: result.model, classification: result.classification, tenantId, ownerId })

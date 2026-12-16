@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLASSIFICATION_LIMITS, CLASSIFICATION_SYSTEM, CLASSIFICATION_VERSION, JOB_FAMILIES, JOB_FAMILY_DEFINITIONS, classificationSourceKey, parseClassification, seniorityOf, type JobFamily } from './cv-classification'
+import { CLASSIFICATION_LIMITS, CLASSIFICATION_VERSION, JOB_FAMILIES, JOB_FAMILY_DEFINITIONS, classificationSourceKey, classificationSystem, parseClassification, seniorityOf, type JobFamily } from './cv-classification'
 
 // Réponse fictive du modèle.
 const answer = {
@@ -43,12 +43,22 @@ describe('classification d\'un CV (ADR 0044)', () => {
 
   it('donne au modèle la définition de chaque famille de métiers (décisions du 2026-12-16)', () => {
     for (const family of Object.keys(JOB_FAMILIES) as JobFamily[]) {
-      assert.ok(CLASSIFICATION_SYSTEM.includes(`« ${family} » : ${JOB_FAMILY_DEFINITIONS[family]}`), family)
+      assert.ok(classificationSystem(new Date('2026-12-16T10:00:00.000Z')).includes(`« ${family} » : ${JOB_FAMILY_DEFINITIONS[family]}`), family)
     }
     assert.match(JOB_FAMILY_DEFINITIONS.data_ia, /BI, ETL ou MDM.*même en banque ou en assurance/)
     assert.match(JOB_FAMILY_DEFINITIONS.conseil_fonctionnel, /business analyst, MOA, AMOA/)
     assert.match(JOB_FAMILY_DEFINITIONS.finance_metier, /conformité/)
     assert.match(JOB_FAMILY_DEFINITIONS.autre, /test et qualité logicielle/)
+  })
+
+  it('dit comment compter les années d\'expérience et donne le mois en cours (décision du 2026-12-16)', () => {
+    const years = (iso: string) => classificationSystem(new Date(iso)).split('\n').find(l => l.startsWith('- "annees_experience"')) ?? ''
+    const december = years('2026-12-16T10:00:00.000Z')
+    assert.match(december, /décembre 2026/)
+    assert.match(december, /« 20 ans d'expérience ».*ce nombre/)
+    assert.match(december, /[Ss]inon.*dates des postes/)
+    // Mois de Paris : le 1er janvier à 0 h 30 est encore en décembre en temps universel.
+    assert.match(years('2026-12-31T23:30:00.000Z'), /janvier 2027/)
   })
 
   it('borne les listes', () => {
