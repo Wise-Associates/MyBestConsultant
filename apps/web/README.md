@@ -9,8 +9,8 @@ du site, `robots.txt`.
 - **Pas de session** : la session Appwrite reste sur app. www sait qui est connecté par le cookie d'identité signé
   posé par app (`getViewer()`, `packages/core/src/appwrite/auth.ts`), pour l'affichage seulement.
 - Connexion, inscription, « Postuler », espaces, API : sur app. `next.config.ts` y renvoie ces adresses ; les liens du
-  code partagé y vont directement (`siteHref`, `packages/core/src/site-zone.ts`). « Déconnexion » est un formulaire
-  vers `/api/auth/logout` d'app.
+  code partagé y vont directement (`siteHref`, `packages/core/src/site-zone.ts`). Ni profil ni déconnexion dans la
+  barre : une personne connectée y a « Connexion », qui la mène à son espace sur app.
 - `src/proxy.ts` efface les cookies de session posés par www avant la séparation : à retirer 30 jours après la mise en
   ligne.
 

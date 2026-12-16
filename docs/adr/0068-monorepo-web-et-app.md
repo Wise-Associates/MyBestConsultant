@@ -239,3 +239,17 @@ mise en ligne). Conséquence : **les phases 3 à 5 partent en production ensembl
 - **Vérifié** : `docker compose config` (deux services, protections communes), `caddy validate`, syntaxe des scripts
   (`bash -n`), YAML du workflow, build des deux applications. **Non vérifié** : construction des images (disque de Docker
   plein sur le poste) et déploiement réel ; le premier aura lieu le jour de la mise en ligne.
+
+## Complément du 2026-12-16 : une barre par site
+
+Demandes de l'utilisateur, une fois la séparation en ligne. La barre reste un composant partagé, mais chaque site n'y montre
+que ce qui le concerne (`currentZone()`) :
+
+- **app** : « Offres », l'espace de la personne connectée, « Support Helpdesk », profil et déconnexion ; plus aucune page du
+  site public.
+- **www** : le menu du site public, le même pour tous ; ni « Mon espace », ni profil, ni déconnexion. Une personne connectée
+  y a un bouton « Connexion » vers `/login` d'app, qui la mène aussitôt à l'espace de son rôle (`DASHBOARD_BY_ROLE`) : la
+  règle reste à un seul endroit, et une session d'app expirée tombe sur le formulaire. « Support Helpdesk » y reste.
+
+Le cookie d'identité sert donc encore à www pour « Support Helpdesk », « S'inscrire » masqué, la page d'une offre, les
+formules et l'aperçu d'une page entreprise. `/api/auth/logout` accepte toujours les deux origines.

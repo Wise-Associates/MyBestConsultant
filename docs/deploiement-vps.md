@@ -630,7 +630,7 @@ Les sauvegardes d'Appwrite restent celles de son serveur.
 | `mbc-deploy` : « image mybestconsultant-web:<commit> absente » lors d'un `rollback` | Commit d'avant la séparation : partie 11, « Revenir avant la séparation » |
 | `mbc-deploy` : `mbc-web-<couleur>` ne démarre pas | `web.env` absent ou incomplet (3.9 bis) : `sudo docker logs mbc-web-<couleur>` dans le journal du déploiement |
 | `app.mybestconsultant.fr` sans certificat, connexion impossible depuis www | DNS d'`app.` absent ou pas encore propagé (partie 11) : `sudo docker logs mbc-caddy`, Caddy réessaie seul |
-| www montre « Connexion » à une personne connectée sur app | `IDENTITY_COOKIE_SECRET` ou `IDENTITY_COOKIE_DOMAIN` absents ou différents entre `app.env` et `web.env` ; reconnexion nécessaire après correction |
+| www ne reconnaît pas une personne connectée sur app (« S'inscrire » affiché, pas de « Support Helpdesk ») | `IDENTITY_COOKIE_SECRET` ou `IDENTITY_COOKIE_DOMAIN` absents ou différents entre `app.env` et `web.env` ; reconnexion nécessaire après correction |
 | Workflow, étape Image : « Pages générées au build, sans les secrets de production » | Une page ou une route lit des données au build (le build n'a pas les secrets). Ajoutez `export const dynamic = 'force-dynamic'` aux pages citées (`scripts/check-prerendered.mjs`) |
 | Workflow, job verify : « … n'a jamais été mis en production » | Un retour arrière ne vise qu'un commit déjà déployé : prenez-en un dans Actions (déploiements réussis) ou dans `mbc-deploy status` |
 | Workflow, job verify : « Lancez ce workflow depuis la branche main » | Run workflow sur une autre branche : relancez en choisissant `main` |
@@ -696,8 +696,8 @@ Toutes les étapes sont faites par un humain ; **l'ordre compte**.
    ces cookies, mais leur secret reste valable chez Appwrite. Depuis un poste avec le `.env` de production :
    `npm run sessions:close-all -- .env --prod` (compte), puis `--prod --apply` (ferme ; identifiant du projet demandé).
    Tout le monde se reconnecte sur app., ce qu'impose déjà le changement de domaine.
-4. **Vérifier** : www (accueil, offres, une offre), `https://app.mybestconsultant.fr/login`, connexion puis www montre
-   « Mon espace » ; déconnexion depuis www ; un ancien lien d'e-mail (`https://www.mybestconsultant.fr/interview/…`)
+4. **Vérifier** : www (accueil, offres, une offre), `https://app.mybestconsultant.fr/login`, connexion, puis sur www
+   « S'inscrire » a disparu et « Connexion » mène droit à l'espace ; un ancien lien d'e-mail (`https://www.mybestconsultant.fr/interview/…`)
    mène à app. ; `sudo -u deploy mbc-deploy status` ; `sudo journalctl -t mbc-cron` (appels vers `app.` en 2xx).
 
 ### Ensuite

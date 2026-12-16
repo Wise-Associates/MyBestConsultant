@@ -38,22 +38,17 @@ export async function SiteNavbar() {
   // Pastille du bouton « Support Helpdesk » : réponses du support pas encore lues (recruteurs et candidats).
   const supportUnread = user && user.role !== 'admin' ? await countUnreadForUser(user.userId) : 0
 
-  // The role-specific links above are app navigation (dashboard shortcuts), not site
-  // content — the rest of the menu is entirely admin-managed from /admin/pages so any
-  // page (code-defined or created through the CMS) can be added without a code change (www only, see navLinks below).
-  const roleLinks = user ? (NAV_BY_ROLE[user.role] ?? []) : []
-  const roleHrefs = new Set(roleLinks.map(l => l.href))
-  const managedLinks = layout.header.navLinks.filter(l => !roleHrefs.has(l.href))
+  // app : la navigation des espaces (NAV_BY_ROLE). www : le menu du site public, le même pour tous (demande du 2026-12-16),
+  // géré en admin (/admin/pages) : une page s'y ajoute sans changer le code. Chaque site ne montre que ses pages.
+  const managedLinks = layout.header.navLinks
   // « Marque employeur » (annuaire des marques employeurs) est toujours proposé, sans dépendre du menu géré en admin.
-  const employersLink = [...roleLinks, ...managedLinks].some(l => l.href === '/entreprises') ? [] : [{ label: 'Marque employeur', href: '/entreprises' }]
+  const employersLink = managedLinks.some(l => l.href === '/entreprises') ? [] : [{ label: 'Marque employeur', href: '/entreprises' }]
   // « MBC Agency » (cabinet de conseil en recrutement, demande du 2026-11-16) : de même, en fin de menu, sauf si l'admin
   // l'a déjà placé dans le menu géré.
   const agencyLink = managedLinks.some(l => l.href === '/mbc-agency') ? [] : [{ label: 'MBC Agency', href: '/mbc-agency' }]
-  // Sur app, seulement la navigation des espaces (demande du 2026-12-16) : les pages du site public, menu géré en admin
-  // compris, sont sur www et feraient quitter l'application. Le logo y ramène.
   const navLinks = currentZone() === 'app'
-    ? (user ? roleLinks : APP_VISITOR_NAV)
-    : [...roleLinks, ...employersLink, ...managedLinks, ...agencyLink]
+    ? (user ? NAV_BY_ROLE[user.role] ?? [] : APP_VISITOR_NAV)
+    : [...employersLink, ...managedLinks, ...agencyLink]
 
   return (
     <SiteNavbarClient
