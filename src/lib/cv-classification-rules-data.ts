@@ -98,7 +98,10 @@ export const SKILL_SEED: Record<JobFamily | 'transverse', readonly string[]> = {
   ],
 }
 
-/** Métiers connus, par famille : la famille du premier métier reconnu est celle du CV. */
+/**
+ * Métiers connus, par famille : la famille du premier métier reconnu est celle du CV. Mêmes choix que les définitions
+ * données à l'IA (JOB_FAMILY_DEFINITIONS, cv-classification.ts).
+ */
 export const ROLE_SEED: Partial<Record<JobFamily, readonly string[]>> = {
   developpement: [
     'Développeur|Développeuse|Developer|Programmeur',
@@ -113,9 +116,8 @@ export const ROLE_SEED: Partial<Record<JobFamily, readonly string[]>> = {
   ],
   data_ia: [
     'Data Engineer|Ingénieur data|Ingénieur données', 'Data Scientist', 'Data Analyst|Analyste de données|Analyste data',
-    'Ingénieur Machine Learning|Machine Learning Engineer|ML Engineer', 'Ingénieur IA|AI Engineer',
+    'Architecte data|Data Architect', 'Ingénieur Machine Learning|Machine Learning Engineer|ML Engineer', 'Ingénieur IA|AI Engineer',
     'Consultant BI|Développeur BI|BI Developer|Consultant décisionnel|Ingénieur décisionnel', 'Data Steward',
-    'Chef de projet data|Chef de projet BI|Chef de projet décisionnel',
     'Administrateur de bases de données|Administrateur base de données|DBA|Database Administrator',
   ],
   infrastructure_cloud: [
@@ -134,19 +136,19 @@ export const ROLE_SEED: Partial<Record<JobFamily, readonly string[]>> = {
     'Architecte|Architect', 'Architecte solution|Architecte solutions|Solution Architect',
     'Architecte technique|Technical Architect', 'Architecte logiciel|Software Architect', 'Architecte cloud|Cloud Architect',
     "Architecte d'entreprise|Enterprise Architect", 'Architecte SI|Architecte fonctionnel', 'Urbaniste SI|Urbaniste',
-    'Architecte data|Data Architect',
   ],
   pilotage_projet: [
     'Chef de projet|Cheffe de projet|Chef de projets|Project Manager|Responsable de projet',
     'Directeur de projet|Directrice de projet|Project Director|Program Manager|Directeur de programme',
     'PMO|Project Management Officer', 'Chef de projet MOA', 'Chef de projet technique',
     'Chef de projet informatique|Chef de projet SI', 'Chef de projet digital',
+    'Chef de projet data|Chef de projet BI|Chef de projet décisionnel',
     "Responsable d'application|Responsable applicatif|Application Manager", 'Manager de transition',
     "Directeur des systèmes d'information|CIO", 'Directeur technique|CTO', 'Delivery Manager',
+    'Release Train Engineer',
   ],
   produit_agilite: [
     'Product Owner|Proxy PO|PO', 'Product Manager|Chef de produit', 'Scrum Master', 'Coach agile|Agile Coach',
-    'Release Train Engineer',
   ],
   conseil_fonctionnel: [
     'Business Analyst|Analyste métier', 'Consultant fonctionnel|Functional Consultant',
@@ -162,7 +164,7 @@ export const ROLE_SEED: Partial<Record<JobFamily, readonly string[]>> = {
     'Technicien support|Technicien helpdesk|Technicien informatique|Support Engineer|Technicien de proximité',
     'Ingénieur support|Analyste support', 'Administrateur fonctionnel',
     "Pilote d'exploitation|Opérateur d'exploitation|Ingénieur d'exploitation",
-    'Testeur|Test Analyst|Ingénieur test|Ingénieur QA|QA Engineer|Recetteur|Ingénieur validation', 'Service Delivery Manager',
+    'Service Delivery Manager',
   ],
   design_ux: [
     'UX/UI Designer|UI/UX Designer|Designer UX/UI', 'UX Designer|Designer UX', 'UI Designer|Designer UI', 'Product Designer',
@@ -183,6 +185,7 @@ export const ROLE_SEED: Partial<Record<JobFamily, readonly string[]>> = {
     'Acheteur|Acheteuse|Buyer|Responsable achats|Purchasing Manager', 'Ingénieur avant-vente|Presales Engineer|Avant-vente',
     'Business Manager', 'Directeur commercial|Sales Manager',
   ],
+  autre: ['Testeur|Test Analyst|Ingénieur test|Ingénieur QA|QA Engineer|Recetteur|Ingénieur validation'],
 }
 
 /** Métiers trop généraux, écartés dès qu'un métier plus précis est reconnu. */

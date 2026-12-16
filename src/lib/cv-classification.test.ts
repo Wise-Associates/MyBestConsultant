@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLASSIFICATION_LIMITS, CLASSIFICATION_VERSION, classificationSourceKey, parseClassification, seniorityOf } from './cv-classification'
+import { CLASSIFICATION_LIMITS, CLASSIFICATION_SYSTEM, CLASSIFICATION_VERSION, JOB_FAMILIES, JOB_FAMILY_DEFINITIONS, classificationSourceKey, parseClassification, seniorityOf, type JobFamily } from './cv-classification'
 
 // Réponse fictive du modèle.
 const answer = {
@@ -39,6 +39,16 @@ describe('classification d\'un CV (ADR 0044)', () => {
     assert.deepEqual([c.roles, c.skills, c.sectors, c.languages], [[], [], [], []])
     assert.equal(parseClassification('pas de JSON'), null)
     assert.equal(parseClassification('{abîmé'), null)
+  })
+
+  it('donne au modèle la définition de chaque famille de métiers (décisions du 2026-12-16)', () => {
+    for (const family of Object.keys(JOB_FAMILIES) as JobFamily[]) {
+      assert.ok(CLASSIFICATION_SYSTEM.includes(`« ${family} » : ${JOB_FAMILY_DEFINITIONS[family]}`), family)
+    }
+    assert.match(JOB_FAMILY_DEFINITIONS.data_ia, /BI, ETL ou MDM.*même en banque ou en assurance/)
+    assert.match(JOB_FAMILY_DEFINITIONS.conseil_fonctionnel, /business analyst, MOA, AMOA/)
+    assert.match(JOB_FAMILY_DEFINITIONS.finance_metier, /conformité/)
+    assert.match(JOB_FAMILY_DEFINITIONS.autre, /test et qualité logicielle/)
   })
 
   it('borne les listes', () => {

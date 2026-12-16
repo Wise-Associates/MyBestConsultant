@@ -62,7 +62,8 @@ Dans `/admin/llm-config` (DEV pour essayer ; production : un humain, voir §6) :
 
 | Ligne de Config IA | Conseil |
 |---|---|
-| Matching IA, Classification des CV, Entretiens IA, Publication des AO, Modèle par défaut | 3B affiné possible (à essayer en DEV d'abord) |
+| Matching IA, Entretiens IA, Publication des AO, Modèle par défaut | 3B affiné possible (à essayer en DEV d'abord) |
+| Classification des CV | garder Claude ou GPT depuis le 2026-12-16 : les consignes définissent chaque famille de métiers (ADR 0044, addendum), que les versions v1 à v5 n'ont pas apprises |
 | Assistant IA | garder Claude : ligne **sans repli**, une panne du nœud affiche une erreur |
 | Export CV (format cabinet) | garder Claude : moins de contenu repris, et **sans repli** |
 
