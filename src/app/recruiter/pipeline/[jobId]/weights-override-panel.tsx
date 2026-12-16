@@ -7,8 +7,8 @@ import { WeightsFields, draftTotal, readDraft, toDraft } from './scoring-weights
 import { saveCandidateScoringWeightsAction, saveJobScoringWeightsAction } from './matching-actions'
 
 // Poids qui remplacent ceux du niveau au-dessus (demande du 2026-11-19, ADR 0049), propres au recruteur connecté :
-// - d'une offre (JobWeightsPanel, colonne de droite du Matching IA) : remplacent ses poids globaux pour l'offre ;
-// - d'un candidat pour une offre (CandidateWeightsPanel, détail du candidat au Matching IA, fenêtre « Modifier » de sa
+// - d'une offre (JobWeightsPanel, « Régler la notation » du Matching IA) : remplacent ses poids globaux pour l'offre ;
+// - d'un candidat pour une offre (CandidateWeightsPanel, détail du candidat au Matching IA, fenêtre des étiquettes de sa
 //   carte au pipeline) : remplacent ceux de l'offre pour ce candidat, dans le barème de son score.
 // Les scores sont recalculés d'après les jugements enregistrés, sans nouvel appel d'IA.
 // Sans « use client » : module importé seulement par des composants clients (matching-client.tsx, pipeline-client.tsx),
@@ -44,8 +44,8 @@ function WeightsOverridePanel({ scale, reference, own, copy, unreadable, save, o
   const [draft, setDraft] = useState(() => toDraft(current))
   const [error, setError] = useState<string | null>(null)
   const [saving, startSaving] = useTransition()
-  // Poids enregistrés changés ailleurs (l'autre exemplaire du panneau, au Matching IA : colonne de droite et carte sous
-  // 90rem) : la saisie repart d'eux, sinon un « Enregistrer » renverrait des poids périmés.
+  // Poids enregistrés changés ailleurs (autre onglet, page relue) :
+  // la saisie repart d'eux, sinon un « Enregistrer » renverrait des poids périmés.
   const currentKey = JSON.stringify(current)
   const [syncedKey, setSyncedKey] = useState(currentKey)
   if (currentKey !== syncedKey) {
@@ -124,7 +124,7 @@ function WeightsOverridePanel({ scale, reference, own, copy, unreadable, save, o
 
 const ESSENTIAL = 'Total de 100 points ; un critère essentiel qui manque plafonne toujours le score.'
 
-/** Poids du matching de l'offre (colonne de droite du Matching IA). `job` null : les poids globaux `global` s'appliquent. */
+/** Poids du matching de l'offre (« Régler la notation » du Matching IA). `job` null : les poids globaux `global` s'appliquent. */
 export function JobWeightsPanel({ jobId, global, job, unreadable, className }: {
   jobId: string; global: ScaleWeights; job: ScaleWeights | null; unreadable: boolean; className?: string
 }) {

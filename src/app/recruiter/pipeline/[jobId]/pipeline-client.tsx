@@ -1,15 +1,15 @@
 'use client'
 
-import { Fragment, useId, useMemo, useRef, useState, useTransition, useEffect, type ReactNode } from 'react'
+import { useMemo, useState, useTransition, useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
 import { recruitmentProgress } from '@/lib/recruitment-steps'
 import {
   FileText, ArrowDownWideNarrow, ArrowUpWideNarrow, Settings2, Plus, X,
-  Brain, Video, Pencil, Trash2, History, Loader2, GripVertical, Tag as TagIcon,
+  Brain, Video, Pencil, Trash2, Loader2, Tag as TagIcon,
   StickyNote, CheckCircle2, ChevronDown, ChevronUp, Sparkles, AlertCircle,
-  ThumbsUp, Mail, Copy, ExternalLink, Send, ChevronRight, GitBranch, Search, ChartColumn, Lock,
+  ThumbsUp, Mail, Copy, ExternalLink, Send, ChevronRight, GitBranch, Search,
   SlidersHorizontal, PenLine,
 } from 'lucide-react'
 import {
@@ -18,6 +18,7 @@ import {
   renameInterviewAction, getEventsAction, setApplicationStageStatusAction, validateStepAction,
 } from './actions'
 import { sendCandidateEmailAction, setEmailRepliedAction } from './email-actions'
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { WhatsAppContact, WhatsAppIcon } from '@/components/recruiter/whatsapp-contact'
 import type { PipelineEmail } from '@/lib/appwrite/application-emails'
 import { generateInterviewQuestions, getInterviewPrefillData, type InterviewQuestion } from '@/app/recruiter/interviews/actions'
@@ -41,7 +42,7 @@ import type { ActiveScale } from '@/lib/match-scoring'
 import { scoreBreakdown } from '@/lib/score-breakdown'
 import { CandidateWeightsPanel } from './weights-override-panel'
 import {
-  progress as funnelProgress, STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, isUnfavourable, moveRefusalMessage, stepBlockingMove, type FunnelStep,
+  STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, isUnfavourable, moveRefusalMessage, stepBlockingMove, type FunnelStep,
 } from '@/lib/candidate-funnel'
 
 export interface PipelineInterview {
@@ -106,10 +107,6 @@ const RECO_LABEL: Record<string, { label: string; color: string }> = {
   reject: { label: 'À rejeter', color: '#ef4444' },
   hire: { label: 'Recommandé', color: '#10b981' },
   consider: { label: 'À considérer', color: '#f59e0b' },
-}
-
-const AUTO_ACTION_LABEL: Record<string, string> = {
-  screening: 'Screening', interview: 'Entretien IA',
 }
 
 // Funnels created before "action suggérée" existed have no autoAction saved on their
@@ -237,10 +234,13 @@ function CardLoader({ label, color }: { label: string; color: string }) {
   )
 }
 
+const cardButton = 'inline-flex items-center justify-center gap-1.5 min-h-9 px-2 py-1 rounded-lg text-xs font-semibold leading-tight cursor-pointer bg-transparent transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
+const toolButton = 'h-9 px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold no-underline whitespace-nowrap cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
+
 function CandidateCard({
-  candidate, jobId, jobTitle, stages, stageColor, suggestedAction, autoOpenInterview, onAutoOpened, interviewTargetStage,
+  candidate, jobId, jobTitle, stages, targets, stageColor, suggestedAction, autoOpenInterview, onAutoOpened, interviewTargetStage,
   busyLabel, onRunScreening, onInterviewSent, onRenameInterview, onEmailSent, onQuickMove,
-  onDragStart, onOpenEdit, onOpenHistory, onDelete, onOpenProcess, onNextStep, onKo, cabinetCv, ownWeights = false, weightsEnabled = false,
+  onMove, onDragStart, onOpenEdit, onDelete, onOpenProcess, onNextStep, onKo, cabinetCv, ownWeights = false, weightsEnabled = false,
 }: {
   candidate: PipelineCandidate
   /** Score calculé avec les poids propres au candidat (ADR 0049) ; `weightsEnabled` : la fenêtre « Modifier » les règle. */
@@ -249,6 +249,8 @@ function CandidateCard({
   jobId: string
   jobTitle: string
   stages: FunnelStage[]
+  /** Colonnes du tableau, proposées par « Déplacer vers ». */
+  targets: FunnelStage[]
   stageColor: string
   suggestedAction?: 'screening' | 'interview'
   autoOpenInterview?: boolean
@@ -260,9 +262,10 @@ function CandidateCard({
   onRenameInterview: (appId: string, interviewId: string, title: string) => void
   onEmailSent: (email: PipelineEmail) => void
   onQuickMove: (appId: string, stageSlug: string) => void
+  /** Déplacement depuis le détail : mêmes règles que le glisser-déposer. */
+  onMove: (stageSlug: string) => void
   onDragStart: (appId: string) => void
   onOpenEdit: () => void
-  onOpenHistory: () => void
   onDelete: () => void
   onOpenProcess: () => void
   /** « Étape suivante » : valide l'étape en cours (compte rendu rédigé), sinon ouvre le funnel du candidat. */
@@ -272,9 +275,6 @@ function CandidateCard({
   /** Candidat embauché : « CV format cabinet » ouvre l'export ; 'setup' : modèle du cabinet à déposer d'abord (CV Thèque). */
   cabinetCv?: (() => void) | 'setup'
 }) {
-  const [expanded, setExpanded] = useState(false)
-  // Carte repliée par défaut (demande du 2026-11-06) : nom, score, étape et poignée ; le reste (parcours, contacts,
-  // statut, étiquettes, résultats, actions) se déplie avec le chevron.
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [interviewModalOpen, setInterviewModalOpen] = useState(false)
   const [emailModalOpen, setEmailModalOpen] = useState(false)
@@ -295,20 +295,12 @@ function CandidateCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenInterview])
 
-  const hasResults = candidate.aiSummary || candidate.interviews.length > 0
-  const stepLabel = candidate.funnel && candidate.funnel.length > 0 ? (funnelProgress(candidate.funnel).current ? `Étape ${funnelCurrent(candidate.funnel) + 1}/${candidate.funnel.length} · ${funnelProgress(candidate.funnel).current!.label}` : 'Parcours terminé') : null
   const currentStep = candidate.funnel ? candidate.funnel[funnelCurrent(candidate.funnel)] : undefined
   const followingStep = candidate.funnel && currentStep ? candidate.funnel[funnelCurrent(candidate.funnel) + 1] : undefined
   // Avis défavorable : le candidat n'avance pas, l'échec se note avec « KO » (à côté), qui reprend le compte rendu.
   const canAdvance = !!currentStep && hasReport(currentStep) && !isUnfavourable(currentStep)
   const nextLabel = currentStep?.type === 'hired' ? 'Clôturer' : followingStep?.type === 'hired' ? 'Retenir' : 'Étape suivante'
-  const koButton = (
-    <button type="button" onClick={onKo} disabled={!!busyLabel || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
-      className="shrink-0 inline-flex items-center justify-center h-8 px-2 rounded-lg text-[11.5px] font-semibold cursor-pointer bg-transparent transition-colors hover:bg-[rgba(185,28,28,0.06)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--color-text)"
-      style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
-  )
   const screeningDone = candidate.aiScore !== undefined
-  const latestInterview = candidate.interviews[0]
   const interviewInProgress = candidate.interviews.some(i => i.status === 'pending' || i.status === 'in_progress' || i.status === 'completed')
 
   function runScreening() {
@@ -316,14 +308,7 @@ function CandidateCard({
     onRunScreening(candidate.appId)
   }
 
-  const interviewsPending = candidate.interviews.filter(i => i.status === 'pending').length
-  const interviewsInProgress = candidate.interviews.filter(i => i.status === 'in_progress').length
-  const interviewsDone = candidate.interviews.filter(i => i.status === 'completed' || i.status === 'analysed').length
-
-  const interviewBadgeColor = INTERVIEW_COLOR[latestInterview?.status ?? ''] ?? '#3b82f6'
-  const sortedStages = [...stages].sort((a, b) => a.order - b.order)
   const currentStage = stages.find(s => s.slug === candidate.status)
-  const currentStageOrder = currentStage?.order ?? 0
   const phaseStatuses = currentStage?.statuses ?? []
   const [subStatus, setSubStatus] = useState(candidate.stageStatus ?? '')
   const [statusSaving, startStatusSave] = useTransition()
@@ -342,339 +327,156 @@ function CandidateCard({
     })
   }
 
+  // Détail ouvert : une action qui ouvre une autre fenêtre (ou lance un travail sur la carte) le referme d'abord.
+  const leave = (action: () => void) => () => { setDetailsOpen(false); action() }
+  const name = candidate.candidateName || candidate.candidateEmail
+  const strong = { color: 'var(--color-text)' }
+  const quiet = { color: 'var(--color-text-muted)' }
+  const toolStyle = { border: '1px solid var(--color-border)', color: 'var(--color-text)', background: 'var(--color-surface)' }
+
+  // « Statut dans la phase » (phases qui en proposent, /recruiter/funnel).
+  const statusSelect = phaseStatuses.length > 0 && (
+    <span className="inline-flex items-center gap-1.5">
+      <select value={phaseStatuses.includes(subStatus) ? subStatus : ''} onChange={e => changeSubStatus(e.target.value)} aria-label="Statut dans la phase" disabled={statusSaving || !!busyLabel}
+        className="h-8 px-2 rounded-lg text-[13px] max-w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-(--color-text)" style={toolStyle}>
+        <option value="">À renseigner</option>
+        {phaseStatuses.map(st => <option key={st} value={st}>{st}</option>)}
+      </select>
+      {statusSaving && <Loader2 className="h-3 w-3 animate-spin" style={quiet} aria-label="Enregistrement…" />}
+    </span>
+  )
+
+  // Toutes les actions de la carte, avec leur nom (avant : des icônes sans texte).
+  const tools = (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={leave(onOpenProcess)} className={toolButton} style={toolStyle} title="Étapes, comptes rendus, personnalisation"><GitBranch className="h-3.5 w-3.5" aria-hidden />Étapes du candidat</button>
+      {!screeningDone && <button type="button" onClick={leave(runScreening)} disabled={!!busyLabel} className={toolButton} style={toolStyle}><Brain className="h-3.5 w-3.5" aria-hidden />Lancer le screening IA</button>}
+      <button type="button" onClick={leave(() => setInterviewModalOpen(true))} className={toolButton} style={toolStyle}><Video className="h-3.5 w-3.5" aria-hidden />{interviewInProgress ? 'Nouvel entretien IA' : 'Lancer un entretien IA'}</button>
+      <button type="button" onClick={leave(() => setEmailModalOpen(true))} className={toolButton} style={toolStyle}><Mail className="h-3.5 w-3.5" aria-hidden />Envoyer un e-mail</button>
+      {candidate.whatsapp ? (
+        <WhatsAppContact size="chip" name={candidate.candidateName} number={candidate.whatsapp} jobTitle={jobTitle} applicationId={candidate.appId}
+          hunter={!!candidate.hunterName} unconfirmed={!candidate.whatsappConfirmed && !candidate.hunterName} />
+      ) : (
+        <span title="Aucun numéro renseigné pour ce candidat" className={`${toolButton} cursor-not-allowed opacity-50`} style={toolStyle}><WhatsAppIcon className="h-3.5 w-3.5" />WhatsApp</span>
+      )}
+      <button type="button" onClick={leave(() => onQuickMove(candidate.appId, 'accepted'))} disabled={!!busyLabel} className={toolButton} style={toolStyle}><ThumbsUp className="h-3.5 w-3.5" aria-hidden />Accepter</button>
+      <button type="button" onClick={leave(onOpenEdit)} className={toolButton} style={toolStyle}><Pencil className="h-3.5 w-3.5" aria-hidden />{weightsEnabled ? 'Étiquettes, note, pondération' : 'Étiquettes et note'}</button>
+    </div>
+  )
+
+  const interviewResults = candidate.interviews.length > 0 && (
+    <ul className="flex flex-col gap-2">
+      {candidate.interviews.map((iv, i) => {
+        const isDone = iv.status === 'analysed' || iv.status === 'completed'
+        const ivColor = INTERVIEW_COLOR[iv.status] ?? '#6b7280'
+        return (
+          <li key={iv.id} className="rounded-xl p-3" style={{ border: '1px solid var(--color-border)' }}>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Video className="h-3 w-3" style={{ color: ivColor }} aria-hidden />
+              <InterviewTitle
+                interview={iv}
+                fallback={`Entretien${candidate.interviews.length > 1 ? ` #${candidate.interviews.length - i}` : ''}`}
+                onRenamed={title => onRenameInterview(candidate.appId, iv.id, title)} />
+              {iv.recommendation && RECO_LABEL[iv.recommendation] && (
+                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
+                  style={{ background: `${RECO_LABEL[iv.recommendation].color}18`, color: RECO_LABEL[iv.recommendation].color }}>
+                  {RECO_LABEL[iv.recommendation].label}
+                </span>
+              )}
+              {iv.score != null && <span className="text-xs font-semibold" style={quiet}>{iv.score}/100</span>}
+            </div>
+            <p className="text-[13px] mt-1 leading-snug" style={iv.summary ? strong : quiet}>{iv.summary || (INTERVIEW_STATUS_LABEL[iv.status] ?? iv.status)}</p>
+            {isDone && (
+              <button type="button" onClick={leave(() => setViewingInterviewId(iv.id))}
+                className="inline-flex items-center gap-1 mt-1.5 text-xs font-semibold cursor-pointer hover:underline text-left" style={{ color: 'var(--color-primary)' }}>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />Voir l’analyse, la transcription et les enregistrements
+              </button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+
   return (
+    <>
     <div
       draggable={!busyLabel}
       onDragStart={() => onDragStart(candidate.appId)}
+      // Clic sur la carte, hors boutons et liens : le détail du candidat.
+      onClick={e => { if (!busyLabel && !(e.target as HTMLElement).closest('a, button')) setDetailsOpen(true) }}
       aria-busy={!!busyLabel}
-      className={`mbc-pipe-card relative mb-2.5 rounded-2xl p-3.5 ${busyLabel ? '' : 'cursor-grab active:cursor-grabbing'}`}
-      style={{
-        background: 'var(--color-surface)', border: `1px solid var(--color-border)`,
-        borderLeft: `4px solid ${stageColor}`, boxShadow: '0 1px 2px rgba(11,29,81,0.04), 0 8px 20px -6px rgba(11,29,81,0.08)',
-      }}>
+      className={`relative mb-2 rounded-xl p-3 transition-colors ${busyLabel ? '' : 'cursor-pointer active:cursor-grabbing hover:border-[color-mix(in_srgb,var(--color-text)_28%,transparent)]!'}`}
+      style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       {busyLabel && <CardLoader label={busyLabel} color={stageColor} />}
-      <div className="flex items-start gap-2">
-        <Initials name={candidate.candidateName || candidate.candidateEmail} />
-        <div className="min-w-0 flex-1">
-          <Link href={`/recruiter/candidates/${candidate.appId}`}
-            className="text-[13.5px] font-semibold no-underline hover:underline block truncate" style={{ color: 'var(--color-text)' }}>
-            {candidate.candidateName || candidate.candidateEmail}
-          </Link>
-          {candidate.hunterName
-            ? <p className="text-[11px] truncate font-semibold" style={{ color: '#7c3aed' }} title="Profil proposé par un chasseur de têtes">🎯 Chasseur · {candidate.hunterName}</p>
-            : <p className="text-[11px] truncate" style={{ color: 'var(--color-text-muted)' }}>{candidate.candidateEmail}</p>}
-        </div>
-        <button type="button" onClick={() => setDetailsOpen(o => !o)} aria-expanded={detailsOpen}
-          title={detailsOpen ? 'Masquer les détails' : 'Afficher les détails'}
-          className="p-1 -m-0.5 rounded-md shrink-0 transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-          style={{ color: 'var(--color-text-muted)' }}>
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} aria-hidden />
-          <span className="sr-only">{detailsOpen ? 'Masquer' : 'Afficher'} les détails de {candidate.candidateName || candidate.candidateEmail}</span>
+      <div className="flex items-start gap-1.5">
+        <button type="button" onClick={() => setDetailsOpen(true)} aria-haspopup="dialog" title="Voir le détail et les actions"
+          className="min-w-0 flex-1 text-left text-sm font-semibold leading-snug line-clamp-2 bg-transparent border-0 p-0 cursor-pointer rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)" style={strong}>
+          {name}
         </button>
-        <GripVertical aria-hidden className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: 'var(--color-text-muted)', opacity: 0.45 }} />
-      </div>
-
-      <div className="flex items-center gap-1.5 mt-2 min-w-0">
-        {candidate.aiScore !== undefined ? (
-          <span className="shrink-0 flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full"
-            style={{ background: `${scoreColor(candidate.aiScore)}16`, color: scoreColor(candidate.aiScore) }}>
-            <Brain className="h-2.5 w-2.5" /> {candidate.aiScore}/100
-            {ownWeights && (
-              <span title="Score calculé avec les poids propres à ce candidat" className="inline-flex">
-                <SlidersHorizontal className="h-2.5 w-2.5" aria-hidden /><span className="sr-only">, pondération propre</span>
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.04)', color: 'var(--color-text-muted)' }}>
-            Pas encore screené
+        {candidate.aiScore !== undefined && (
+          <span title={ownWeights ? 'Score calculé avec les poids propres à ce candidat' : 'Score sur 100'} className="shrink-0 inline-flex items-center gap-1 text-[13px] font-bold tabular-nums" style={strong}>
+            <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: scoreColor(candidate.aiScore) }} />{candidate.aiScore}
+            {ownWeights && <><SlidersHorizontal className="h-3 w-3" aria-hidden /><span className="sr-only">, pondération propre</span></>}
           </span>
         )}
-        {stepLabel && <span className="text-[10.5px] font-semibold truncate" style={{ color: 'var(--color-text-muted)' }}>{stepLabel}</span>}
       </div>
+      {candidate.hunterName && <p className="text-xs truncate mt-0.5" style={quiet} title="Profil proposé par un chasseur de têtes">Chasseur · {candidate.hunterName}</p>}
 
-      {suggestedAction && !(suggestedAction === 'screening' && screeningDone) && (
-        <button
-          onClick={suggestedAction === 'screening' ? runScreening : () => setInterviewModalOpen(true)}
-          disabled={suggestedAction === 'screening' && !!busyLabel}
-          className="flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-opacity hover:opacity-80 disabled:opacity-50"
-          style={{ background: 'rgba(232,163,61,0.12)', color: '#b8862f', border: '1px dashed rgba(232,163,61,0.4)' }}>
-          <Sparkles className="h-3 w-3" /> Action suggérée : {AUTO_ACTION_LABEL[suggestedAction]}
+      {/* Action proposée par la phase, tant qu'elle n'est pas faite : ensuite, elle reste dans le détail. */}
+      {((suggestedAction === 'screening' && !screeningDone) || (suggestedAction === 'interview' && candidate.interviews.length === 0)) && (
+        <button type="button" onClick={suggestedAction === 'screening' ? runScreening : () => setInterviewModalOpen(true)} disabled={!!busyLabel}
+          className="flex items-center gap-1.5 mt-2 text-xs font-semibold text-left bg-transparent border-0 p-0 cursor-pointer hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--color-text)" style={{ color: 'var(--color-primary)' }}>
+          <Sparkles className="h-3 w-3 shrink-0" aria-hidden />{suggestedAction === 'screening' ? 'Lancer le screening IA' : 'Lancer l’entretien IA'}
         </button>
       )}
 
       {/* Candidat embauché (demande du 2026-11-17) : son CV dans le modèle Word du cabinet, comme depuis la CV Thèque. */}
       {cabinetCv && (cabinetCv === 'setup' ? (
-        <Link href="/recruiter/cvtheque" className="flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg text-[11px] font-semibold no-underline transition-opacity hover:opacity-80"
-          style={{ color: 'var(--color-primary)', border: '1px dashed color-mix(in srgb, var(--color-primary) 40%, transparent)' }}>
-          <FileText className="h-3 w-3" aria-hidden /> CV format cabinet : déposez d’abord votre modèle
+        <Link href="/recruiter/cvtheque" className="flex items-center gap-1.5 mt-2 text-xs font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>
+          <FileText className="h-3 w-3 shrink-0" aria-hidden />CV format cabinet : déposez d’abord votre modèle
         </Link>
       ) : (
-        <button type="button" onClick={cabinetCv}
-          className="flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-opacity hover:opacity-80"
-          style={{ background: 'color-mix(in srgb, var(--color-primary) 8%, transparent)', color: 'var(--color-primary)', border: '1px solid color-mix(in srgb, var(--color-primary) 25%, transparent)' }}>
-          <FileText className="h-3 w-3" aria-hidden /> CV format cabinet
+        <button type="button" onClick={cabinetCv} className="flex items-center gap-1.5 mt-2 text-xs font-semibold bg-transparent border-0 p-0 cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-(--color-text)" style={{ color: 'var(--color-primary)' }}>
+          <FileText className="h-3 w-3 shrink-0" aria-hidden />CV format cabinet
         </button>
       ))}
 
-      {/* Compte rendu de l'étape en cours (obligatoire depuis le 2026-11-17) : sans lui, « Étape suivante » est verrouillé et
-          tout déplacement de la carte refusé (stepBlockingMove). */}
-      {currentStep && (
-        <div className="mt-2.5 flex flex-col gap-2">
-          {hasReport(currentStep) ? (
-            <p className="text-[11px] leading-snug line-clamp-3 rounded-lg px-2.5 py-1.5" title={currentStep.report}
-              style={{ background: 'rgba(16,185,129,0.08)', color: 'var(--color-text)' }}>
-              « {currentStep.report} »
-            </p>
-          ) : (
-            <button type="button" onClick={onOpenProcess} title="Ouvrir le funnel du candidat pour rédiger le compte rendu"
-              className="flex items-start gap-1.5 text-left text-[11px] font-semibold leading-snug rounded-lg px-2.5 py-1.5 cursor-pointer hover:opacity-85 focus-visible:outline-2 focus-visible:outline-(--color-text)"
-              style={{ border: '1px dashed rgba(220,38,38,0.45)', background: 'rgba(220,38,38,0.05)', color: '#b91c1c' }}>
-              <Lock className="h-3 w-3 mt-px shrink-0" aria-hidden />Compte rendu de « {currentStep.label} » à rédiger avant l’étape suivante
-            </button>
-          )}
-          <div className="flex gap-1.5">
-            <button type="button" onClick={onOpenProcess} title="Funnel de recrutement du candidat : étapes, comptes rendus, personnalisation" aria-label="Funnel du candidat"
-              className="shrink-0 inline-flex items-center justify-center h-8 w-8 rounded-lg transition-colors hover:bg-[color-mix(in_srgb,var(--color-text)_5%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-              style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-              <GitBranch className="h-3.5 w-3.5" aria-hidden />
-            </button>
-            <button type="button" onClick={onNextStep} disabled={!canAdvance || !!busyLabel}
-              title={canAdvance ? `Valider « ${currentStep.label} » et passer à l’étape suivante` : !hasReport(currentStep) ? `Rédigez d’abord le compte rendu de « ${currentStep.label} »` : candidate.shared ? KO_SHARED : 'Avis défavorable : notez l’échec avec « KO »'}
-              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 h-8 px-1.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)"
-              style={canAdvance
-                ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }
-                : { background: 'transparent', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}>
-              {nextLabel}
-            </button>
-            {koButton}
-          </div>
-        </div>
+      {currentStep && hasReport(currentStep) && (
+        <p className="text-xs leading-snug line-clamp-2 mt-2" title={currentStep.report} style={quiet}>« {currentStep.report} »</p>
       )}
 
-      {detailsOpen && (<>
-      {/* Progression sur le funnel — une barre segmentée, un segment par étape, colorée
-          jusqu'à l'étape actuelle de la carte. */}
-      {candidate.funnel && candidate.funnel.length > 0 ? (
-        <div className="mt-2.5">
-          <div className="flex items-center gap-1">
-            {candidate.funnel.map((st, i) => {
-              const done = st.status === 'validated' || st.status === 'skipped'
-              const isCur = i === funnelCurrent(candidate.funnel!)
-              const c = STEP_TYPES[st.type].color
-              return <div key={st.id} title={st.label} className="h-1.5 flex-1 rounded-full transition-colors" style={{ background: done ? c : isCur ? `${c}88` : 'rgba(0,0,0,0.08)' }} />
-            })}
-          </div>
-        </div>
-      ) : sortedStages.length > 1 && (
-        <div className="flex items-center gap-1 mt-2.5" title={`Étape : ${sortedStages.find(s => s.order === currentStageOrder)?.label ?? ''}`}>
-          {sortedStages.map(s => (
-            <div key={s.slug} className="h-1.5 flex-1 rounded-full transition-colors" style={{ background: s.order <= currentStageOrder ? s.color : 'rgba(0,0,0,0.08)' }} />
-          ))}
-        </div>
-      )}
-
-      {/* Status chips — every launched functionality is a colored pill, visible at a glance */}
-      <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-        {candidate.interviews.length > 0 && (
-          <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full" style={{ background: `${interviewBadgeColor}16`, color: interviewBadgeColor }}>
-            <Video className="h-2.5 w-2.5" />
-            {latestInterview.status === 'analysed' ? 'Entretien ✓' : latestInterview.status === 'completed' ? 'Analyse…' : 'Entretien…'}
-            {candidate.interviews.length > 1 ? ` ×${candidate.interviews.length}` : ''}
-          </span>
-        )}
-        {candidate.cvFileId && (
-          <a href={`/api/cv/${candidate.cvFileId}`} target="_blank" rel="noopener noreferrer"
-            className="flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full no-underline transition-opacity hover:opacity-75"
-            style={{ background: 'rgba(0,0,0,0.04)', color: 'var(--color-text-muted)' }}>
-            <FileText className="h-2.5 w-2.5" /> CV
-          </a>
-        )}
-        {!currentStep && (
-          <button type="button" onClick={e => { e.stopPropagation(); onOpenProcess() }} title="Funnel de recrutement du candidat : étapes, comptes rendus, personnalisation"
-            className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full transition-opacity hover:opacity-80" style={{ background: `${stageColor}16`, color: stageColor }}>
-            <GitBranch className="h-2.5 w-2.5" /> Funnel{candidate.funnel ? ` ${funnelProgress(candidate.funnel).done}/${candidate.funnel.length}` : ''}
+      {/* Compte rendu de l'étape obligatoire (2026-11-17) : tant qu'il manque, le bouton de la carte sert à le rédiger ;
+          sans lui, le serveur refuse l'étape suivante et tout déplacement (stepBlockingMove). */}
+      <div className="flex gap-1.5 mt-2.5">
+        {!currentStep ? (
+          <button type="button" onClick={onOpenProcess} className={`${cardButton} flex-1`} style={toolStyle}>Étapes du candidat</button>
+        ) : !hasReport(currentStep) ? (
+          <button type="button" onClick={onOpenProcess} title={`Compte rendu de « ${currentStep.label} », obligatoire avant l’étape suivante`} aria-label={`Rédiger le compte rendu de ${name}`} className={`${cardButton} flex-1`} style={toolStyle}>
+            <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden />Compte rendu
           </button>
-        )}
-        {/* Contact direct WhatsApp — toujours visible ; grisé quand aucun numéro n'est renseigné */}
-        {candidate.whatsapp ? (
-          <WhatsAppContact size="chip" name={candidate.candidateName} number={candidate.whatsapp} jobTitle={jobTitle} applicationId={candidate.appId}
-            hunter={!!candidate.hunterName} unconfirmed={!candidate.whatsappConfirmed && !candidate.hunterName} />
         ) : (
-          <span title="Aucun numéro renseigné pour ce candidat" className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full cursor-not-allowed"
-            style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-text-muted)', opacity: 0.6 }}>
-            <WhatsAppIcon className="h-3.5 w-3.5" /> WhatsApp
-          </span>
-        )}
-      </div>
-
-      {phaseStatuses.length > 0 && (
-        <div className="mt-2.5 flex items-center gap-1.5" onMouseDown={e => e.stopPropagation()}>
-          <select value={phaseStatuses.includes(subStatus) ? subStatus : ''} onChange={e => changeSubStatus(e.target.value)} aria-label="Statut dans la phase" disabled={statusSaving || !!busyLabel}
-            className="text-[11px] font-semibold px-2 py-1 rounded-full outline-none max-w-full cursor-pointer"
-            style={subStatus && phaseStatuses.includes(subStatus)
-              ? { background: `${stageColor}18`, color: stageColor, border: `1px solid ${stageColor}55` }
-              : { background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)' }}>
-            <option value="">Statut…</option>
-            {phaseStatuses.map(st => <option key={st} value={st}>{st}</option>)}
-          </select>
-          {statusSaving && <Loader2 className="h-3 w-3 animate-spin" style={{ color: 'var(--color-text-muted)' }} />}
-        </div>
-      )}
-
-      {/* Dès 1800 px, le panneau de droite montre le résumé de l'IA, les étiquettes et la note de la carte cliquée
-          (demande du 2026-11-06 : pas deux fois la même information) ; la carte ne les répète pas. */}
-      {candidate.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2 min-[112.5rem]:hidden">
-          {candidate.tags.map(t => (
-            <span key={t} className="text-[10px] font-semibold px-1.5 py-0.5 rounded"
-              style={{ background: 'rgba(232,163,61,0.12)', color: '#b8862f' }}>{t}</span>
-          ))}
-        </div>
-      )}
-      {candidate.note && (
-        <p className="flex items-start gap-1 text-[11px] mt-2 leading-snug min-[112.5rem]:hidden" style={{ color: 'var(--color-text-muted)' }}>
-          <StickyNote className="h-3 w-3 mt-0.5 shrink-0" /> {candidate.note}
-        </p>
-      )}
-
-
-      {hasResults && (
-        <div className={`flex items-center gap-1.5 mt-2.5 flex-wrap ${candidate.interviews.length === 0 ? 'min-[112.5rem]:hidden' : ''}`}>
-          <button onClick={() => setExpanded(v => !v)}
-            className="flex items-center gap-1 text-[11px] font-semibold transition-opacity hover:opacity-70"
-            style={{ color: 'var(--color-text-muted)' }}>
-            {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />} Résultats
+          <button type="button" onClick={onNextStep} disabled={!canAdvance || !!busyLabel}
+            title={canAdvance ? `Valider « ${currentStep.label} » et passer à l’étape suivante` : candidate.shared ? KO_SHARED : 'Avis défavorable : notez l’échec avec « KO »'}
+            className={`${cardButton} flex-1 disabled:cursor-not-allowed`}
+            style={canAdvance
+              ? { background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }
+              : { color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }}>
+            {nextLabel}
           </button>
-          {candidate.interviews.length > 0 && (
-            <>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'rgba(11,29,81,0.07)', color: 'var(--color-text)' }}>
-                {candidate.interviews.length} entretien{candidate.interviews.length > 1 ? 's' : ''} envoyé{candidate.interviews.length > 1 ? 's' : ''}
-              </span>
-              {interviewsPending > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${INTERVIEW_COLOR.pending}1f`, color: INTERVIEW_COLOR.pending }}>
-                  {interviewsPending} en attente
-                </span>
-              )}
-              {interviewsInProgress > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${INTERVIEW_COLOR.in_progress}1f`, color: INTERVIEW_COLOR.in_progress }}>
-                  {interviewsInProgress} en cours
-                </span>
-              )}
-              {interviewsDone > 0 && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${INTERVIEW_COLOR.analysed}1f`, color: INTERVIEW_COLOR.analysed }}>
-                  {interviewsDone} terminé{interviewsDone > 1 ? 's' : ''}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {expanded && hasResults && (
-        <div className="mt-2 space-y-2">
-          {candidate.aiSummary && (
-            <div className="rounded-xl p-2.5 min-[112.5rem]:hidden" style={{ background: 'var(--color-surface)', boxShadow: '0 1px 2px rgba(11,29,81,0.04), 0 4px 10px -4px rgba(11,29,81,0.12)', border: '1px solid var(--color-border)' }}>
-              <div className="flex items-center gap-1.5">
-                <Brain className="h-3 w-3" style={{ color: '#8b5cf6' }} />
-                <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--color-text-muted)' }}>Screening</span>
-                {candidate.aiRecommendation && RECO_LABEL[candidate.aiRecommendation] && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                    style={{ background: `${RECO_LABEL[candidate.aiRecommendation].color}18`, color: RECO_LABEL[candidate.aiRecommendation].color }}>
-                    {RECO_LABEL[candidate.aiRecommendation].label}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--color-text)' }}>{candidate.aiSummary}</p>
-            </div>
-          )}
-          {candidate.interviews.map((iv, i) => {
-            const isDone = iv.status === 'analysed' || iv.status === 'completed'
-            const ivColor = INTERVIEW_COLOR[iv.status] ?? '#6b7280'
-            return (
-              <div key={i} className="rounded-xl p-2.5" style={{
-                background: 'var(--color-surface)', borderLeft: `3px solid ${ivColor}`,
-                boxShadow: '0 1px 2px rgba(11,29,81,0.04), 0 4px 10px -4px rgba(11,29,81,0.12)', border: '1px solid var(--color-border)',
-              }}>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <Video className="h-3 w-3" style={{ color: ivColor }} />
-                  <InterviewTitle
-                    interview={iv}
-                    fallback={`Entretien${candidate.interviews.length > 1 ? ` #${candidate.interviews.length - i}` : ''}`}
-                    onRenamed={title => onRenameInterview(candidate.appId, iv.id, title)} />
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase" style={{ background: `${ivColor}18`, color: ivColor }}>
-                    {iv.status === 'analysed' ? 'Terminé' : iv.status === 'completed' ? 'Analyse…' : iv.status === 'in_progress' ? 'En cours' : 'En attente'}
-                  </span>
-                  {iv.recommendation && RECO_LABEL[iv.recommendation] && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                      style={{ background: `${RECO_LABEL[iv.recommendation].color}18`, color: RECO_LABEL[iv.recommendation].color }}>
-                      {RECO_LABEL[iv.recommendation].label}
-                    </span>
-                  )}
-                  {iv.score != null && (
-                    <span className="text-[10px] font-bold" style={{ color: 'var(--color-text-muted)' }}>{iv.score}/100</span>
-                  )}
-                </div>
-                {iv.summary ? (
-                  <p className="text-[11px] mt-1 leading-snug" style={{ color: 'var(--color-text)' }}>{iv.summary}</p>
-                ) : (
-                  <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                    {INTERVIEW_STATUS_LABEL[iv.status] ?? iv.status}
-                  </p>
-                )}
-                {isDone && (
-                  <button onClick={() => setViewingInterviewId(iv.id)}
-                    className="flex items-center gap-1 mt-1.5 text-[10px] font-bold transition-opacity hover:opacity-70"
-                    style={{ color: 'var(--color-primary)' }}>
-                    <ExternalLink className="h-2.5 w-2.5" /> Voir l&apos;analyse, la transcription et les enregistrements
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      <div className="flex items-center gap-1 mt-2.5 flex-wrap">
-        <button onClick={runScreening} disabled={!!busyLabel || screeningDone}
-          title={screeningDone ? 'Screening déjà terminé' : 'Lancer un screening IA'}
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70 disabled:opacity-40"
-          style={{ background: 'rgba(139,92,246,0.1)', color: '#8b5cf6' }}>
-          <Brain className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={() => setInterviewModalOpen(true)} title={interviewInProgress ? 'Lancer un nouvel entretien IA' : 'Lancer un entretien IA'}
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-          style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981' }}>
-          <Video className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={() => onQuickMove(candidate.appId, 'accepted')} title="Valider / accepter"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-          style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981' }}>
-          <ThumbsUp className="h-3.5 w-3.5" />
-        </button>
-        {!currentStep && koButton}
-        <button onClick={() => setEmailModalOpen(true)} title="Envoyer un email personnalisé"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70"
-          style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>
-          <Mail className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={onOpenEdit} title={weightsEnabled ? 'Modifier (étiquettes, note, pondération)' : 'Modifier (étiquettes, note)'}
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70 min-[112.5rem]:hidden"
-          style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={onOpenHistory} title="Historique"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70 min-[112.5rem]:hidden"
-          style={{ background: 'rgba(107,114,128,0.1)', color: '#6b7280' }}>
-          <History className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={onDelete} title="Supprimer la candidature"
-          className="p-1.5 rounded-lg transition-opacity hover:opacity-70 ml-auto"
-          style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        )}
+        <button type="button" onClick={onKo} disabled={!!busyLabel || candidate.shared} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
+          className={`${cardButton} shrink-0 hover:bg-[rgba(185,28,28,0.06)] disabled:opacity-40`} style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
       </div>
-      </>)}
+    </div>
+
+    <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>
+      <SheetContent className="sm:w-[480px]" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>
+        <CandidateDetail candidate={candidate} stages={stages} targets={targets} busyLabel={busyLabel} ownWeights={ownWeights}
+          statusSelect={statusSelect} tools={tools} interviewResults={interviewResults}
+          onMove={slug => leave(() => onMove(slug))()} onKo={leave(onKo)} onOpenProcess={leave(onOpenProcess)} onDelete={leave(onDelete)} />
+      </SheetContent>
+    </Sheet>
 
       {interviewModalOpen && createPortal(
         <InterviewModal jobId={jobId} candidate={candidate} targetStage={interviewTargetStage}
@@ -704,7 +506,7 @@ function CandidateCard({
           document.body
         )
       })()}
-    </div>
+    </>
   )
 }
 
@@ -1017,57 +819,24 @@ const DELIVERY_UI: Record<PipelineEmail['delivery'], { label: string; color: str
   processing: { label: 'Envoi en cours', color: '#f59e0b' },
 }
 
-// Side column (not a funnel stage): one card per candidate who received a personalised
-// email, showing delivery state and whether they answered — via the "Répondre" button in
-// the email (tracked automatically) or marked by hand by the recruiter.
-function EmailsColumn({ candidates, emails, onReplied, className = '' }: {
-  candidates: PipelineCandidate[]; emails: PipelineEmail[]; onReplied: (emailId: string, repliedAt: string | undefined) => void; className?: string
-}) {
-  const byApp = new Map<string, PipelineEmail[]>()
-  for (const e of emails) { if (!byApp.has(e.applicationId)) byApp.set(e.applicationId, []); byApp.get(e.applicationId)!.push(e) }
-  const cards = candidates.filter(c => byApp.has(c.appId))
-  const awaiting = emails.filter(e => !e.repliedAt).length
-
-  return (
-    <div className={`shrink-0 snap-start rounded-2xl flex flex-col w-[86vw] sm:w-[300px] max-h-[calc(100vh-220px)] ${className}`}
-      style={{ background: '#F5F3EE', border: '1px solid rgba(0,0,0,0.05)' }}>
-      <div className="flex items-center justify-between px-3.5 py-3 shrink-0">
-        <span className="text-[13px] font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
-          <Mail className="h-3.5 w-3.5" style={{ color: '#3b82f6' }} />
-          Emails envoyés
-          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.06)', color: 'var(--color-text-muted)' }}>{cards.length}</span>
-        </span>
-        {awaiting > 0 && <span className="text-[11px] font-semibold" style={{ color: '#f59e0b' }}>{awaiting} sans réponse</span>}
-      </div>
-      <div className="flex-1 overflow-y-auto px-2.5 pb-2.5" style={{ minHeight: 140 }}>
-        {cards.length === 0 ? (
-          <p className="text-xs text-center py-8" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Aucun email envoyé</p>
-        ) : cards.map(c => <EmailCard key={c.appId} candidate={c} emails={byApp.get(c.appId)!} onReplied={onReplied} />)}
-      </div>
-    </div>
-  )
-}
-
-// Grand écran (dès 1440 px) : les e-mails quittent le tableau pour le rail de gauche, mêmes cartes (échanges, « Marquer
-// comme répondu »), celles qui attendent une réponse en tête. Le tableau gagne une colonne.
-function EmailsRail({ candidates, emails, onReplied }: {
+/** E-mails envoyés aux candidats de l'offre et leurs réponses ; ceux qui attendent une réponse en tête. */
+function EmailsPanel({ candidates, emails, onReplied }: {
   candidates: PipelineCandidate[]; emails: PipelineEmail[]; onReplied: (emailId: string, repliedAt: string | undefined) => void
 }) {
   const byApp = new Map<string, PipelineEmail[]>()
   for (const e of emails) { if (!byApp.has(e.applicationId)) byApp.set(e.applicationId, []); byApp.get(e.applicationId)!.push(e) }
   const waiting = (c: PipelineCandidate) => byApp.get(c.appId)!.some(e => !e.repliedAt)
   const cards = candidates.filter(c => byApp.has(c.appId)).sort((a, b) => Number(waiting(b)) - Number(waiting(a)))
-  const awaiting = emails.filter(e => !e.repliedAt).length
   return (
-    <section aria-label="E-mails envoyés" className="rounded-2xl p-3.5" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-      <h2 className="flex items-center justify-between gap-2 mb-2.5 font-semibold uppercase" style={{ color: 'var(--color-text-muted)', fontSize: 11, letterSpacing: '0.06em', lineHeight: 1.4 }}>
-        <span className="inline-flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" aria-hidden />E-mails envoyés</span>
-        {awaiting > 0 && <span className="normal-case tracking-normal text-[11px]" style={{ color: '#b45309' }}>{awaiting} sans réponse</span>}
-      </h2>
-      {cards.length === 0
-        ? <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Aucun e-mail envoyé.</p>
-        : <div className="max-h-[42vh] overflow-y-auto -mx-1 px-1">{cards.map(c => <EmailCard key={c.appId} candidate={c} emails={byApp.get(c.appId)!} onReplied={onReplied} />)}</div>}
-    </section>
+    <div className="p-5">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <SheetTitle style={{ color: 'var(--color-text)', fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>E-mails envoyés</SheetTitle>
+        <SheetClose aria-label="Fermer" className="-mr-2 h-10 w-10 shrink-0 rounded-[10px] inline-flex items-center justify-center bg-transparent border-0 cursor-pointer hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)">
+          <X className="h-4 w-4" aria-hidden />
+        </SheetClose>
+      </div>
+      {cards.map(c => <EmailCard key={c.appId} candidate={c} emails={byApp.get(c.appId)!} onReplied={onReplied} />)}
+    </div>
   )
 }
 
@@ -1204,17 +973,12 @@ export function PipelineClient({
   // Candidats mis au vivier dont le CV y est vraiment (null : viviers illisibles).
   const [inVivier, setInVivier] = useState<ReadonlySet<string> | null>(() => initialInVivier && new Set(initialInVivier))
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [historyId, setHistoryId] = useState<string | null>(null)
-  // Grand écran (demande du 2026-11-06) : recherche du rail, phases vides réduites à une bande (dépliées une à une au
-  // clic), candidat affiché dans le panneau de droite (dès 1800 px).
   const [query, setQuery] = useState('')
-  const [collapseEmpty, setCollapseEmpty] = useState(true)
-  const [openedEmpty, setOpenedEmpty] = useState<Set<string>>(new Set())
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Texte d'aide du panneau de droite fermé par le recruteur : écran seulement, il revient au rechargement (demande du 2026-11-17).
-  const [hintClosed, setHintClosed] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [emailsOpen, setEmailsOpen] = useState(false)
 
   const [globalError, setGlobalError] = useState<string | null>(null)
+
   const [autoOpenInterviewFor, setAutoOpenInterviewFor] = useState<string | null>(null)
 
   function handleMoved(appId: string, status: string) {
@@ -1409,7 +1173,6 @@ export function PipelineClient({
   }
   function handleKo(appId: string, result: KoResult) {
     setKoFor(null)
-    setSelectedId(id => (id === appId ? null : id))
     setCandidates(cs => cs.map(c => (c.appId === appId ? { ...c, status: result.status, stageStatus: undefined, funnel: result.funnel } : c)))
     if (result.inVivier) markInVivier(appId)
     if (result.notice) showError(result.notice)
@@ -1436,18 +1199,17 @@ export function PipelineClient({
     return map
   }, [candidates, minScore, sortDir, stages, query])
 
-  // Stats bar — total counts per stage, always unfiltered (independent of the score slider
-  // above, which only affects which cards are visible in the columns).
-  const sortedStagesForStats = [...stages].sort((a, b) => a.order - b.order)
-  const stageStats = sortedStagesForStats.map(stage => ({
-    stage, count: candidates.filter(c => c.status === stage.slug).length,
-  }))
+  // Chiffres par phase : tous les candidats de l'offre, sans la recherche ni le score minimal.
+  const stageStats = [...stages].sort((a, b) => a.order - b.order).map(stage => {
+    const inStage = candidates.filter(c => c.status === stage.slug)
+    const scores = inStage.flatMap(c => (c.aiScore === undefined ? [] : [c.aiScore]))
+    return { stage, count: inStage.length, average: scores.length > 0 ? Math.round(scores.reduce((s, x) => s + x, 0) / scores.length) : null }
+  })
 
   const editingCandidate = candidates.find(c => c.appId === editingId)
-  const selected = candidates.find(c => c.appId === selectedId) ?? null
 
-  // Déplacement depuis le panneau : même règle que le glisser-déposer (pas de retour avant une étape déjà faite).
-  function moveFromPanel(appId: string, stageSlug: string) {
+  // Déplacement depuis le détail d'un candidat : même règle que le glisser-déposer (pas de retour avant une étape déjà faite).
+  function moveFromDetail(appId: string, stageSlug: string) {
     const candidate = candidates.find(c => c.appId === appId)
     const target = stages.find(s => s.slug === stageSlug)
     if (busy[appId] || !candidate || !target) return
@@ -1459,214 +1221,155 @@ export function PipelineClient({
     moveCard(appId, stageSlug)
   }
 
-  // ── Grand écran (dès 1440 px, demande du 2026-11-06) : recherche, score minimum, tri, phases vides réduites, e-mails
-  // et raccourcis dans un rail à gauche ; le tableau gagne la colonne des e-mails.
-  const railCard = 'rounded-2xl p-3.5'
-  const railCardStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
-  const railHeadingStyle = { color: 'var(--color-text-muted)', fontSize: 11, letterSpacing: '0.06em', lineHeight: 1.4 }
-  const railRow = 'w-full flex items-center justify-between gap-2 py-1.5 text-[13px] bg-transparent border-0 p-0 cursor-pointer rounded-sm no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
-  const rail = (
-    <aside aria-label="Filtres et e-mails" className="hidden min-[90rem]:flex flex-col gap-3 sticky top-[84px]">
-      <label className="relative block">
-        <span className="sr-only">Rechercher un candidat</span>
-        <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none" style={{ color: 'var(--color-text-muted)' }} />
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un candidat…"
-          className="h-10 w-full pl-9 pr-3 rounded-xl text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-text)"
-          style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
-      </label>
-      <div className={railCard} style={railCardStyle}>
-        <h2 className="font-semibold uppercase mb-2" style={railHeadingStyle}>Affichage</h2>
+  const card = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
+  const plain = { ...card, color: 'var(--color-text)' }
+  const muted = { color: 'var(--color-text-muted)' }
+  const settingTitle = { color: 'var(--color-text)', fontSize: 13, fontWeight: 600, lineHeight: 1.5, marginBottom: 8 }
+  const unanswered = emails.filter(e => !e.repliedAt).length
+  const hiddenByScore = minScore > 0 ? candidates.filter(c => c.aiScore !== undefined && c.aiScore < minScore).length : 0
+
+  // Réglages, repliés par défaut : affichage, chiffres par phase, pondération et colonnes.
+  const settings = settingsOpen && (
+    <div id="reglages-funnel" className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3 items-start">
+      <section className="rounded-2xl p-4" style={card}>
+        <h3 style={settingTitle}>Affichage</h3>
         <label className="block text-[13px]" style={{ color: 'var(--color-text)' }}>
-          <span className="flex items-center justify-between mb-1.5">Score min. <b className="tabular-nums">{minScore}</b></span>
+          <span className="flex items-center justify-between mb-1.5">Score minimal <b className="tabular-nums">{minScore}</b></span>
           <input type="range" min={0} max={100} step={5} value={minScore} onChange={e => setMinScore(Number(e.target.value))} className="w-full accent-(--color-primary)" />
         </label>
-        <button type="button" onClick={() => setSortDir(d => (d === 'desc' ? 'asc' : 'desc'))} className={`${railRow} mt-1.5`} style={{ color: 'var(--color-text)' }}>
-          Tri par score
-          <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: 'var(--color-text-muted)' }}>
-            {sortDir === 'desc' ? <><ArrowDownWideNarrow className="h-3.5 w-3.5" aria-hidden />décroissant</> : <><ArrowUpWideNarrow className="h-3.5 w-3.5" aria-hidden />croissant</>}
-          </span>
+        <button type="button" onClick={() => setSortDir(d => (d === 'desc' ? 'asc' : 'desc'))} className={`${toolButton} mt-3`} style={plain}>
+          {sortDir === 'desc' ? <ArrowDownWideNarrow className="h-3.5 w-3.5" aria-hidden /> : <ArrowUpWideNarrow className="h-3.5 w-3.5" aria-hidden />}
+          {sortDir === 'desc' ? 'Meilleurs scores d’abord' : 'Scores les plus bas d’abord'}
         </button>
-        <button type="button" aria-pressed={collapseEmpty} onClick={() => { setCollapseEmpty(v => !v); setOpenedEmpty(new Set()) }} className={railRow} style={{ color: 'var(--color-text)' }}>
-          Phases vides
-          <span className="text-xs font-semibold" style={{ color: collapseEmpty ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>{collapseEmpty ? 'réduites' : 'affichées'}</span>
-        </button>
-      </div>
-      <EmailsRail candidates={candidates} emails={emails} onReplied={handleEmailReplied} />
-      <div className={railCard} style={railCardStyle}>
-        <h2 className="font-semibold uppercase mb-1" style={railHeadingStyle}>Raccourcis</h2>
-        <Link href={`/recruiter/pipeline/${jobId}/matching`} className={railRow} style={{ color: 'var(--color-text)' }}>
-          <span className="inline-flex items-center gap-2"><Brain className="h-3.5 w-3.5" aria-hidden />Matching IA</span><ChevronRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
-        <a href={`/jobs/${jobId}`} target="_blank" rel="noopener noreferrer" className={railRow} style={{ color: 'var(--color-text)' }}>
-          <span className="inline-flex items-center gap-2"><ExternalLink className="h-3.5 w-3.5" aria-hidden />Voir l’offre publiée</span>
-        </a>
-        <button type="button" onClick={() => setConfigOpen(true)} className={railRow} style={{ color: 'var(--color-text)' }}>
-          <span className="inline-flex items-center gap-2"><Settings2 className="h-3.5 w-3.5" aria-hidden />Étapes de cette offre</span>
-        </button>
-      </div>
-    </aside>
-  )
-
-  return (
-    <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offer} current="funnel" width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-6 min-[90rem]:px-8"
-        progress={recruitmentProgress(candidates.map(c => {
-          const { refused = false, atClient = false, closed = false } = clientSide[c.appId] ?? {}
-          return { status: c.status, atClient, closed, retained: !refused && isRetained(c.funnel ?? [], c.status, resolveStatus(stages, 'accepted')) }
-        }), stages, found)}
-        metaExtra={
+      </section>
+      <section className="rounded-2xl p-4" style={card}>
+        <h3 style={settingTitle}>Candidats par phase · {candidates.length}</h3>
+        <StageStats stats={stageStats} />
+      </section>
+      <section className="rounded-2xl p-4" style={card}>
+        <h3 style={settingTitle}>Notation et colonnes</h3>
+        <div className="flex flex-col items-start gap-2.5 text-[13px]">
+          <ScoringWeightsButton scale="final" weights={weights.final} unreadable={weightsUnreadable} label="Pondération du score" />
           <Link href={`/recruiter/funnel?tab=phases${pipeline ? `&pipeline=${pipeline.id}` : ''}`} className="font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>
             Colonnes : {pipeline?.name ?? 'Pipeline par défaut'} · gérer
           </Link>
-        }
-        actions={<>
-          <label className="flex min-[90rem]:hidden items-center gap-2 text-xs font-medium" style={{ color: 'var(--hero-fg-muted)' }}>
-            Score min.
-            <input type="range" min={0} max={100} step={5} value={minScore}
-              onChange={e => setMinScore(Number(e.target.value))} />
-            <span style={{ color: 'var(--hero-fg)', fontWeight: 700, minWidth: 26, display: 'inline-block' }}>{minScore}</span>
-          </label>
-          <button onClick={() => setSortDir(d => (d === 'desc' ? 'asc' : 'desc'))}
-            className="inline-flex min-[90rem]:hidden items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
-            style={{ background: 'var(--hero-control)', color: 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
-            {sortDir === 'desc' ? <ArrowDownWideNarrow className="h-3.5 w-3.5" /> : <ArrowUpWideNarrow className="h-3.5 w-3.5" />}
-            Score
-          </button>
-          <StageStatsButton stats={stageStats} total={candidates.length} />
-          <ScoringWeightsButton scale="final" weights={weights.final} unreadable={weightsUnreadable} />
-          <button onClick={() => setConfigOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80"
-            style={{ background: 'rgba(232,163,61,0.15)', color: 'var(--hero-accent)', border: '1px solid rgba(232,163,61,0.3)' }}>
-            <Settings2 className="h-3.5 w-3.5" /> Étapes
-          </button>
-        </>} />
+          <a href={`/jobs/${jobId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold no-underline hover:underline" style={{ color: 'var(--color-primary)' }}>
+            Voir l’offre publiée <ExternalLink className="h-3 w-3" aria-hidden />
+          </a>
+        </div>
+      </section>
+    </div>
+  )
 
-      <div className={`max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 py-8 min-[90rem]:py-5 min-[90rem]:grid min-[90rem]:grid-cols-[256px_minmax(0,1fr)] ${selected || !hintClosed ? 'min-[112.5rem]:grid-cols-[256px_minmax(0,1fr)_340px]' : ''} min-[90rem]:gap-5 min-[90rem]:items-start`}>
-        {rail}
-        <div className="min-w-0">
-        <p className="flex items-start gap-2 mb-4 px-4 py-2.5 rounded-xl text-[13px]" style={{ background: '#b4530910', color: '#92400e', border: '1px solid #b4530933' }}>
-          <Lock className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden />
-          <span>À chaque étape, un compte rendu explique pourquoi le candidat avance : sans lui, « Étape suivante » et les déplacements de sa carte restent bloqués. Les comptes rendus sont repris dans la réponse au client.</span>
-        </p>
+  const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
+      <RecruitmentHeader offer={offer} current="funnel" width={width}
+        progress={recruitmentProgress(candidates.map(c => {
+          const { refused = false, atClient = false, closed = false } = clientSide[c.appId] ?? {}
+          return { status: c.status, atClient, closed, retained: !refused && isRetained(c.funnel ?? [], c.status, resolveStatus(stages, 'accepted')) }
+        }), stages, found)} />
+
+      <div className={`${width} mx-auto py-6`}>
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-80">
+            {/* En style : les règles h1–h6 de globals.css l'emportent sur les classes de taille. */}
+            <h2 style={{ color: 'var(--color-text)', fontSize: 20, fontWeight: 700, lineHeight: 1.3 }}>Funnel de recrutement</h2>
+            <p className="text-sm mt-1" style={muted}>À chaque étape, rédigez le compte rendu, puis faites avancer le candidat ou passez-le en échec (KO). Cliquez sur une carte pour son détail et les autres actions.</p>
+          </div>
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+            <label className="relative block w-full sm:w-56">
+              <span className="sr-only">Rechercher un candidat</span>
+              <Search aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 pointer-events-none" style={muted} />
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un candidat…"
+                className="h-10 w-full pl-9 pr-3 rounded-[10px] text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-text)" style={plain} />
+            </label>
+            {emails.length > 0 && (
+              <button type="button" onClick={() => setEmailsOpen(true)} aria-haspopup="dialog" className={`${toolButton} h-10!`} style={plain}>
+                <Mail className="h-4 w-4" aria-hidden />E-mails envoyés
+                <span style={unanswered > 0 ? { color: '#b45309' } : muted}>{unanswered > 0 ? `${unanswered} sans réponse` : emails.length}</span>
+              </button>
+            )}
+            <button type="button" onClick={() => setConfigOpen(true)} aria-haspopup="dialog" className={`${toolButton} h-10!`} style={plain}><Plus className="h-4 w-4" aria-hidden />Ajouter une étape</button>
+            <button type="button" onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsOpen} aria-controls="reglages-funnel" className={`${toolButton} h-10!`} style={plain}>
+              <Settings2 className="h-4 w-4" aria-hidden />{settingsOpen ? 'Fermer les réglages' : 'Réglages'}
+            </button>
+          </div>
+        </div>
+        {settings}
+
+        <div className="mt-5">
+        {hiddenByScore > 0 && (
+          <p className="mb-3 text-[13px] flex flex-wrap items-center gap-2" style={muted}>
+            {hiddenByScore} candidat{hiddenByScore > 1 ? 's' : ''} sous {minScore} masqué{hiddenByScore > 1 ? 's' : ''}
+            <button type="button" onClick={() => setMinScore(0)} className="font-semibold underline cursor-pointer" style={{ color: 'var(--color-text)' }}>Tout afficher</button>
+          </p>
+        )}
         {savedWeightsUnreadable && (
           <p role="status" className="mb-4 px-4 py-2.5 rounded-lg text-[13px]" style={{ background: 'rgba(245,158,11,0.12)', color: '#b45309' }}>
-            {'Certains poids enregistrés pour cette offre n’ont pas pu être lus\u00a0: pour ces candidats, les poids du niveau au-dessus s’appliquent. Rechargez la page dans un instant.'}
+            {'Certains poids enregistrés pour cette offre n’ont pas pu être lus : pour ces candidats, les poids du niveau au-dessus s’appliquent. Rechargez la page dans un instant.'}
           </p>
         )}
         {globalError && (
-          <div className="flex items-center gap-2 mb-4 px-4 py-2.5 rounded-lg text-sm font-semibold" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
-            <AlertCircle className="h-4 w-4 shrink-0" /> {globalError}
+          <div role="alert" className="flex items-center gap-2 mb-4 px-4 py-2.5 rounded-lg text-sm font-semibold" style={{ background: 'rgba(239,68,68,0.08)', color: '#b91c1c' }}>
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden /> {globalError}
           </div>
         )}
-        <div className="flex gap-4 min-[90rem]:gap-2.5 overflow-x-auto pb-4 snap-x snap-mandatory mbc-board">
-          {boardStages.map((stage, stageIndex) => {
-            const isFirstStage = stageIndex === 0
+        {/* Colonnes l'une sous l'autre sur téléphone ; côte à côte ensuite, les vides plus étroites, sans défilement tant
+            que la place suffit. */}
+        <div className="flex flex-col sm:flex-row gap-2 sm:overflow-x-auto pb-2">
+          {boardStages.map(stage => {
             const list = byStage.get(stage.slug) ?? []
-            const scored = list.filter(c => c.aiScore !== undefined)
-            const avg = scored.length > 0
-              ? Math.round(scored.reduce((s, c) => s + (c.aiScore ?? 0), 0) / scored.length)
-              : null
             const isOver = dragOverStage === stage.slug
-            // Grand écran : une phase vide devient une bande étroite, qui reste une zone de dépôt et se déplie au clic.
-            const slim = collapseEmpty && list.length === 0 && !openedEmpty.has(stage.slug)
             return (
-              <Fragment key={stage.slug}>
-              {slim && (
-                <button type="button" title={`${stage.label} : aucun candidat. Cliquez pour déplier la colonne.`}
-                  onClick={() => setOpenedEmpty(prev => new Set(prev).add(stage.slug))}
-                  onDragOver={e => { e.preventDefault(); setDragOverStage(stage.slug) }}
-                  onDragLeave={() => setDragOverStage(prev => (prev === stage.slug ? null : prev))}
-                  onDrop={() => handleDrop(stage.slug)}
-                  className="hidden min-[90rem]:flex shrink-0 w-11 flex-col items-center gap-2.5 py-3 rounded-2xl cursor-pointer max-h-[calc(100vh-220px)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-                  style={{ background: isOver ? `${stage.color}14` : '#F5F3EE', border: `1px dashed ${isOver ? stage.color : 'rgba(0,0,0,0.14)'}`, color: 'var(--color-text-muted)', minHeight: 320 }}>
-                  <span aria-hidden className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color }} />
-                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.06)' }}>0</span>
-                  <span className="text-xs font-semibold whitespace-nowrap [writing-mode:vertical-rl] rotate-180">{stage.label}</span>
-                </button>
-              )}
-              <div
-                className={`shrink-0 snap-start rounded-2xl flex flex-col w-[86vw] sm:w-[300px] min-[90rem]:w-[232px] max-h-[calc(100vh-220px)] ${slim ? 'min-[90rem]:hidden' : ''}`}
-                style={{ background: '#F5F3EE', border: '1px solid rgba(0,0,0,0.05)' }}
+              <section key={stage.slug} aria-label={`${stage.label} : ${list.length} candidat${list.length > 1 ? 's' : ''}`}
+                className={`rounded-2xl p-2 sm:min-h-64 transition-colors ${list.length > 0 ? 'sm:flex-[3_0_240px] lg:flex-[3_1_0%] lg:min-w-[164px]' : 'sm:flex-[2_0_136px] lg:flex-[2_1_0%] lg:min-w-[136px]'}`}
+                style={{ background: isOver ? `${stage.color}14` : 'color-mix(in srgb, var(--color-text) 3.5%, transparent)', boxShadow: isOver ? `inset 0 0 0 2px ${stage.color}80` : undefined }}
                 onDragOver={e => { e.preventDefault(); setDragOverStage(stage.slug) }}
                 onDragLeave={() => setDragOverStage(prev => (prev === stage.slug ? null : prev))}
                 onDrop={() => handleDrop(stage.slug)}>
-                <div className="flex items-center justify-between px-3.5 py-3 shrink-0">
-                  <span className="text-[13px] font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color }} />
-                    {stage.label}
-                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.06)', color: 'var(--color-text-muted)' }}>
-                      {list.length}
-                    </span>
-                  </span>
-                  {avg !== null && (
-                    <span className="text-[11px] font-semibold" style={{ color: 'var(--color-text-muted)' }}>Ø {avg}/100</span>
-                  )}
-                </div>
-                {isFirstStage && (
-                  <div className="px-2.5 pb-2 shrink-0">
-                    <Link href={`/recruiter/pipeline/${jobId}/matching`}
-                      className="group flex items-center justify-center gap-2 w-full py-2 rounded-xl text-xs font-bold no-underline transition-all hover:-translate-y-px"
-                      style={{ background: 'rgba(139,92,246,0.1)', color: '#7c3aed', border: '1px dashed rgba(139,92,246,0.45)' }}>
-                      <Brain className="h-3.5 w-3.5" /> Voir la liste du Matching IA
-                      <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </Link>
+                <h3 className="flex items-start gap-2 px-1.5 py-1.5" style={{ color: 'var(--color-text)', fontSize: 13, fontWeight: 700, lineHeight: 1.4 }}>
+                  <span aria-hidden className="w-2 h-2 mt-[5px] rounded-full shrink-0" style={{ background: stage.color }} />
+                  <span className="flex-1 min-w-0 wrap-break-word">{stage.label}</span>
+                  <span className="font-normal tabular-nums" style={muted}>{list.length}</span>
+                </h3>
+                {list.length === 0 ? (
+                  <p className="px-1.5 pb-1.5 text-xs" style={muted}>Personne pour l’instant</p>
+                ) : (
+                  <div className="mt-1 sm:max-h-[calc(100vh-200px)] sm:overflow-y-auto">
+                    {list.map(c => (
+                      <CandidateCard key={c.appId} candidate={c} jobId={jobId} jobTitle={jobTitle} stages={stages} targets={boardStages} stageColor={stage.color}
+                        suggestedAction={getStageAutoAction(stage)}
+                        autoOpenInterview={autoOpenInterviewFor === c.appId}
+                        onAutoOpened={() => setAutoOpenInterviewFor(null)}
+                        interviewTargetStage={interviewTargetStage}
+                        busyLabel={busy[c.appId]} onRunScreening={appId => triggerScreening(appId)} onInterviewSent={handleInterviewSent} onRenameInterview={handleRenameInterview} onEmailSent={handleEmailSent}
+                        onQuickMove={moveCard} onMove={slug => moveFromDetail(c.appId, slug)} onKo={() => setKoFor({ appId: c.appId })} onDragStart={setDragging}
+                        onOpenEdit={() => setEditingId(c.appId)}
+                        onOpenProcess={() => setProcessFor(c.appId)} onNextStep={() => nextStep(c.appId)}
+                        // Profil d'un chasseur : pas de compte candidat, l'export ne le connaît pas (loadCandidate).
+                        cabinetCv={c.status === 'accepted' && !c.hunterName && cvExport ? (cvExport.template ? () => setExportFor(c) : 'setup') : undefined}
+                        ownWeights={hasOwnWeights(c)} weightsEnabled={!!candidateWeights}
+                        onDelete={() => handleDelete(c.appId)} />
+                    ))}
                   </div>
                 )}
-                <div className="flex-1 overflow-y-auto px-2.5 pb-2.5 transition-colors rounded-b-2xl" style={{
-                  background: isOver ? `${stage.color}14` : 'transparent',
-                  boxShadow: isOver ? `inset 0 0 0 2px ${stage.color}80` : 'inset 0 0 0 2px transparent',
-                  minHeight: 140,
-                }}>
-                  {list.length === 0 ? (
-                    <p className="text-xs text-center py-8" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Aucun candidat</p>
-                  ) : list.map(c => (
-                    // Clic sur la carte (hors boutons et liens) : le candidat s'affiche dans le panneau de droite (dès 1800 px).
-                    <div key={c.appId} data-selected={selectedId === c.appId || undefined}
-                      onClick={e => { if (!(e.target as HTMLElement).closest('a, button, select, input, textarea, label')) setSelectedId(c.appId) }}
-                      className="rounded-2xl min-[112.5rem]:data-selected:[&>div]:outline-2 min-[112.5rem]:data-selected:[&>div]:outline-(--color-primary)">
-                    <CandidateCard candidate={c} jobId={jobId} jobTitle={jobTitle} stages={stages} stageColor={stage.color}
-                      suggestedAction={getStageAutoAction(stage)}
-                      autoOpenInterview={autoOpenInterviewFor === c.appId}
-                      onAutoOpened={() => setAutoOpenInterviewFor(null)}
-                      interviewTargetStage={interviewTargetStage}
-                      busyLabel={busy[c.appId]} onRunScreening={appId => triggerScreening(appId)} onInterviewSent={handleInterviewSent} onRenameInterview={handleRenameInterview} onEmailSent={handleEmailSent}
-                      onQuickMove={moveCard} onKo={() => setKoFor({ appId: c.appId })} onDragStart={setDragging}
-                      onOpenEdit={() => setEditingId(c.appId)} onOpenHistory={() => setHistoryId(c.appId)}
-                      onOpenProcess={() => setProcessFor(c.appId)} onNextStep={() => nextStep(c.appId)}
-                      // Profil d'un chasseur : pas de compte candidat, l'export ne le connaît pas (loadCandidate).
-                      cabinetCv={c.status === 'accepted' && !c.hunterName && cvExport ? (cvExport.template ? () => setExportFor(c) : 'setup') : undefined}
-                      ownWeights={hasOwnWeights(c)} weightsEnabled={!!candidateWeights}
-                      onDelete={() => handleDelete(c.appId)} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-              </Fragment>
+              </section>
             )
           })}
-          <EmailsColumn candidates={candidates} emails={emails} onReplied={handleEmailReplied} className="min-[90rem]:hidden" />
         </div>
         <KoList jobId={jobId} candidates={[...new Set([out.candidate, out.vivier])].flatMap(slug => byStage.get(slug) ?? [])} vivierStatus={out.vivier} inVivier={inVivier}
           onRestored={(appId, res) => { handleFunnelChange(appId, res.funnel, res.stages); handleMoved(appId, res.status) }}
           onAddedToVivier={markInVivier} onDelete={handleDelete} onError={showError} />
         </div>
-        {selected ? (
-          <CandidatePanel key={selected.appId} candidate={selected} stages={stages} targets={boardStages} onKo={() => setKoFor({ appId: selected.appId })} busyLabel={busy[selected.appId]}
-            ownWeights={hasOwnWeights(selected)} weightsEnabled={!!candidateWeights}
-            onMove={slug => moveFromPanel(selected.appId, slug)}
-            onOpenProcess={() => setProcessFor(selected.appId)} onOpenEdit={() => setEditingId(selected.appId)} onClose={() => setSelectedId(null)} />
-        ) : !hintClosed && (
-          <aside className="hidden min-[112.5rem]:flex items-start gap-2 sticky top-[84px] rounded-[20px] p-4 text-[13px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
-            <p className="flex-1">Cliquez sur une carte pour afficher le candidat ici : sa phase, son score, les déplacements possibles et son historique.</p>
-            <button type="button" onClick={() => setHintClosed(true)} aria-label="Fermer l’aide" title="Fermer l’aide"
-              className="w-8 h-8 -mr-1.5 -mt-1 shrink-0 rounded-lg inline-flex items-center justify-center cursor-pointer bg-transparent border-0 hover:bg-[color-mix(in_srgb,var(--color-text)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-              style={{ color: 'var(--color-text-muted)' }}>
-              <X className="h-4 w-4" aria-hidden />
-            </button>
-          </aside>
-        )}
+        <StepFooter jobId={jobId} current="funnel" />
       </div>
-      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-6 min-[90rem]:px-8 pb-8"><StepFooter jobId={jobId} current="funnel" /></div>
+
+      <Sheet open={emailsOpen} onOpenChange={setEmailsOpen}>
+        <SheetContent className="sm:w-[480px]" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>
+          <EmailsPanel candidates={candidates} emails={emails} onReplied={handleEmailReplied} />
+        </SheetContent>
+      </Sheet>
 
       {cvExport?.template && (
         // key : choix et compte rendu remis à zéro pour chaque candidat
@@ -1699,17 +1402,11 @@ export function PipelineClient({
             )
           })()} />
       )}
-      {historyId && (
-        <HistoryModal applicationId={historyId} stages={stages} onClose={() => setHistoryId(null)} />
-      )}
-
       <style>{`
         @keyframes mbc-ring { to { transform: rotate(360deg); } }
         @keyframes mbc-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
         @keyframes mbc-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
         @keyframes mbc-fade-in { from { opacity: 0; } to { opacity: 1; } }
-        .mbc-pipe-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-        .mbc-pipe-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(11,29,81,0.12); }
       `}</style>
     </div>
   )
@@ -1872,15 +1569,14 @@ function EditCardModal({ jobId, candidate, onClose, onSaved, weightsPanel }: {
   )
 }
 
-// Panneau du candidat choisi, à droite du tableau dès 1800 px (demande du 2026-11-06) : phase, score, résumé de l'IA,
-// déplacements possibles, historique, CV et fiche. Les actions de la carte (screening, entretien, e-mail…) restent sur
-// la carte ; « Processus » et « Modifier » ouvrent les mêmes fenêtres qu'elle.
-function CandidatePanel({ candidate, stages, targets, onKo, busyLabel, onMove, onOpenProcess, onOpenEdit, onClose, ownWeights = false, weightsEnabled = false }: {
-  ownWeights?: boolean; weightsEnabled?: boolean
-  candidate: PipelineCandidate; stages: FunnelStage[]; busyLabel?: string
+// Détail d'un candidat, ouvert par un clic sur sa carte (panneau à droite, à toutes les largeurs) : phase, score, compte
+// rendu, toutes les actions avec leur nom, résultats, déplacements et historique.
+function CandidateDetail({ candidate, stages, targets, busyLabel, ownWeights, statusSelect, tools, interviewResults, onMove, onKo, onOpenProcess, onDelete }: {
+  candidate: PipelineCandidate; stages: FunnelStage[]; busyLabel?: string; ownWeights: boolean
   /** Colonnes du tableau : les seules proposées par « Déplacer vers » (un échec passe par « KO »). */
-  targets: FunnelStage[]; onKo: () => void
-  onMove: (stageSlug: string) => void; onOpenProcess: () => void; onOpenEdit: () => void; onClose: () => void
+  targets: FunnelStage[]
+  statusSelect: ReactNode; tools: ReactNode; interviewResults: ReactNode
+  onMove: (stageSlug: string) => void; onKo: () => void; onOpenProcess: () => void; onDelete: () => void
 }) {
   const [events, setEvents] = useState<FunnelEvent[] | null>(null)
   useEffect(() => {
@@ -1892,228 +1588,166 @@ function CandidatePanel({ candidate, stages, targets, onKo, busyLabel, onMove, o
   const current = stages.find(s => s.slug === candidate.status)
   const minOrder = minAllowedOrder(candidate, stages)
   const reco = candidate.aiRecommendation ? RECO_LABEL[candidate.aiRecommendation] : undefined
-  const currentStep = candidate.funnel ? candidate.funnel[funnelCurrent(candidate.funnel)] : undefined
+  const funnel = candidate.funnel ?? []
+  const stepIndex = funnelCurrent(funnel)
+  const currentStep = funnel[stepIndex]
+  // Phrase de l’IA puis ses critères en clair ; un résumé d’un ancien format est montré tel quel.
+  const opinion = candidate.aiSummary ? scoreBreakdown(candidate.aiSummary) : null
   const stageLabel = (slug: string) => stages.find(s => s.slug === slug)?.label ?? slug
   const muted = { color: 'var(--color-text-muted)' }
-  const heading = 'font-semibold uppercase mt-4 mb-2'
-  const headingStyle = { ...muted, fontSize: 11, letterSpacing: '0.06em', lineHeight: 1.4 }
-  const button = 'h-10 px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold no-underline cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
+  const strong = { color: 'var(--color-text)' }
+  const headingStyle = { color: 'var(--color-text)', fontSize: 14, fontWeight: 700, lineHeight: 1.4, marginBottom: 8 }
+  const bordered = { border: '1px solid var(--color-border)', color: 'var(--color-text)' }
   const name = candidate.candidateName || candidate.candidateEmail
 
   return (
-    <aside aria-label={`Candidat : ${name}`} className="hidden min-[112.5rem]:block sticky top-[84px] max-h-[calc(100vh-100px)] overflow-y-auto rounded-[20px] p-4"
-      style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-      <div className="flex items-start gap-2.5">
-        <Initials name={name} />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-bold truncate" style={{ color: 'var(--color-text)', fontSize: 17, lineHeight: 1.35 }}>{name}</h2>
-          {candidate.candidateEmail && <p className="text-xs truncate" style={muted}>{candidate.candidateEmail}</p>}
+    <div className="min-h-full flex flex-col">
+      <div className="flex-1 p-5 flex flex-col gap-5">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <SheetTitle style={{ color: 'var(--color-text)', fontSize: 19, fontWeight: 700, lineHeight: 1.3 }}>{name}</SheetTitle>
+            {candidate.candidateEmail && <p className="text-[13px] wrap-break-word" style={muted}>{candidate.candidateEmail}</p>}
+          </div>
+          <SheetClose aria-label="Fermer" className="-mr-2 -mt-2 h-10 w-10 shrink-0 rounded-[10px] inline-flex items-center justify-center bg-transparent border-0 cursor-pointer hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)" style={strong}>
+            <X className="h-4 w-4" aria-hidden />
+          </SheetClose>
         </div>
-        {candidate.aiScore !== undefined && (
-          <span className="shrink-0 text-[13px] font-bold px-2 py-0.5 rounded-full tabular-nums" style={{ background: `${scoreColor(candidate.aiScore)}18`, color: scoreColor(candidate.aiScore) }}>{candidate.aiScore}/100</span>
-        )}
-        <button type="button" onClick={onClose} aria-label="Fermer le panneau" className="shrink-0 -mr-1 p-1 rounded-md bg-transparent border-0 cursor-pointer hover:opacity-70" style={muted}><X className="h-4 w-4" /></button>
-      </div>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px] mt-3">
-        <dt style={muted}>Phase</dt>
-        <dd className="font-medium inline-flex items-center gap-1.5" style={{ color: 'var(--color-text)' }}>
-          <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: current?.color ?? '#9ca3af' }} />{current?.label ?? candidate.status}
-        </dd>
-        {candidate.stageStatus && <><dt style={muted}>Statut</dt><dd className="font-medium" style={{ color: 'var(--color-text)' }}>{candidate.stageStatus}</dd></>}
-        {reco && <><dt style={muted}>Avis IA</dt><dd className="font-semibold" style={{ color: reco.color }}>{reco.label}</dd></>}
-        {ownWeights && <><dt style={muted}>Score</dt><dd className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--color-text)' }}><SlidersHorizontal className="h-3 w-3" aria-hidden />Pondération propre</dd></>}
-        {candidate.hunterName && <><dt style={muted}>Proposé par</dt><dd style={{ color: 'var(--color-text)' }}>{candidate.hunterName}</dd></>}
-        <dt style={muted}>Candidature</dt><dd style={{ color: 'var(--color-text)' }}>{new Date(candidate.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
-      </dl>
-      {busyLabel && <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--color-primary)' }}><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{busyLabel}</p>}
-
-      {candidate.aiSummary && (
-        <p className="mt-3 text-[12.5px] leading-relaxed rounded-xl px-3 py-2.5" style={{ color: 'var(--color-text)', background: 'color-mix(in srgb, var(--color-text) 3%, transparent)' }}>{candidate.aiSummary}</p>
-      )}
-      {(candidate.tags.length > 0 || candidate.note) && (
-        <div className="mt-3">
-          {candidate.tags.length > 0 && <div className="flex flex-wrap gap-1.5">{candidate.tags.map(t => <span key={t} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-text)' }}>{t}</span>)}</div>}
-          {candidate.note && <p className="mt-2 text-xs whitespace-pre-line" style={muted}>{candidate.note}</p>}
-        </div>
-      )}
-
-      {/* Compte rendu de l'étape en cours (obligatoire pour avancer, 2026-11-17) : rédigé dans la fenêtre du funnel. */}
-      {currentStep && (
-        <>
-          <h3 className={heading} style={headingStyle}>Compte rendu · {currentStep.label}</h3>
-          {hasReport(currentStep) ? (
-            <div className="rounded-xl px-3 py-2.5" style={{ background: 'rgba(16,185,129,0.08)' }}>
-              <p className="text-[12.5px] leading-relaxed whitespace-pre-line line-clamp-4" style={{ color: 'var(--color-text)' }}>{currentStep.report}</p>
-              <button type="button" onClick={onOpenProcess} className="mt-1.5 text-xs font-semibold underline bg-transparent border-0 p-0 cursor-pointer" style={{ color: 'var(--color-text)' }}>
-                Modifier ou valider l’étape
-              </button>
-            </div>
-          ) : (
-            <div className="rounded-xl px-3 py-2.5 flex flex-col gap-2" style={{ border: '1px dashed rgba(220,38,38,0.45)', background: 'rgba(220,38,38,0.05)' }}>
-              <p className="flex items-start gap-1.5 text-xs font-semibold leading-snug" style={{ color: '#b91c1c' }}>
-                <Lock className="h-3 w-3 mt-0.5 shrink-0" aria-hidden />À rédiger avant de déplacer le candidat
-              </p>
-              <button type="button" onClick={onOpenProcess} className={`${button} self-start`} style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
-                <Pencil className="h-3.5 w-3.5" aria-hidden />Rédiger le compte rendu
-              </button>
-            </div>
-          )}
-        </>
-      )}
-
-      <h3 className={heading} style={headingStyle}>Déplacer vers</h3>
-      <div className="flex flex-wrap gap-1.5">
-        {sorted.filter(s => s.slug !== candidate.status).map(s => {
-          const blocked = s.order < minOrder
-          return (
-            <button key={s.slug} type="button" disabled={blocked || !!busyLabel} onClick={() => onMove(s.slug)}
-              title={blocked ? 'Étape déjà dépassée' : undefined}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-transparent disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[color-mix(in_srgb,var(--color-text)_4%,transparent)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-              style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-              <span aria-hidden className="w-1.5 h-1.5 rounded-full" style={{ background: s.color }} />{s.label}
-            </button>
-          )
-        })}
-        <button type="button" disabled={!!busyLabel || candidate.shared} onClick={onKo} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
-          className="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-transparent disabled:opacity-40 hover:bg-[rgba(185,28,28,0.06)] focus-visible:outline-2 focus-visible:outline-(--color-text)"
-          style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
-      </div>
-
-      <h3 className={heading} style={headingStyle}>Historique</h3>
-      {events === null ? (
-        <p className="text-xs inline-flex items-center gap-1.5" style={muted}><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Chargement…</p>
-      ) : events.length === 0 ? (
-        <p className="text-xs" style={muted}>Aucun évènement pour l’instant.</p>
-      ) : (
-        <ol className="flex flex-col gap-2">
-          {events.slice(0, 8).map(ev => (
-            <li key={ev.$id} className="flex items-start gap-2.5 text-[12.5px]">
-              <span aria-hidden className="w-1.75 h-1.75 rounded-full mt-1.5 shrink-0" style={{ background: 'var(--color-primary)' }} />
-              <span className="min-w-0 flex-1" style={{ color: 'var(--color-text)' }}>
-                {EVENT_LABEL[ev.kind] ?? ev.kind}{ev.kind === 'stage_change' ? ` → ${stageLabel(ev.stageSlug)}` : ''}
-                {ev.note && <span className="block text-[11.5px]" style={muted}>{ev.note}</span>}
-              </span>
-              <span className="shrink-0 text-[11px]" style={muted}>{new Date(ev.$createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      <div className="grid grid-cols-2 gap-2 mt-4">
-        <button type="button" onClick={onOpenProcess} className={`${button} bg-transparent`} style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}><GitBranch className="h-3.5 w-3.5" aria-hidden />Funnel</button>
-        <button type="button" onClick={onOpenEdit} className={`${button} bg-transparent`} style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}><Pencil className="h-3.5 w-3.5" aria-hidden />{weightsEnabled ? 'Tags, note, pondération' : 'Tags et note'}</button>
-        {candidate.cvFileId && <a href={`/api/cv/${candidate.cvFileId}`} target="_blank" rel="noopener noreferrer" className={button} style={{ border: '1px solid var(--color-border)', color: 'var(--color-text)' }}><FileText className="h-3.5 w-3.5" aria-hidden />Voir le CV</a>}
-        <Link href={`/recruiter/candidates/${candidate.appId}`} className={button} style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>Fiche candidat</Link>
-      </div>
-    </aside>
-  )
-}
-
-function HistoryModal({ applicationId, stages, onClose }: { applicationId: string; stages: FunnelStage[]; onClose: () => void }) {
-  const [events, setEvents] = useState<FunnelEvent[] | null>(null)
-  useEffect(() => {
-    let ignore = false
-    getEventsAction(applicationId).then(result => { if (!ignore) setEvents(result) })
-    return () => { ignore = true }
-  }, [applicationId])
-  const stageLabel = (slug: string) => stages.find(s => s.slug === slug)?.label ?? slug
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-md rounded-2xl overflow-hidden max-h-[75vh] flex flex-col" style={{ background: 'var(--color-background)', border: '1px solid var(--color-border)' }}>
-        <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--hero-bg)' }}>
-          <h2 className="font-semibold text-[var(--hero-fg)] text-sm flex items-center gap-2"><History className="h-4 w-4" /> Historique</h2>
-          <button onClick={onClose} className="text-[var(--hero-fg-muted)] hover:text-[var(--hero-fg)] transition-colors"><X className="h-5 w-5" /></button>
-        </div>
-        <div className="p-6 overflow-y-auto">
-          {events === null ? (
-            <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" style={{ color: 'var(--color-text-muted)' }} /></div>
-          ) : events.length === 0 ? (
-            <p className="text-sm text-center py-8" style={{ color: 'var(--color-text-muted)' }}>Aucun évènement pour l&apos;instant.</p>
-          ) : (
-            <div className="space-y-3">
-              {events.map(ev => (
-                <div key={ev.$id} className="flex items-start gap-3">
-                  <span className="w-2 h-2 rounded-full mt-1.5 shrink-0" style={{ background: 'var(--color-primary)' }} />
-                  <div>
-                    <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
-                      {EVENT_LABEL[ev.kind] ?? ev.kind}{ev.kind === 'stage_change' ? ` → ${stageLabel(ev.stageSlug)}` : ''}
-                    </p>
-                    {ev.note && <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{ev.note}</p>}
-                    <p className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
-                      {new Date(ev.$createdAt).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Nombre de candidats par phase, ouvert au clic sur « Statistiques » (demande du 2026-11-06 : la ligne de pastilles
- * agrandissait le bandeau). Toujours sur tous les candidats de l'offre, sans les filtres de la page.
- */
-function StageStatsButton({ stats, total }: { stats: { stage: FunnelStage; count: number }[]; total: number }) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const panelId = useId()
-  const peak = Math.max(1, ...stats.map(s => s.count))
-
-  useEffect(() => {
-    if (!open) return
-    const onOutside = (e: Event) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', onOutside)
-    document.addEventListener('focusin', onOutside)
-    return () => {
-      document.removeEventListener('mousedown', onOutside)
-      document.removeEventListener('focusin', onOutside)
-    }
-  }, [open])
-
-  return (
-    <div ref={rootRef} className="sm:relative"
-      onKeyDown={e => {
-        if (e.key === 'Escape' && open) {
-          e.stopPropagation()
-          setOpen(false)
-          triggerRef.current?.focus()
-        }
-      }}>
-      <button ref={triggerRef} type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls={panelId}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hero-fg)]"
-        style={{ background: open ? 'var(--color-surface)' : 'var(--hero-control)', color: open ? 'var(--color-text)' : 'var(--hero-fg)', border: '1px solid var(--hero-line)' }}>
-        <ChartColumn className="h-3.5 w-3.5" aria-hidden /> Statistiques
-        <span className="tabular-nums" style={{ opacity: 0.7 }}>{total}</span>
-      </button>
-      {open && (
-        <div id={panelId} role="dialog" aria-label="Candidats par phase"
-          className="absolute left-0 right-0 sm:right-auto top-full mt-1.5 z-30 sm:w-72 p-3 rounded-[14px]"
-          style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 16px 40px rgba(28,28,30,0.18)' }}>
-          <p className="text-[11px] font-semibold uppercase mb-2" style={{ color: 'var(--color-text-muted)', letterSpacing: '0.06em' }}>
-            Candidats par phase · {total}
-          </p>
-          <ul className="flex flex-col gap-1.5">
-            {stats.map(({ stage, count }) => (
-              <li key={stage.slug} className="flex items-center gap-2.5 text-[13px]" style={{ color: count > 0 ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
-                <span aria-hidden className="w-2 h-2 rounded-full shrink-0" style={{ background: stage.color }} />
-                <span className="flex-1 min-w-0 truncate">{stage.label}</span>
-                <span aria-hidden className="w-16 shrink-0 h-1.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--color-text) 6%, transparent)' }}>
-                  {count > 0 && <span className="block h-1.5 rounded-full" style={{ width: `${(count / peak) * 100}%`, background: stage.color }} />}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 text-[13px]">
+          <dt style={muted}>Phase</dt>
+          <dd className="font-medium inline-flex items-center gap-1.5" style={strong}>
+            <span aria-hidden className="w-2 h-2 rounded-full shrink-0" style={{ background: current?.color ?? '#9ca3af' }} />{current?.label ?? candidate.status}
+          </dd>
+          {statusSelect ? <><dt style={muted}>Statut</dt><dd>{statusSelect}</dd></>
+            : candidate.stageStatus && <><dt style={muted}>Statut</dt><dd style={strong}>{candidate.stageStatus}</dd></>}
+          {funnel.length > 0 && (
+            <>
+              <dt style={muted}>Étape</dt>
+              <dd style={strong}>
+                {currentStep ? `${stepIndex + 1} sur ${funnel.length} · ${currentStep.label}` : 'Parcours terminé'}
+                <span aria-hidden className="flex gap-1 mt-1">
+                  {funnel.map((st, i) => {
+                    const done = st.status === 'validated' || st.status === 'skipped'
+                    const c = STEP_TYPES[st.type].color
+                    return <span key={st.id} title={st.label} className="h-1.5 flex-1 rounded-full" style={{ background: done ? c : i === stepIndex ? `${c}88` : 'rgba(0,0,0,0.08)' }} />
+                  })}
                 </span>
-                <span className="w-5 text-right font-semibold tabular-nums">{count}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+              </dd>
+            </>
+          )}
+          <dt style={muted}>Score</dt>
+          <dd style={strong}>
+            {candidate.aiScore !== undefined ? <b className="tabular-nums">{candidate.aiScore}/100</b> : 'Pas encore noté'}
+            {reco && <span className="font-semibold" style={{ color: reco.color }}> · {reco.label}</span>}
+            {ownWeights && ' · Pondération propre'}
+          </dd>
+          {candidate.hunterName && <><dt style={muted}>Proposé par</dt><dd style={strong}>{candidate.hunterName}</dd></>}
+          <dt style={muted}>Candidature</dt><dd style={strong}>{new Date(candidate.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
+        </dl>
+        {busyLabel && <p className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--color-primary)' }}><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{busyLabel}</p>}
+
+        {/* Compte rendu de l'étape en cours (obligatoire pour avancer, 2026-11-17) : rédigé dans la fenêtre du funnel. */}
+        {currentStep && (
+          <section>
+            <h3 style={headingStyle}>Compte rendu · {currentStep.label}</h3>
+            {hasReport(currentStep)
+              ? <p className="text-[13px] leading-relaxed whitespace-pre-line" style={strong}>{currentStep.report}</p>
+              : <p className="text-[13px]" style={muted}>À rédiger avant de faire avancer ou de déplacer le candidat.</p>}
+            <button type="button" onClick={onOpenProcess} className={`${toolButton} mt-2`} style={hasReport(currentStep) ? bordered : { background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>
+              <PenLine className="h-3.5 w-3.5" aria-hidden />{hasReport(currentStep) ? 'Modifier ou valider l’étape' : 'Rédiger le compte rendu'}
+            </button>
+          </section>
+        )}
+
+        <section>
+          <h3 style={headingStyle}>Actions</h3>
+          {tools}
+        </section>
+
+        {(candidate.tags.length > 0 || candidate.note) && (
+          <section>
+            <h3 style={headingStyle}>Étiquettes et note</h3>
+            {candidate.tags.length > 0 && <div className="flex flex-wrap gap-1.5">{candidate.tags.map(t => <span key={t} className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--color-text)' }}>{t}</span>)}</div>}
+            {candidate.note && <p className="mt-2 text-[13px] whitespace-pre-line" style={strong}>{candidate.note}</p>}
+          </section>
+        )}
+        {candidate.aiSummary && (
+          <section>
+            <h3 style={headingStyle}>Avis de l’IA</h3>
+            {opinion?.rest
+              ? <>
+                  <p className="text-[13px] leading-relaxed" style={strong}>{opinion.rest}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed" style={muted}>{opinion.parts.map(part => `${part.label} ${part.percent} %`).join(' · ')}</p>
+                </>
+              : <p className="text-[13px] leading-relaxed" style={strong}>{candidate.aiSummary}</p>}
+          </section>
+        )}
+        {interviewResults && <section><h3 style={headingStyle}>Entretiens IA</h3>{interviewResults}</section>}
+
+        <section>
+          <h3 style={headingStyle}>Déplacer vers</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {sorted.filter(s => s.slug !== candidate.status).map(s => {
+              const blocked = s.order < minOrder
+              return (
+                <button key={s.slug} type="button" disabled={blocked || !!busyLabel} onClick={() => onMove(s.slug)} title={blocked ? 'Étape déjà dépassée' : undefined}
+                  className={`${toolButton} disabled:opacity-40 disabled:cursor-not-allowed`} style={bordered}>
+                  <span aria-hidden className="w-1.5 h-1.5 rounded-full" style={{ background: s.color }} />{s.label}
+                </button>
+              )
+            })}
+            <button type="button" disabled={!!busyLabel || candidate.shared} onClick={onKo} title={candidate.shared ? KO_SHARED : 'Échec : mettre au vivier ou garder comme candidat'}
+              className={`${toolButton} disabled:opacity-40`} style={{ border: '1px solid rgba(185,28,28,0.45)', color: '#b91c1c' }}>KO</button>
+          </div>
+        </section>
+
+        <section>
+          <h3 style={headingStyle}>Historique</h3>
+          {events === null ? (
+            <p className="text-[13px] inline-flex items-center gap-1.5" style={muted}><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />Chargement…</p>
+          ) : events.length === 0 ? (
+            <p className="text-[13px]" style={muted}>Aucun évènement pour l’instant.</p>
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {events.map(ev => (
+                <li key={ev.$id} className="text-[13px]" style={strong}>
+                  {EVENT_LABEL[ev.kind] ?? ev.kind}{ev.kind === 'stage_change' ? ` → ${stageLabel(ev.stageSlug)}` : ''}
+                  <span style={muted}> · {new Date(ev.$createdAt).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  {ev.note && <span className="block text-xs" style={muted}>{ev.note}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+        <button type="button" onClick={onDelete} disabled={!!busyLabel} className="self-start inline-flex items-center gap-1.5 min-h-10 text-[13px] font-semibold bg-transparent border-0 p-0 cursor-pointer hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-(--color-text)" style={{ color: '#b91c1c' }}>
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />Supprimer la candidature
+        </button>
+      </div>
+
+      <div className="sticky bottom-0 p-4 flex gap-2" style={{ background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
+        {candidate.cvFileId && <a href={`/api/cv/${candidate.cvFileId}`} target="_blank" rel="noopener noreferrer" className={`${toolButton} flex-1 h-11!`} style={bordered}><FileText className="h-4 w-4" aria-hidden />Voir le CV</a>}
+        <Link href={`/recruiter/candidates/${candidate.appId}`} className={`${toolButton} flex-1 h-11!`} style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)' }}>Fiche candidat</Link>
+      </div>
     </div>
+  )
+}
+
+/** Nombre de candidats et score moyen par phase, dans les réglages : sur tous les candidats de l'offre, sans les filtres. */
+function StageStats({ stats }: { stats: { stage: FunnelStage; count: number; average: number | null }[] }) {
+  const peak = Math.max(1, ...stats.map(s => s.count))
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {stats.map(({ stage, count, average }) => (
+        <li key={stage.slug} className="flex items-center gap-2.5 text-[13px]" style={{ color: count > 0 ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
+          <span aria-hidden className="w-2 h-2 rounded-full shrink-0" style={{ background: stage.color }} />
+          <span className="flex-1 min-w-0 truncate">{stage.label}</span>
+          {average !== null && <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-text-muted)' }}>moyenne {average}</span>}
+          <span aria-hidden className="w-16 shrink-0 h-1.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--color-text) 6%, transparent)' }}>
+            {count > 0 && <span className="block h-1.5 rounded-full" style={{ width: `${(count / peak) * 100}%`, background: stage.color }} />}
+          </span>
+          <span className="w-5 text-right font-semibold tabular-nums">{count}</span>
+        </li>
+      ))}
+    </ul>
   )
 }

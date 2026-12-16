@@ -28,7 +28,7 @@ export default async function MatchingPage({ params }: { params: Promise<{ jobId
   const viewer = await loadOfferViewer(user)
   if (!viewerCanOpenJob(job, viewer)) redirect('/recruiter/dashboard')
 
-  // Scores aux poids du recruteur : ceux du candidat, sinon de l'offre (colonne de droite), sinon globaux (bouton du bandeau).
+  // Scores aux poids du recruteur : ceux du candidat, sinon de l'offre (réglages de la notation), sinon globaux (« Pondération globale »).
   const [saved, progress] = await Promise.all([loadWeightsForJob(user.userId, jobId), loadRecruitmentProgress(job, viewer)])
   const { weights, global, job: jobWeights, candidates, unreadable, jobUnreadable, candidatesUnreadable } = saved
   // Critères de l'offre et les miens (ADR 0061) : détail de ses scores ; critères de l'offre illisibles, la page s'arrête
