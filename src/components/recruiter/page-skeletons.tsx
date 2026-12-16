@@ -265,12 +265,11 @@ export function DashboardSkeleton() {
                 <Skeleton className="h-11 sm:h-10 w-36 rounded-xl" />
               </div>
             </div>
-            {/* En-têtes des colonnes (Offre, Candidatures, Étape du recrutement, Diffusion, Actions), dès 1024 px. */}
+            {/* En-têtes des colonnes (Offre, Candidatures, Diffusion, Actions), dès 1024 px. */}
             <div className={`hidden lg:grid ${ROW_GRID} px-6 py-2.5 min-[90rem]:px-5 min-[90rem]:py-2 items-center`}
               style={{ background: 'color-mix(in srgb, var(--color-text) 2.5%, transparent)', borderTop: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)' }}>
               <Skeleton className="h-3 w-10" />
               <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-3 w-14" />
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-3 w-12 justify-self-end" />
             </div>
@@ -287,17 +286,12 @@ export function DashboardSkeleton() {
                     </div>
                   </div>
                   {/* Candidatures. */}
-                  <div className="flex flex-col gap-1.5">
+                  <div className="col-span-2 sm:col-span-1 flex flex-col gap-1.5">
                     <Skeleton className="h-6 min-[90rem]:h-5 w-24" />
                     <Skeleton className="h-3 w-20" />
                   </div>
-                  {/* Étape du recrutement : barre, nom et rang de l'étape. */}
-                  <div className="min-w-0 flex flex-col gap-2">
-                    <Skeleton className="h-1.5 w-full rounded-full" />
-                    <Skeleton className="h-3 w-3/4" />
-                  </div>
                   {/* Diffusion. */}
-                  <div className="col-span-2 lg:col-span-1 flex items-center gap-2.5 min-w-0">
+                  <div className="col-span-2 sm:col-span-1 flex items-center gap-2.5 min-w-0">
                     <Skeleton className="h-8 w-8 shrink-0 rounded-[9px]" />
                     <div className="flex flex-col gap-1.5 min-w-0">
                       <Skeleton className="h-3 w-24" />
