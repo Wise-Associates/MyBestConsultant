@@ -9,8 +9,12 @@ import { JOB_FAMILIES, type JobFamily } from './job-families'
 // secteurs, les niveaux de langue et d'études : comptées telles quelles dans les statistiques. Règles pures, testées
 // dans cv-classification.test.ts ; l'appel au modèle : cv-classify.ts.
 
-/** À changer quand les consignes ou les champs changent : toutes les classifications sont alors refaites. */
-export const CLASSIFICATION_VERSION = 1
+/**
+ * À changer quand les consignes ou les champs changent : toutes les classifications sont alors refaites, au dépôt suivant
+ * du CV ou par `npm run cv:classify` (payant) ; d'ici là, les anciennes restent lues.
+ * 2 : définition de chaque famille de métiers (2026-12-16).
+ */
+export const CLASSIFICATION_VERSION = 2
 
 // Liste des familles dans job-families.ts, lue aussi dans le navigateur (filtre « Métier » de la CV Thèque).
 export { JOB_FAMILIES, type JobFamily }
@@ -79,6 +83,31 @@ export function classificationSourceKey(cvFileId: string | null | undefined, pro
   return cvFileId ? `f:${cvFileId}` : `p:${createHash('sha256').update(profileText).digest('hex').slice(0, 24)}`
 }
 
+/**
+ * Qui va dans chaque famille, donné au modèle (décisions du 2026-12-16, ADR 0044) : sans définition, des CV semblables
+ * étaient rangés dans des familles différentes. Les règles sans IA (ROLE_SEED, cv-classification-rules-data.ts) suivent
+ * les mêmes choix : les changer ensemble.
+ */
+export const JOB_FAMILY_DEFINITIONS: Record<JobFamily, string> = {
+  developpement: 'développeur, ingénieur logiciel, tech lead, y compris sur une plateforme (ServiceNow, SAP Commerce)',
+  data_ia: 'data analyst, data scientist, data engineer, statisticien, consultant BI, ETL ou MDM, ingénieur ou architecte IA ou data, même en banque ou en assurance',
+  infrastructure_cloud: 'systèmes, réseaux, cloud, DevOps, SRE',
+  cybersecurite: 'sécurité informatique, SOC, GRC cyber, RSSI, PKI',
+  architecture: 'architecte logiciel, solution, API ou SI',
+  pilotage_projet: 'chef ou directeur de projet, programme, PMO, delivery manager, release train engineer',
+  produit_agilite: 'product owner, product manager, scrum master, coach agile',
+  conseil_fonctionnel: 'business analyst, MOA, AMOA, consultant fonctionnel, y compris sur des sujets bancaires',
+  erp_crm: 'consultant SAP, Oracle, Salesforce, Dynamics ou autre ERP ou CRM',
+  support_exploitation: 'support applicatif ou utilisateurs, production, exploitation',
+  design_ux: 'UX, UI, design',
+  finance_metier: 'métiers de la banque, de l\'assurance et de la finance : actuaire, risques, crédit, ALM, conformité, contrôle de gestion, comptabilité, gestion de sinistres',
+  rh: 'recrutement, paie, ressources humaines',
+  commercial_achats: 'vente, achats, marketing, communication',
+  autre: 'aucun des métiers ci-dessus, dont test et qualité logicielle',
+}
+
+const familyDefinitions = (Object.keys(JOB_FAMILIES) as JobFamily[]).map(f => `  - « ${f} » : ${JOB_FAMILY_DEFINITIONS[f]}.`).join('\n')
+
 const enumList = (values: readonly string[]) => `${values.map(v => `« ${v} »`).join(', ')}`
 
 export const CLASSIFICATION_SYSTEM = `Tu classes un CV pour un cabinet de recrutement. Réponds UNIQUEMENT avec un objet JSON valide, sans markdown :
@@ -99,7 +128,10 @@ export const CLASSIFICATION_SYSTEM = `Tu classes un CV pour un cabinet de recrut
   "resume": "…"
 }
 - "roles" : 1 à ${CLASSIFICATION_LIMITS.roles} métiers réellement exercés, intitulés usuels en français au masculin générique (« Chef de projet », « Développeur Java », « Product Owner »), le plus récent d'abord.
-- "famille" : une seule valeur parmi ${enumList(Object.keys(JOB_FAMILIES))}, celle du métier principal.
+- "famille" : une seule valeur parmi celles ci-dessous, celle du métier exercé le plus longtemps sur les cinq dernières années (à égalité, le plus récent). Le métier compte, pas le secteur du client ni les outils cités.
+${familyDefinitions}
+  - Chef de projet dont tout le parcours est dans la cybersécurité, l'infrastructure ou un ERP : cette famille, pas « pilotage_projet ».
+  - Dirigeant technique (CTO) : la famille de ce qu'il réalise.
 - "annees_experience" : années d'expérience professionnelle d'après les dates des postes, entier ; null si non déductible.
 - "competences" : jusqu'à ${CLASSIFICATION_LIMITS.skills} technologies, outils, méthodes et expertises métier cités dans le CV, sous leur nom usuel (« JavaScript », « SAP FI », « Power BI », « SAFe ») ; jamais de qualité personnelle.
 - "secteurs" : secteurs d'activité des expériences, parmi ${enumList(Object.keys(SECTORS))}.

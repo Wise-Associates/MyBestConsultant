@@ -177,6 +177,14 @@ Environnement technique : Jira, Git
     assert.deepEqual(c.languages, [{ name: 'Allemand', level: 'bilingue' }, { name: 'Italien', level: 'intermediaire' }])
   })
 
+  it('range les métiers comme les consignes de l\'IA (définitions du 2026-12-16)', () => {
+    const familyOf = (role: string) => classifyCvByRules(`Camille Exemple\n${role}\nExpériences`, vocabulary, now).jobFamily
+    assert.deepEqual(
+      ['Business Analyst', 'Testeur', 'Release Train Engineer', 'Chef de projet data', 'Data Architect', 'Consultant BI', 'Chargé de conformité'].map(familyOf),
+      ['conseil_fonctionnel', 'autre', 'pilotage_projet', 'pilotage_projet', 'data_ia', 'data_ia', 'finance_metier'],
+    )
+  })
+
   it('déduit la famille des compétences quand aucun métier n\'est reconnu', () => {
     const c = classifyCvByRules('Missions : Kubernetes, Terraform, Ansible, AWS, Docker, Jira, Python.', vocabulary, now)
     assert.deepEqual(c.roles, [])

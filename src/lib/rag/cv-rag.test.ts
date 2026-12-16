@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CvClassification } from '../cv-classification'
+import { CLASSIFICATION_VERSION, type CvClassification } from '../cv-classification'
 import {
   buildCvRagDocument, decodeRagCursor, encodeRagCursor, parsePeriod, parseRagPageParams, ragDocumentId, ragExclusion,
   readClassification, skillKey, skillsInText, type RagSource,
@@ -207,7 +207,7 @@ describe('readClassification', () => {
     assert.equal(readClassification(JSON.stringify({ roles: 'Chef de projet' })), null)
     assert.equal(readClassification(JSON.stringify({ skills: [{ name: 'Jira' }].map(String).join() })), null)
     assert.equal(readClassification(JSON.stringify({ summary: ['phrase'] })), null)
-    assert.equal(readClassification(JSON.stringify({ ...CLASSIFICATION, version: 2 })), null)
+    assert.equal(readClassification(JSON.stringify({ ...CLASSIFICATION, version: CLASSIFICATION_VERSION + 1 })), null)
     assert.equal(readClassification('pas du json'), null)
     assert.equal(readClassification('[1,2]'), null)
     assert.equal(readClassification(null), null)

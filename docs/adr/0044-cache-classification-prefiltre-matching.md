@@ -273,3 +273,30 @@ qui sont personnels.
   statistiques des métiers et compétences restent vides jusque-là).
 - Phases 2 et 3 : un service de plus sur le VPS (mémoire, sauvegarde, mise à jour), décidé quand la phase 1 aura donné
   ses chiffres.
+
+## Addendum (2026-12-16) : une définition par famille de métiers
+
+Pourquoi : les consignes donnaient la liste des familles sans dire qui y va. Des CV semblables étaient rangés
+différemment (business analysts dans six familles sur 587 CV ; profils data en banque tantôt « Data et IA », tantôt
+« Finance »), dans les classifications comme dans la relecture humaine de 60 CV (2026-12-07).
+
+Décisions de l'utilisateur : la famille est celle du métier exercé le plus longtemps sur les cinq dernières années, le
+secteur du client ne compte pas (il a son propre champ) ; un profil data en banque ou en assurance est « Data et IA » ;
+business analyst, MOA et AMOA sont « Conseil fonctionnel, MOA » ; consultants BI, ETL et MDM avec la data ; conformité en
+« Finance » ; marketing en « Commercial, achats » ; test et qualité logicielle en « Autre ».
+
+- Textes : `JOB_FAMILY_DEFINITIONS` (`cv-classification.ts`, testé), repris dans `CLASSIFICATION_SYSTEM`. Les règles sans IA
+  (`ROLE_SEED`) suivent les mêmes choix. Clés et libellés des familles inchangés : filtres et statistiques aussi.
+- `CLASSIFICATION_VERSION` passe à 2. Rien n'est refait tout seul : un CV est reclassé à son prochain dépôt ou par
+  `npm run cv:classify` (payant : simulation d'abord, `--limit` pour un essai, production par un humain), puis la
+  synchronisation de l'index. D'ici là les anciennes familles restent affichées, mêlées aux nouvelles.
+- Mesure sur les 60 CV relus, réponses déjà enregistrées : 9 références changent, l'accord du 3B affiné (v5) passe de 40 à
+  47 et celui de GPT-4o mini de 47 à 48.
+- Mesure des nouvelles consignes avec Claude Haiku 5.5 (même jour, 56 CV relus au nom masqué, un passage) : 47 familles
+  justes sur 56, aucune réponse illisible ; sur ces 56 CV et avec les anciennes consignes, GPT-4o mini 44 et le v5 43
+  (écart trop faible pour conclure ; Haiku n'a pas été mesuré avec les anciennes consignes). Coût réel : 0,0015 $ par CV,
+  soit environ 1,50 $ pour 1 000 CV.
+- Non tranché : les consignes ne donnent pas la date du jour et ne disent pas s'il faut reprendre le nombre d'années
+  écrit dans le CV (« 20 ans ») ou le calculer d'après les dates des postes. Haiku calcule, GPT-4o mini reprend.
+- Le 3B affiné (v1 à v5) a appris les anciennes consignes : garder Claude ou GPT sur la ligne « Classification des CV »
+  jusqu'à un nouvel affinage.
