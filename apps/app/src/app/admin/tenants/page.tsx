@@ -22,7 +22,7 @@ const COLUMNS: { label: string; className?: string; hint?: string }[] = [
   {
     label: 'Fiche client AO',
     className: 'px-2 md:px-6',
-    hint: 'Sur la page d’un appel d’offres : société et contacts du client chez Apollo (5 crédits au plus par recherche, sans limite par jour) et e-mail de prise de contact, écrit au nom de Wise Associates.',
+    hint: 'Sur la page d’un appel d’offres : société et contacts du client chez Apollo (5 crédits au plus par recherche, sans limite par jour) et e-mail de prise de contact, écrit au nom de Wise Associates. Ouvre aussi les photos des publications LinkedIn sans limite par jour.',
   },
   {
     label: 'Rédactions IA / jour',

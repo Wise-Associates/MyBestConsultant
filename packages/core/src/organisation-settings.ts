@@ -4,7 +4,10 @@ import { z } from 'zod'
 // (src/lib/appwrite/tenant-details.ts). Règles pures, testées dans organisation-settings.test.ts.
 
 export interface OrganisationSettings {
-  /** Fiche du client d'un AO chez Apollo et e-mail de prise de contact (ADR 0080) ; fermée par défaut. */
+  /**
+   * Fiche du client d'un AO chez Apollo et e-mail de prise de contact (ADR 0080), et photos des affiches sans limite par
+   * jour (ADR 0015, sceneUnlimited) : services à nos frais, ouverts à Wise Associates ; fermés par défaut.
+   */
   aoClientLookup: boolean
   /** Rédactions d'AO par l'IA par jour (« Préparer la publication », ADR 0013) ; null : le nombre de la formule. */
   aoRewritePerDay: number | null

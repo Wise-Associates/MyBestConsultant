@@ -103,3 +103,18 @@ titre en capitales penchées, icônes, bouton orange → jaune, vague orange et 
   disparaître tout le dessin, sans erreur.
 - Une photo déjà enregistrée (paysage) est recadrée au centre dans la nouvelle mise en page si son affiche est de
   nouveau téléchargée ; les réseaux ont déjà la leur. Aucune variable ni structure à changer.
+
+## Mise à jour du 2026-12-17 : plus de limite de photos pour nos publications
+
+Demande de l'utilisateur : des publications LinkedIn partaient encore sans photo. Deux limites en étaient la cause possible :
+
+- **la nôtre** : 30 photos par jour pour la plateforme et 10 pour une organisation, Wise Associates comprise quand ses
+  recruteurs publient. Retirée pour la plateforme et pour l'organisation dont l'admin a ouvert « Fiche client AO » (liste
+  Entreprises, `sceneUnlimited`) ; leurs photos ne comptent plus dans le total. Les organisations clientes gardent 10 par
+  jour et 100 pour toutes : l'inscription est libre et chaque photo est à nos frais ;
+- **celle d'OpenAI**, par minute, quand plusieurs offres partent d'affilée : un refus 429 abandonnait la photo aussitôt.
+  Elle est maintenant redemandée tant qu'il reste du temps (`sceneRetryWaitMs`), la publication attendant d'autant.
+
+Même interrupteur que la fiche du client plutôt qu'un réglage de plus : il désigne déjà l'organisation à qui nos services
+payants sont ouverts (son e-mail de prise de contact présente Wise Associates). Restent hors de portée du code : crédits
+OpenAI épuisés, et la limite par minute du compte, qui monte avec son niveau chez OpenAI.
