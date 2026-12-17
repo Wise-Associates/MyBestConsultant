@@ -480,8 +480,8 @@ async function ensureScene(id: string, tenantId: string, image: PostImage, deadl
   try {
     if (await hasScene(id)) return ''
     if (sceneTimeoutMs(deadline, Date.now()) === null) return 'plus assez de temps pour la photo (la préparation a été longue)'
-    // Sans limite pour la plateforme et Wise Associates ; leurs photos ne prennent pas non plus de place aux clients.
-    if (!sceneUnlimited(tenantId, tenantId ? await readTenantDetails(tenantId) : { aoClientLookup: false })) {
+    // Les photos sans limite ne prennent pas non plus de place aux autres organisations.
+    if (!sceneUnlimited(tenantId, tenantId ? await readTenantDetails(tenantId) : { posterPhotosUnlimited: false })) {
       // Quota de l'organisation d'abord : celle qui a épuisé le sien ne prend plus de place sur celui de toutes.
       const { takeDailySlot } = await import('@/lib/ao/state')
       const now = new Date()

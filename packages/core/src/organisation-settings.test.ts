@@ -3,9 +3,17 @@ import assert from 'node:assert/strict'
 import { REWRITE_LIMIT_MAX, organisationSettingsOf, rewriteQuota, settingChangeSchema } from './organisation-settings'
 
 describe('réglages d’une organisation par l’admin', () => {
-  it('n’ouvre la fiche du client d’un AO que si l’admin l’a ouverte', () => {
-    assert.equal(organisationSettingsOf({ aoClientLookup: true }).aoClientLookup, true)
-    for (const aoClientLookup of [undefined, null, false, 'true', 1]) assert.equal(organisationSettingsOf({ aoClientLookup }).aoClientLookup, false)
+  it('n’ouvre un service à nos frais que si l’admin l’a ouvert', () => {
+    for (const key of ['aoClientLookup', 'posterPhotosUnlimited'] as const) {
+      assert.equal(organisationSettingsOf({ [key]: true })[key], true)
+      for (const value of [undefined, null, false, 'true', 1]) assert.equal(organisationSettingsOf({ [key]: value })[key], false)
+    }
+  })
+
+  it('garde les réglages indépendants : en ouvrir un n’en change aucun autre', () => {
+    const closed = { aoClientLookup: false, posterPhotosUnlimited: false, aoRewritePerDay: null }
+    assert.deepEqual(organisationSettingsOf({}), closed)
+    for (const one of [{ aoClientLookup: true }, { posterPhotosUnlimited: true }, { aoRewritePerDay: 1_000 }]) assert.deepEqual(organisationSettingsOf(one), { ...closed, ...one })
   })
 
   it('lit le nombre de rédactions, et revient à la formule sans réglage ou avec une valeur invalide', () => {
@@ -20,8 +28,8 @@ describe('réglages d’une organisation par l’admin', () => {
   })
 
   it('n’accepte du navigateur qu’un réglage connu et valide', () => {
-    for (const ok of [{ aoClientLookup: true }, { aoRewritePerDay: 100 }, { aoRewritePerDay: null }]) assert.deepEqual(settingChangeSchema.parse(ok), ok)
-    for (const bad of [null, {}, { aoClientLookup: 'oui' }, { aoRewritePerDay: -1 }, { aoRewritePerDay: 2.5 }, { aoRewritePerDay: REWRITE_LIMIT_MAX + 1 }, { suspendedAt: null }, { aoClientLookup: true, siret: '1' }]) {
+    for (const ok of [{ aoClientLookup: true }, { posterPhotosUnlimited: true }, { aoRewritePerDay: 100 }, { aoRewritePerDay: null }]) assert.deepEqual(settingChangeSchema.parse(ok), ok)
+    for (const bad of [null, {}, { aoClientLookup: 'oui' }, { posterPhotosUnlimited: 1 }, { aoClientLookup: true, posterPhotosUnlimited: true }, { aoRewritePerDay: -1 }, { aoRewritePerDay: 2.5 }, { aoRewritePerDay: REWRITE_LIMIT_MAX + 1 }, { suspendedAt: null }, { aoClientLookup: true, siret: '1' }]) {
       assert.equal(settingChangeSchema.safeParse(bad).success, false, JSON.stringify(bad))
     }
   })

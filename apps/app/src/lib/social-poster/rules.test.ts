@@ -193,13 +193,13 @@ describe('sceneTimeoutMs', () => {
 })
 
 describe('sceneUnlimited', () => {
-  it('ne limite ni la plateforme, avec ou sans organisation sur la publication, ni l\'organisation ouverte par l\'admin', () => {
-    assert.equal(sceneUnlimited('admin', { aoClientLookup: false }), true)
-    assert.equal(sceneUnlimited('', { aoClientLookup: false }), true)
-    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { aoClientLookup: true }), true)
+  it('ne limite ni la plateforme, avec ou sans organisation sur la publication, ni l\'organisation choisie par l\'admin', () => {
+    assert.equal(sceneUnlimited('admin', { posterPhotosUnlimited: false }), true)
+    assert.equal(sceneUnlimited('', { posterPhotosUnlimited: false }), true)
+    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { posterPhotosUnlimited: true }), true)
   })
   it('garde une limite pour les autres organisations : l\'inscription est libre et la photo à nos frais', () => {
-    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { aoClientLookup: false }), false)
+    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { posterPhotosUnlimited: false }), false)
   })
 })
 

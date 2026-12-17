@@ -7,29 +7,35 @@ import { requireAdmin } from '@mbc/core/appwrite/auth'
 import { isTenantDetailsConfigured, listOrganisationSettings, listSuspendedTenantIds } from '@mbc/core/appwrite/tenant-details'
 import { Query } from 'node-appwrite'
 import { Building2, Users, Briefcase, Calendar, ExternalLink } from 'lucide-react'
-import { ClientLookupToggle } from './client-lookup-toggle'
 import { CreateTenantDialog } from './create-tenant-dialog'
 import { RewriteLimitInput } from './rewrite-limit-input'
+import { SettingToggle } from './setting-toggle'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
+import { SCENE_DAILY_LIMITS } from '@/lib/social-poster/rules'
 
 export const dynamic = 'force-dynamic'
 
 const COLUMNS: { label: string; className?: string; hint?: string }[] = [
   { label: 'Entreprise' },
-  { label: 'Slug', className: 'px-6 hidden xl:table-cell' },
-  { label: 'Recruteurs', className: 'px-6 hidden md:table-cell' },
-  { label: 'Offres', className: 'px-6 hidden md:table-cell' },
+  { label: 'Slug', className: 'px-4 hidden min-[90rem]:table-cell' },
+  { label: 'Recruteurs', className: 'px-4 hidden xl:table-cell' },
+  { label: 'Offres', className: 'px-4 hidden xl:table-cell' },
   {
     label: 'Fiche client AO',
-    className: 'px-2 md:px-6',
-    hint: 'Sur la page d’un appel d’offres : société et contacts du client chez Apollo (5 crédits au plus par recherche, sans limite par jour) et e-mail de prise de contact, écrit au nom de Wise Associates. Ouvre aussi les photos des publications LinkedIn sans limite par jour.',
+    className: 'px-2 md:px-3',
+    hint: 'Sur la page d’un appel d’offres : société et contacts du client chez Apollo (5 crédits au plus par recherche, sans limite par jour) et e-mail de prise de contact, écrit au nom de Wise Associates.',
   },
   {
     label: 'Rédactions IA / jour',
-    className: 'px-6 hidden md:table-cell',
+    className: 'px-3 hidden md:table-cell',
     hint: `« Préparer la publication » d’un appel d’offres : versions rédigées par l’IA chaque jour. Vide : le nombre de la formule (${STANDARD_DAILY_QUOTAS.aoRewrite} en standard).`,
   },
-  { label: 'Créé le', className: 'px-6 hidden xl:table-cell' },
+  {
+    label: 'Photos sans limite',
+    className: 'px-3 hidden md:table-cell',
+    hint: `Photos créées par l’IA (OpenAI) pour les publications LinkedIn et autres réseaux, à nos frais. Désactivé : ${SCENE_DAILY_LIMITS.perTenant} par jour ; au-delà, la publication part sans photo.`,
+  },
+  { label: 'Créé le', className: 'px-4 hidden xl:table-cell' },
   { label: '', className: 'px-4 md:px-6' },
 ]
 
@@ -129,28 +135,33 @@ export default async function AdminTenantsPage() {
                     )}
                   </Link>
                 </td>
-                <td className="px-4 py-4 hidden xl:table-cell">
+                <td className="px-4 py-4 hidden min-[90rem]:table-cell">
                   <code className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)' }}>
                     {t.slug as string}
                   </code>
                 </td>
-                <td className="px-4 py-4 text-center hidden md:table-cell">
+                <td className="px-4 py-4 text-center hidden xl:table-cell">
                   <span className="inline-flex items-center gap-1.5 text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>
                     <Users className="h-3.5 w-3.5" />
                     {recruitersByTenant.get(t.$id) ?? 0}
                   </span>
                 </td>
-                <td className="px-4 py-4 text-center hidden md:table-cell">
+                <td className="px-4 py-4 text-center hidden xl:table-cell">
                   <span className="inline-flex items-center gap-1.5 text-sm" style={{ color: 'rgba(255,255,255,0.6)' }}>
                     <Briefcase className="h-3.5 w-3.5" />
                     {jobsByTenant.get(t.$id) ?? 0}
                   </span>
                 </td>
-                <td className="px-2 md:px-6 py-4">
-                  <ClientLookupToggle tenantId={t.$id} name={String(t.name ?? '') || t.$id} initialEnabled={settings.get(t.$id)?.aoClientLookup ?? false} disabled={!detailsEnabled} />
+                <td className="px-2 md:px-3 py-4">
+                  <SettingToggle tenantId={t.$id} setting="aoClientLookup" label={`Fiche client AO (Apollo) pour ${String(t.name ?? '') || t.$id}`}
+                    initialEnabled={settings.get(t.$id)?.aoClientLookup ?? false} disabled={!detailsEnabled} />
                 </td>
-                <td className="px-6 py-4 hidden md:table-cell">
+                <td className="px-3 py-4 hidden md:table-cell">
                   <RewriteLimitInput tenantId={t.$id} name={String(t.name ?? '') || t.$id} initialLimit={settings.get(t.$id)?.aoRewritePerDay ?? null} disabled={!detailsEnabled} />
+                </td>
+                <td className="px-3 py-4 hidden md:table-cell">
+                  <SettingToggle tenantId={t.$id} setting="posterPhotosUnlimited" label={`Photos des publications sans limite pour ${String(t.name ?? '') || t.$id}`}
+                    initialEnabled={settings.get(t.$id)?.posterPhotosUnlimited ?? false} disabled={!detailsEnabled} />
                 </td>
                 <td className="px-4 py-4 hidden xl:table-cell">
                   <span className="flex items-center gap-1.5 text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
