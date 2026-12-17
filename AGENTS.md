@@ -423,6 +423,10 @@ Core principles for production-quality frontend decisions on this project.
   périmètre jamais extraits ; compétences et résumé du candidat gardés tels quels ; document relu avant l'extraction et
   avant l'écriture (CV remplacé : ignoré) ; écritures journalisées ; sortie 1 sur tout échec ; identifiant du projet
   demandé en production. Production : un humain, après une sauvegarde, par lots (alertes des recherches enregistrées).
+- **Retrouver le CV d'un identifiant** (addendum de l'ADR 0069, 2026-12-17) : `/admin/cvtheque/rag` (« Identifiants
+  RAG » de la CV Thèque de l'admin), admin seulement, 50 identifiants au plus : nom, origine et lien du CV d'un
+  candidat, en recalculant `ragDocumentId` sur les classifications (pas de table de correspondance ; `hash` est
+  l'empreinte du contenu, pas un identifiant). Règles `src/lib/rag/rag-id-lookup.ts` (testées). L'API RAG ne change pas.
 - **Mise en place** : `RAG_API_TOKEN` et `RAG_ID_KEY` (fichier local, `/etc/mybestconsultant/app.env` sur le serveur),
   déploiement, puis `cv:profiles` (simulation, puis `--apply`). Aucune structure Appwrite à pousser.
 - **AO et offres** (ADR 0071) : `GET /api/rag/appels-offres` (AO de **toutes les organisations**, `organisationId` sur

@@ -176,3 +176,25 @@ de les distinguer : chaque CV du vivier porte son organisation.
   `cv:profiles` (simulation, `--apply` par lots) pour les CV des viviers sans profil extrait.
 - **Retour arrière** : revenir sur ce changement ; le lecteur retire de son index les CV des viviers au parcours
   suivant.
+
+## Addendum du 2026-12-17 : retrouver le CV d'un identifiant (admin)
+
+**Contexte.** Le système de matching RAG ne renvoie que l'identifiant anonyme d'un CV (« cv » + 32 caractères). Pour
+juger la pertinence d'un résultat, l'équipe doit pouvoir ouvrir le CV correspondant. Seul MBC peut faire le lien
+(`ragDocumentId`, HMAC par `RAG_ID_KEY`) ; le champ `hash` des documents est l'empreinte du contenu, pas un identifiant.
+
+**Décision.** Page `/admin/cvtheque/rag` (bouton « Identifiants RAG » de la CV Thèque de l'admin) : l'admin colle
+jusqu'à 50 identifiants et obtient pour chacun le nom, l'origine (base candidats, profil de chasseur, vivier et son
+organisation) et, pour un candidat, le lien vers son CV (`/api/cv/…`) ; un CV du vivier n'a pas de lien (ce fichier
+n'est servi qu'aux recruteurs de son organisation). Server Action `lookupRagIdsAction` : admin vérifié et `RAG_ID_KEY`
+présente (`ragLookupRefusal`), saisie validée en bloc (`parseRagIds`), rien de journalisé sur les personnes. Règles
+pures `src/lib/rag/rag-id-lookup.ts` (testées), lecture `rag-id-lookup-store.ts`.
+
+**Pas de table de correspondance** : il faudrait un attribut de plus sur `cv_classifications` et une copie à tenir à
+jour. Les classifications sont relues par pages de 100 (identifiants seuls), l'identifiant RAG de chacune recalculé,
+et la lecture s'arrête dès que tous les identifiants demandés sont trouvés ; quelques milliers de calculs HMAC par
+recherche, réservée à l'admin.
+
+**Conséquences.** L'API RAG est inchangée : elle ne renvoie toujours ni nom ni identifiant interne. Un identifiant
+introuvable vient d'un CV supprimé depuis ou d'une autre `RAG_ID_KEY` (autre environnement, clé changée). Les noms
+affichés ne doivent pas repartir vers le système de matching. Aucune structure ni variable nouvelle.
