@@ -1,8 +1,9 @@
 import { AppwriteException } from 'node-appwrite'
 import type { NextRequest } from 'next/server'
-import { OFFER_RAG_FORMAT_VERSION, parseOfferPageParams } from '@/lib/rag/offer-rag'
+import { AO_RAG_FIELDS, OFFER_RAG_FORMAT_VERSION, parseOfferPageParams } from '@/lib/rag/offer-rag'
 import { loadAoRagPage } from '@/lib/rag/offer-rag-store'
 import { ragAccessRefusal, ragJson as json } from '@/lib/rag/rag-auth'
+import { filtersForLog, parseRagFilters } from '@/lib/rag/rag-filter'
 import { RagCursorExpired, RagNothingToServe } from '@/lib/rag/rag-page'
 
 // Appels d'offres reçus par toutes les organisations, prêts pour un matching par recherche sémantique (RAG), ADR 0071 :
@@ -10,6 +11,8 @@ import { RagCursorExpired, RagNothingToServe } from '@/lib/rag/rag-page'
 // son organisation (`organisationId`) : le lecteur ne montre à une organisation que ses AO. Lu avec
 // `Authorization: Bearer $RAG_API_TOKEN`, par pages (`?curseur=<nextCursor>&limite=1..100`). Synchronisation complète :
 // un AO absent du parcours est à retirer de l'index (supprimé, purgé après 365 jours).
+// Filtres (ADR 0082, docs/api-rag.md) : chaque champ renvoyé, par son chemin (`?metadata.client__contains=banque`) ;
+// la réponse porte alors `filtered: true` et ne sert plus à synchroniser un index.
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
@@ -17,13 +20,17 @@ export async function GET(req: NextRequest) {
   if (refusal) return refusal
   const params = parseOfferPageParams(req.nextUrl.searchParams)
   if ('error' in params) return json({ error: params.error }, 400)
+  const parsed = parseRagFilters(req.nextUrl.searchParams, AO_RAG_FIELDS)
+  if ('error' in parsed) return json({ error: parsed.error }, 400)
+  const { filters } = parsed
+  const filteredBy = filtersForLog(filters)
 
   try {
-    const page = await loadAoRagPage(params)
-    console.info(`[rag] page servie : ${page.documents.length} AO`)
+    const page = await loadAoRagPage({ ...params, filters })
+    console.info(`[rag] page servie : ${page.documents.length} AO${filteredBy}`)
     // Identifiants d'AO seulement : ni client ni contenu.
     if (page.anomalies.length) console.warn('[rag] AO retirés du parcours pour une donnée en défaut', page.anomalies.join(' '))
-    return json({ formatVersion: OFFER_RAG_FORMAT_VERSION, generatedAt: new Date().toISOString(), documents: page.documents, nextCursor: page.nextCursor })
+    return json({ formatVersion: OFFER_RAG_FORMAT_VERSION, generatedAt: new Date().toISOString(), filtered: filters.length > 0, documents: page.documents, nextCursor: page.nextCursor })
   } catch (err) {
     if (err instanceof RagCursorExpired) {
       console.warn('[rag] curseur expiré (AO) : le lecteur doit recommencer', params.cursor)
@@ -34,7 +41,7 @@ export async function GET(req: NextRequest) {
       return json({ error: 'Aucun appel d\'offres disponible : ne videz pas votre index, réessayez plus tard.' }, 503)
     }
     const appwrite = err instanceof AppwriteException ? ` (Appwrite ${err.code} ${err.type})` : ''
-    console.error(`[rag] page d'AO illisible${appwrite} · curseur ${params.cursor ?? 'début'} · limite ${params.limit} :`, err instanceof Error ? err.stack ?? err.message : String(err))
+    console.error(`[rag] page d'AO illisible${appwrite} · curseur ${params.cursor ?? 'début'} · limite ${params.limit}${filteredBy} :`, err instanceof Error ? err.stack ?? err.message : String(err))
     return json({ error: 'Appels d\'offres illisibles pour le moment, réessayez plus tard (ne videz pas votre index).' }, 500)
   }
 }

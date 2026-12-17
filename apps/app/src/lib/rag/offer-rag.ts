@@ -10,6 +10,7 @@ import { payText } from '@mbc/core/job-pay'
 import { cvTextForScoring } from '@/lib/match-scoring'
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
 import { PERSONAL_LINK, RAG_PAGE_DEFAULT, RAG_PAGE_MAX } from './cv-rag'
+import type { RagFields } from './rag-filter'
 
 // Appels d'offres (AO) et offres publiques exposés au système de matching RAG (ADR 0071) : règles pures, testées dans
 // offer-rag.test.ts. Décisions de l'utilisateur du 2026-12-09 : AO de toutes les organisations (chacun porte son
@@ -38,6 +39,11 @@ export interface OfferRagChunk {
   /** Empreinte du texte et de ses métadonnées : à revectoriser quand elle change. */
   hash: string
   metadata: Record<string, unknown>
+}
+
+/** Textes d'un AO ou d'une offre (OfferRagChunk), dans les filtres. */
+const CHUNK_FIELDS: RagFields = {
+  'chunks.id': 'id', 'chunks.type': 'text', 'chunks.text': 'text', 'chunks.hash': 'id', 'chunks.metadata.section': 'text', 'chunks.metadata.title': 'text',
 }
 
 const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
@@ -220,6 +226,23 @@ export interface AoRagDocument {
   chunks: OfferRagChunk[]
 }
 
+/** Filtres de GET /api/rag/appels-offres : chaque champ d'AoRagDocument, par son chemin (comme CV_RAG_FIELDS). */
+export const AO_RAG_FIELDS: RagFields = {
+  id: 'id', kind: 'text', organisationId: 'id', status: 'text', updatedAt: 'date', receivedAt: 'date', jobId: 'id', hash: 'id',
+  // Texte libre de l'AO ; la date lue est dans deadlineDate.
+  deadline: 'text', deadlineDate: 'date',
+  'metadata.title': 'text', 'metadata.client': 'text', 'metadata.citedClients': 'text', 'metadata.location': 'text',
+  'metadata.contractType': 'text', 'metadata.remote': 'text', 'metadata.amount': 'number', 'metadata.skills': 'skill',
+  'metadata.technologies': 'skill', 'metadata.engagement': 'text', 'metadata.duration': 'text',
+  // Texte libre (« ASAP », « début janvier ») : pas une date.
+  'metadata.startDate': 'text',
+  'metadata.experience': 'text', 'metadata.channel': 'text',
+  'metadata.criteria.criteria.name': 'text', 'metadata.criteria.criteria.weight': 'number', 'metadata.criteria.criteria.labels.label': 'text',
+  'metadata.criteria.criteria.labels.weight': 'number', 'metadata.criteria.criteria.labels.required': 'boolean',
+  'metadata.criteria.alternativeTitles': 'text',
+  ...CHUNK_FIELDS,
+}
+
 /** Document d'un AO : résumé et description par section, client nommé, sans coordonnées ni nom de personne. */
 export function buildAoRagDocument(s: AoRagSource): AoRagDocument {
   const o = s.offer
@@ -328,6 +351,14 @@ export interface JobRagDocument {
     skills: string[]
   }
   chunks: OfferRagChunk[]
+}
+
+/** Filtres de GET /api/rag/offres : chaque champ de JobRagDocument, par son chemin (comme CV_RAG_FIELDS). */
+export const JOB_RAG_FIELDS: RagFields = {
+  id: 'id', kind: 'text', organisationId: 'id', updatedAt: 'date', createdAt: 'date', expiresAt: 'date', aoId: 'id', hash: 'id',
+  'metadata.title': 'text', 'metadata.company': 'text', 'metadata.location': 'text', 'metadata.contractType': 'text',
+  'metadata.remote': 'text', 'metadata.amount': 'number', 'metadata.skills': 'skill',
+  ...CHUNK_FIELDS,
 }
 
 /** Offre visible sur la page publique /jobs : active et non expirée (getActiveJobs). */

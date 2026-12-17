@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac } from 'node:c
 import { replaceNames, words } from '@/lib/ao/name-match'
 import { CLASSIFICATION_VERSION, EDUCATION_LEVELS, JOB_FAMILIES, LANGUAGE_LEVELS, SECTORS, type CvClassification } from '@/lib/cv-classification'
 import { cvTextForScoring } from '@/lib/match-scoring'
+import type { RagFields } from './rag-filter'
 
 // CV exposés à un système de matching par recherche sémantique (RAG), ADR 0069 : règles pures, testées dans
 // cv-rag.test.ts. Un document par CV = la classification (ADR 0044) jointe aux expériences du profil extrait du CV
@@ -141,7 +142,8 @@ export interface ParsedPeriod {
   approximate: boolean
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+/** Texte sans casse ni accents. */
+export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 // Testés dans l'ordre : « mar » avant « ma[iy] », « juin » avant « juil ».
 const MONTHS: [RegExp, number][] = [
@@ -336,6 +338,29 @@ export interface CvRagDocument {
     experienceCount: number
   }
   chunks: CvRagChunk[]
+}
+
+/**
+ * Filtres de GET /api/rag/cvs : chaque champ de CvRagDocument, par son chemin (rag-filter.ts, docs/api-rag.md). Un champ
+ * ajouté au document s'ajoute ici : rag-filter.test.ts échoue sinon.
+ */
+export const CV_RAG_FIELDS: RagFields = {
+  id: 'id', kind: 'text', updatedAt: 'date', hash: 'id',
+  'metadata.roles': 'text', 'metadata.jobFamily': 'text', 'metadata.jobFamilyLabel': 'text', 'metadata.seniority': 'text',
+  'metadata.yearsOfExperience': 'number', 'metadata.sectors.key': 'text', 'metadata.sectors.label': 'text',
+  'metadata.skills.label': 'skill', 'metadata.skills.key': 'skill', 'metadata.skills.months': 'number',
+  'metadata.skills.lastUsed': 'date', 'metadata.skills.ongoing': 'boolean', 'metadata.skills.ongoingSince': 'date',
+  'metadata.clients': 'text', 'metadata.certifications': 'text', 'metadata.languages.name': 'text', 'metadata.languages.level': 'text',
+  'metadata.educationLevel': 'text', 'metadata.city': 'text', 'metadata.country': 'text', 'metadata.dailyRate': 'number',
+  'metadata.availability': 'text', 'metadata.openToWork': 'boolean', 'metadata.organisationId': 'id', 'metadata.experienceCount': 'number',
+  'chunks.id': 'id', 'chunks.type': 'text', 'chunks.text': 'text', 'chunks.hash': 'id',
+  // Texte « profile ».
+  'chunks.metadata.jobFamily': 'text', 'chunks.metadata.seniority': 'text', 'chunks.metadata.sectors': 'text',
+  // Les deux : clés de compétences du profil, libellés de l'expérience.
+  'chunks.metadata.skills': 'skill',
+  // Textes « experience ».
+  'chunks.metadata.title': 'text', 'chunks.metadata.company': 'text', 'chunks.metadata.start': 'date', 'chunks.metadata.end': 'date',
+  'chunks.metadata.ongoing': 'boolean', 'chunks.metadata.months': 'number', 'chunks.metadata.approximate': 'boolean',
 }
 
 const MAX_EXPERIENCES = 25
