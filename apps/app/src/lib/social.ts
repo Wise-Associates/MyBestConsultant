@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto'
 import { AppwriteException, ID, Query, type Models } from 'node-appwrite'
 import { createAdminClient } from '@mbc/core/appwrite/client'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { getJobById } from '@mbc/core/appwrite/jobs'
 import { getBrandByTenantId } from '@mbc/core/appwrite/brand'
@@ -12,7 +13,7 @@ import {
   type CopyDraft, type JobLite, type Network, type PostImage, type SocialConfig, type SocialContent, type SocialEdits,
 } from '@/lib/social-content'
 import { parseSocialCopy, socialCopyPrompt } from '@/lib/social-copy-prompt'
-import { SAMPLE_POSTER_ID, SCENE_DAILY_LIMITS, isQueuedOverdue, parsePosterImage, posterUrl, sceneDailyLimit, sceneTimeoutMs } from '@/lib/social-poster/rules'
+import { SAMPLE_POSTER_ID, SCENE_DAILY_LIMITS, isQueuedOverdue, parsePosterImage, posterUrl, sceneTimeoutMs, sceneUnlimited } from '@/lib/social-poster/rules'
 import { isPublicationStopped } from '@/lib/ao/state'
 import { CHANNEL_ENV, checkBufferChannel, createBufferPost, imageUrlProblem } from '@/lib/buffer'
 import { ACCOUNT_ENV, FACEBOOK_PAGE_ENV, LINKEDIN_ORGANIZATION_ENV, checkZernioAccount, idempotencyKey, isOrganizationUrn, publishOnZernio } from '@/lib/zernio'
@@ -478,22 +479,22 @@ async function ensureScene(id: string, tenantId: string, image: PostImage, deadl
   if (!isSceneStorageConfigured()) return 'stockage des photos non configuré (APPWRITE_STORAGE_SOCIAL_SCENES)'
   try {
     if (await hasScene(id)) return ''
-    const timeoutMs = sceneTimeoutMs(deadline, Date.now())
-    if (timeoutMs === null) return 'plus assez de temps pour la photo (la préparation a été longue)'
-    // Quota de l'organisation d'abord : celle qui a épuisé le sien ne prend plus de place sur celui de la plateforme.
-    const { takeDailySlot } = await import('@/lib/ao/state')
-    const { PLATFORM_TENANT_ID } = await import('@/lib/ao/tenancy')
-    const now = new Date()
-    const limit = sceneDailyLimit(tenantId)
-    if (!(await takeDailySlot('socialScenes', tenantId || PLATFORM_TENANT_ID, now, limit))) {
-      return `quota du jour atteint (${limit} photos pour cette organisation)`
-    }
-    if (!(await takeDailySlot('socialScenesAll', PLATFORM_TENANT_ID, now, SCENE_DAILY_LIMITS.platform))) {
-      console.warn('[social] quota de photos de la plateforme atteint', SCENE_DAILY_LIMITS.platform)
-      return `quota du jour de la plateforme atteint (${SCENE_DAILY_LIMITS.platform} photos)`
+    if (sceneTimeoutMs(deadline, Date.now()) === null) return 'plus assez de temps pour la photo (la préparation a été longue)'
+    // Sans limite pour la plateforme et Wise Associates ; leurs photos ne prennent pas non plus de place aux clients.
+    if (!sceneUnlimited(tenantId, tenantId ? await readTenantDetails(tenantId) : { aoClientLookup: false })) {
+      // Quota de l'organisation d'abord : celle qui a épuisé le sien ne prend plus de place sur celui de toutes.
+      const { takeDailySlot } = await import('@/lib/ao/state')
+      const now = new Date()
+      if (!(await takeDailySlot('socialScenes', tenantId, now, SCENE_DAILY_LIMITS.perTenant))) {
+        return `quota du jour atteint (${SCENE_DAILY_LIMITS.perTenant} photos pour cette organisation)`
+      }
+      if (!(await takeDailySlot('socialScenesAll', PLATFORM_TENANT_ID, now, SCENE_DAILY_LIMITS.allTenants))) {
+        console.warn('[social] quota de photos des organisations clientes atteint', SCENE_DAILY_LIMITS.allTenants)
+        return `quota du jour de toutes les organisations atteint (${SCENE_DAILY_LIMITS.allTenants} photos)`
+      }
     }
     const { generateScene } = await import('@/lib/social-poster/scene')
-    const scene = await generateScene(image, timeoutMs)
+    const scene = await generateScene(image, deadline)
     if (!scene.ok) {
       console.warn('[social] affiche sans photo', id, scene.reason)
       return scene.reason

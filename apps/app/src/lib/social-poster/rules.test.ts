@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  QUEUED_MAX_MS, isQueuedOverdue, parsePosterImage, posterCacheControl, posterTarget, posterUrl, sceneDailyLimit, sceneFailureReason, scenePrompt, sceneTimeoutMs,
+  QUEUED_MAX_MS, isQueuedOverdue, parsePosterImage, posterCacheControl, posterTarget, posterUrl, sceneFailureReason, scenePrompt, sceneRetryWaitMs, sceneTimeoutMs, sceneUnlimited,
   PANEL_TEXT_WIDTH, UPPERCASE_CHAR_EM, factRows, panelTitleFontSize, posterFacts, titleFontSize,
 } from './rules'
 import { SAMPLE_JOB, conditionLines } from '../social-content'
@@ -159,6 +159,7 @@ describe('sceneFailureReason', () => {
     assert.match(sceneFailureReason(400, '{"error":{"code":"moderation_blocked","message":"blocked"}}', 'k'), /modération/)
     assert.match(sceneFailureReason(404, '{"error":{"code":"model_not_found","message":"The model does not exist"}}', 'k'), /modèle/)
     assert.match(sceneFailureReason(503, 'pas du json', 'k'), /OpenAI indisponible \(503\)/)
+    assert.match(sceneFailureReason(429, '{"error":{"code":"rate_limit_exceeded","message":"Rate limit reached"}}', 'k'), /limite par minute/)
   })
 
   it('ne recopie jamais la clé dans le message', () => {
@@ -191,13 +192,33 @@ describe('sceneTimeoutMs', () => {
   })
 })
 
-describe('sceneDailyLimit', () => {
-  it('donne 30 photos par jour à la plateforme, avec ou sans organisation sur la publication', () => {
-    assert.equal(sceneDailyLimit('admin'), 30)
-    assert.equal(sceneDailyLimit(''), 30)
+describe('sceneUnlimited', () => {
+  it('ne limite ni la plateforme, avec ou sans organisation sur la publication, ni l\'organisation ouverte par l\'admin', () => {
+    assert.equal(sceneUnlimited('admin', { aoClientLookup: false }), true)
+    assert.equal(sceneUnlimited('', { aoClientLookup: false }), true)
+    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { aoClientLookup: true }), true)
   })
-  it('garde 10 photos par jour pour une organisation cliente', () => {
-    assert.equal(sceneDailyLimit('6a1f0c2e0012ab34cd56'), 10)
+  it('garde une limite pour les autres organisations : l\'inscription est libre et la photo à nos frais', () => {
+    assert.equal(sceneUnlimited('6a1f0c2e0012ab34cd56', { aoClientLookup: false }), false)
+  })
+})
+
+describe('sceneRetryWaitMs', () => {
+  const now = Date.parse('2026-12-17T10:00:00.000Z')
+  const limited = sceneFailureReason(429, '{"error":{"code":"rate_limit_exceeded","message":"Rate limit reached"}}', 'k')
+  it('attend le temps demandé par OpenAI, une seconde de marge en plus, sinon 20 s', () => {
+    assert.equal(sceneRetryWaitMs(429, limited, '12', now + 270_000, now), 13_000)
+    for (const header of [null, '', 'Thu, 17 Dec 2026 10:01:00 GMT', '-5']) assert.equal(sceneRetryWaitMs(429, limited, header, now + 270_000, now), 20_000)
+  })
+  it('renonce s\'il ne resterait pas une minute pour la photo', () => {
+    assert.equal(sceneRetryWaitMs(429, limited, null, now + 105_000, now), 20_000)
+    assert.equal(sceneRetryWaitMs(429, limited, null, now + 104_000, now), null)
+    assert.equal(sceneRetryWaitMs(429, limited, '600', now + 270_000, now), null)
+  })
+  it('n\'insiste pas sur un autre échec, crédits épuisés compris (aussi en 429)', () => {
+    const noCredit = sceneFailureReason(429, '{"error":{"code":"insufficient_quota","message":"You exceeded your current quota"}}', 'k')
+    assert.equal(sceneRetryWaitMs(429, noCredit, '1', now + 270_000, now), null)
+    for (const status of [0, 400, 401, 500]) assert.equal(sceneRetryWaitMs(status, 'autre', '1', now + 270_000, now), null)
   })
 })
 

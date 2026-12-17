@@ -1,5 +1,6 @@
 import { PLATFORM_TENANT_ID } from '../ao/tenancy'
 import type { PostImage } from '../social-content'
+import type { OrganisationSettings } from '@mbc/core/organisation-settings'
 
 // Affiche des publications sur les réseaux (ADR 0015) : règles pures, testées dans rules.test.ts. La plateforme dessine
 // l'affiche elle-même (poster.tsx) ; seule la scène photo est demandée à un modèle d'image d'OpenAI (scene.ts).
@@ -9,16 +10,18 @@ export const POSTER_WIDTH = 1080
 export const POSTER_HEIGHT = 1350
 
 /**
- * Photos payées par la clé OpenAI de Config IA (la même sert à la lecture des scans des appels d'offres) : bornées par
- * jour (UTC), par organisation et pour toute la plateforme. Au-delà, l'affiche part sans photo. La plateforme elle-même
- * (offres de ses boîtes d'AO, publiées par l'admin) a sa propre limite, plus haute (`platformTenant`, décision du
- * 2026-12-15 : 10 ne suffisaient pas les jours où elle publie beaucoup d'offres) ; `platform` borne le total.
+ * Photos des organisations clientes, payées par la clé OpenAI de Config IA (la même sert à la lecture des scans des appels
+ * d'offres) : bornées par jour (UTC), par organisation et pour toutes ensemble, l'inscription étant libre. Au-delà,
+ * l'affiche part sans photo. Ni la plateforme ni Wise Associates ne sont limitées ou comptées (sceneUnlimited).
  */
-export const SCENE_DAILY_LIMITS = { perTenant: 10, platformTenant: 30, platform: 100 } as const
+export const SCENE_DAILY_LIMITS = { perTenant: 10, allTenants: 100 } as const
 
-/** Photos du jour permises à une organisation ; sans organisation, la publication est celle de la plateforme. */
-export function sceneDailyLimit(tenantId: string): number {
-  return !tenantId || tenantId === PLATFORM_TENANT_ID ? SCENE_DAILY_LIMITS.platformTenant : SCENE_DAILY_LIMITS.perTenant
+/**
+ * Photos sans limite par jour (décision du 2026-12-17) : la plateforme (offres de ses boîtes d'AO ; publication sans
+ * organisation) et l'organisation à qui l'admin a ouvert les services à nos frais (`aoClientLookup`, Wise Associates).
+ */
+export function sceneUnlimited(tenantId: string, settings: Pick<OrganisationSettings, 'aoClientLookup'>): boolean {
+  return !tenantId || tenantId === PLATFORM_TENANT_ID || settings.aoClientLookup
 }
 
 /**
@@ -43,6 +46,23 @@ const MIN_SCENE_MS = 30_000
 export function sceneTimeoutMs(deadline: number, now: number): number | null {
   const left = deadline - now - AFTER_SCENE_MS
   return left < MIN_SCENE_MS ? null : Math.min(MAX_SCENE_MS, left)
+}
+
+/** Attente avant un nouvel essai quand OpenAI ne dit pas combien de temps patienter : sa limite est par minute. */
+const RATE_LIMIT_WAIT_MS = 20_000
+/** Temps à laisser à OpenAI pour qu'un nouvel essai vaille l'attente : une photo prend 30 à 90 s. */
+const RETRY_SCENE_MS = 60_000
+
+/**
+ * Attente avant de redemander la photo quand OpenAI refuse trop de demandes à la fois (429) : plusieurs offres publiées
+ * d'affilée dépassent sa limite par minute. `retryAfter` : en-tête « retry-after » (secondes), avec une seconde de marge.
+ * null : pas un refus passager (crédits épuisés compris, aussi en 429), ou plus assez de temps pour une photo ensuite.
+ */
+export function sceneRetryWaitMs(status: number, reason: string, retryAfter: string | null, deadline: number, now: number): number | null {
+  if (status !== 429 || reason === NO_CREDIT) return null
+  const seconds = retryAfter?.trim() ? Number(retryAfter) : NaN
+  const wait = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 + 1_000 : RATE_LIMIT_WAIT_MS
+  return (sceneTimeoutMs(deadline, now + wait) ?? 0) < RETRY_SCENE_MS ? null : wait
 }
 
 /**
@@ -169,6 +189,8 @@ export function scenePrompt(image: PostImage): string {
   ].join(' ')
 }
 
+const NO_CREDIT = 'crédits OpenAI épuisés'
+
 /** Échec de l'API d'images d'OpenAI traduit pour l'admin (« Affiche sans photo : … »), sans jamais recopier la clé. */
 export function sceneFailureReason(status: number, body: string, apiKey: string): string {
   let code = ''
@@ -180,11 +202,11 @@ export function sceneFailureReason(status: number, body: string, apiKey: string)
   } catch {
     // Corps non JSON (passerelle, page d'erreur) : seul le statut HTTP est exploitable.
   }
-  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return 'crédits OpenAI épuisés'
+  if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return NO_CREDIT
   if (status === 401) return 'clé OpenAI refusée (Config IA)'
   if (code === 'moderation_blocked' || code === 'content_policy_violation') return 'image refusée par la modération d’OpenAI'
   if (code === 'model_not_found' || status === 404) return 'modèle d’image introuvable ou non autorisé (OPENAI_IMAGE_MODEL)'
-  if (status === 429) return 'trop de demandes à OpenAI, réessayez plus tard'
+  if (status === 429) return 'limite par minute d’OpenAI encore atteinte après plusieurs essais : relancez la publication'
   if (status >= 500 || !message) return `OpenAI indisponible (${status})`
   return `OpenAI : ${(apiKey ? message.replaceAll(apiKey, '[clé]') : message).slice(0, 200)}`
 }
