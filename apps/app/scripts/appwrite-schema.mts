@@ -35,7 +35,8 @@ const ENVIRONMENTS = {
 type EnvironmentName = keyof typeof ENVIRONMENTS
 
 const USAGE = 'Usage : npm run schema:pull | npm run schema:check -- dev|prod | npm run schema:push -- dev|prod'
-const ROOT = fileURLToPath(new URL('..', import.meta.url))
+// Racine du dépôt, où se trouve appwrite.config.json (ADR 0068), pas celle de apps/app.
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG_FILE = 'appwrite.config.json'
 const CLI = createRequire(import.meta.url).resolve('appwrite-cli/index.js')
 // Serveur à plus de 250 ms : sans ce délai, Node abandonne la connexion (« fetch failed », voir scripts/dev-local.mjs).
