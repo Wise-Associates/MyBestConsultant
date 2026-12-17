@@ -1,0 +1,5 @@
+# Sauvegarde du serveur Appwrite (ADR 0081, docs/sauvegarde-appwrite.md). À copier SUR LE SERVEUR APPWRITE dans
+# /etc/cron.d/appwrite-backup (root:root, 644). Heure en UTC : 2 h UTC = 3 h à Paris en hiver, 4 h en été.
+# Réglages (dossiers, copie hors du serveur, sonde) dans /etc/appwrite-backup/env, lu par la ligne ci-dessous.
+# Résultats : journalctl -t appwrite-backup
+0 2 * * * root set -a; . /etc/appwrite-backup/env; set +a; /usr/local/sbin/appwrite-backup.sh

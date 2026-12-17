@@ -604,7 +604,8 @@ sur `https://www.mybestconsultant.fr/logo.png` toutes les minutes, avec alerte p
 Rien à sauvegarder sur le serveur hormis `app.env` (gestionnaire de mots de passe de l'équipe). Serveur perdu : un
 nouveau serveur, ce guide (parties 3 et 4, `VPS_HOST` et `VPS_SSH_KNOWN_HOSTS` à changer), Run workflow, DNS. La veille,
 le site Wise Associates et la démo Cotation se réinstallent ensuite avec leurs propres guides.
-Les sauvegardes d'Appwrite restent celles de son serveur.
+Appwrite tourne sur son propre serveur : sa sauvegarde (base, fichiers, configuration) s'y installe à part,
+voir `docs/sauvegarde-appwrite.md` (ADR 0081).
 
 ### Ce qui protège la production
 
