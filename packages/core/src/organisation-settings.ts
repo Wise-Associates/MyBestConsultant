@@ -4,11 +4,10 @@ import { z } from 'zod'
 // (src/lib/appwrite/tenant-details.ts). Règles pures, testées dans organisation-settings.test.ts.
 
 export interface OrganisationSettings {
-  /**
-   * Fiche du client d'un AO chez Apollo et e-mail de prise de contact (ADR 0080), et photos des affiches sans limite par
-   * jour (ADR 0015, sceneUnlimited) : services à nos frais, ouverts à Wise Associates ; fermés par défaut.
-   */
+  /** Fiche du client d'un AO chez Apollo et e-mail de prise de contact (ADR 0080) : à nos frais ; fermée par défaut. */
   aoClientLookup: boolean
+  /** Photos des publications sur les réseaux sans limite par jour (ADR 0015, sceneUnlimited) : à nos frais ; limitées par défaut. */
+  posterPhotosUnlimited: boolean
   /** Rédactions d'AO par l'IA par jour (« Préparer la publication », ADR 0013) ; null : le nombre de la formule. */
   aoRewritePerDay: number | null
 }
@@ -19,13 +18,18 @@ const rewriteLimit = z.number().int().min(0).max(REWRITE_LIMIT_MAX).nullable()
 /** Un réglage à la fois, tel que l'envoie la liste. */
 export const settingChangeSchema = z.union([
   z.object({ aoClientLookup: z.boolean() }).strict(),
+  z.object({ posterPhotosUnlimited: z.boolean() }).strict(),
   z.object({ aoRewritePerDay: rewriteLimit }).strict(),
 ])
 export type SettingChange = z.infer<typeof settingChangeSchema>
 
 /** Réglages d'un document `tenant_details` ; une valeur absente ou invalide ne donne jamais un droit de plus que la formule. */
 export function organisationSettingsOf(doc: Record<string, unknown>): OrganisationSettings {
-  return { aoClientLookup: doc.aoClientLookup === true, aoRewritePerDay: rewriteLimit.catch(null).parse(doc.aoRewritePerDay ?? null) }
+  return {
+    aoClientLookup: doc.aoClientLookup === true,
+    posterPhotosUnlimited: doc.posterPhotosUnlimited === true,
+    aoRewritePerDay: rewriteLimit.catch(null).parse(doc.aoRewritePerDay ?? null),
+  }
 }
 
 /**

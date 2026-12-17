@@ -5818,6 +5818,13 @@
                     "min": 0,
                     "max": 1000,
                     "default": null
+                },
+                {
+                    "key": "posterPhotosUnlimited",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": null
                 }
             ],
             "indexes": []

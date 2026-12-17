@@ -118,3 +118,16 @@ Demande de l'utilisateur : des publications LinkedIn partaient encore sans photo
 Même interrupteur que la fiche du client plutôt qu'un réglage de plus : il désigne déjà l'organisation à qui nos services
 payants sont ouverts (son e-mail de prise de contact présente Wise Associates). Restent hors de portée du code : crédits
 OpenAI épuisés, et la limite par minute du compte, qui monte avec son niveau chez OpenAI.
+
+## Complément du 2026-12-17 : un réglage à part pour les photos
+
+Demande de l'utilisateur : les photos d'OpenAI n'ont rien à voir avec la fiche du client. Ce complément remplace « Même
+interrupteur que la fiche du client » ci-dessus.
+
+- **« Photos sans limite »** : interrupteur à part dans la liste Admin → Entreprises (`tenant_details.posterPhotosUnlimited`,
+  noté au journal de l'admin), désactivé par défaut : 10 photos par jour et le total de 100. « Fiche client AO », « Rédactions
+  IA / jour » et « Photos sans limite » n'ont aucun effet l'un sur l'autre. La plateforme reste sans limite, sans réglage.
+- **Mise en place, dans cet ordre** (production par un humain) : 1. `npm run schema:push -- dev|prod` (attribut « available »
+  dans la console) ; 2. déployer ; 3. activer « Photos sans limite » pour Wise Associates. Une organisation où « Fiche client
+  AO » était ouverte revient à 10 photos par jour tant que le nouvel interrupteur n'est pas activé. Code déployé avant
+  l'attribut : photos limitées, et l'interrupteur répond par une erreur ; rien d'autre ne casse.

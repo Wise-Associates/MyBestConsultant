@@ -12,16 +12,16 @@ export const POSTER_HEIGHT = 1350
 /**
  * Photos des organisations clientes, payées par la clé OpenAI de Config IA (la même sert à la lecture des scans des appels
  * d'offres) : bornées par jour (UTC), par organisation et pour toutes ensemble, l'inscription étant libre. Au-delà,
- * l'affiche part sans photo. Ni la plateforme ni Wise Associates ne sont limitées ou comptées (sceneUnlimited).
+ * l'affiche part sans photo. Les publications de sceneUnlimited ne sont ni limitées ni comptées.
  */
 export const SCENE_DAILY_LIMITS = { perTenant: 10, allTenants: 100 } as const
 
 /**
  * Photos sans limite par jour (décision du 2026-12-17) : la plateforme (offres de ses boîtes d'AO ; publication sans
- * organisation) et l'organisation à qui l'admin a ouvert les services à nos frais (`aoClientLookup`, Wise Associates).
+ * organisation) et l'organisation pour qui l'admin l'a choisi (« Photos sans limite », liste Entreprises).
  */
-export function sceneUnlimited(tenantId: string, settings: Pick<OrganisationSettings, 'aoClientLookup'>): boolean {
-  return !tenantId || tenantId === PLATFORM_TENANT_ID || settings.aoClientLookup
+export function sceneUnlimited(tenantId: string, settings: Pick<OrganisationSettings, 'posterPhotosUnlimited'>): boolean {
+  return !tenantId || tenantId === PLATFORM_TENANT_ID || settings.posterPhotosUnlimited
 }
 
 /**
