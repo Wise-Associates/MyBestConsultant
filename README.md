@@ -48,6 +48,7 @@ Vérifications avant un commit : `npm run typecheck`, `npm test`, `npm run lint`
 - Après avoir récupéré la séparation, supprimer une fois `apps/app/.next/dev` (cache de `next dev` qui connaît encore
   les pages déplacées vers www).
 - Vercel (previews) : « Root Directory » du projet = `apps/app` (un second projet pour `apps/web`).
+- API pour le moteur de matching (CV, appels d'offres, offres), avec ses filtres : [docs/api-rag.md](docs/api-rag.md).
 
 ## Déploiement
 

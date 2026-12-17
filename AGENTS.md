@@ -440,6 +440,12 @@ Core principles for production-quality frontend decisions on this project.
   lecture `src/lib/rag/offer-rag-store.ts` ; un AO sans e-mail ou sans boîte est écarté (organisation inconnue) ; aucun AO
   du tout : 503 ; plus de la moitié d'une page en anomalie : 500. Accès et pages partagés par les trois routes :
   `ragAccessRefusal` (`rag-auth.ts`), `listRagPage`, `RagNothingToServe`, `assertFewAnomalies` (`rag-page.ts`).
+- **Filtres** (ADR 0082, demande du 2026-12-17 ; mode d'emploi et champs : `docs/api-rag.md`) : les trois routes acceptent un
+  filtre sur **chaque champ renvoyé**, par son chemin (`metadata.skills.key=python&metadata.skills.months__gte=24`). Règles
+  `src/lib/rag/rag-filter.ts` (testées). **Un champ ajouté à un document s'ajoute à sa liste** (`CV_RAG_FIELDS`,
+  `AO_RAG_FIELDS`, `JOB_RAG_FIELDS`) et à `docs/api-rag.md`, sinon `rag-filter.test.ts` échoue. Appliqués au document **déjà
+  nettoyé**, jamais aux données d'origine (un filtre ne doit pas confirmer un nom retiré) ; paramètre inconnu : 400 ; noms des
+  filtres dans le journal, jamais leurs valeurs. Une réponse filtrée (`filtered: true`) ne sert pas à synchroniser un index.
 - **Expressions régulières sur du texte venu de l'extérieur** (revue de sécurité du 2026-12-09 : une offre de 65 535
   caractères figeait le serveur) : ancrées au début de leur suite (`(?<![\w.+-])[\w.+-]+@…`) ou bornées, jamais une
   répétition non ancrée suivie d'un caractère qui peut manquer ; tester sur un texte hostile de 65 000 caractères.

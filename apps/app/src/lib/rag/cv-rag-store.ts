@@ -4,6 +4,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { sourceKeyOf } from '@/lib/cv-classify'
+import { readMatchingPage, type RagBatch, type RagFilter } from './rag-filter'
 import { RagNothingToServe, assertFewAnomalies, listRagPage } from './rag-page'
 import { registeredCandidateIds } from './registered-candidates'
 import {
@@ -15,14 +16,14 @@ import {
 // à leurs sources (compte candidat et son compte de connexion, CV des viviers de la plateforme et des organisations
 // clientes depuis le 2026-12-11 ; l'organisation d'un CV du vivier est lue sur le CV, pas sur sa classification).
 // Le lecteur retire de son index tout CV absent d'un parcours : une page qui écarterait des CV par erreur (format des
-// données changé, base vide) est une erreur HTTP, jamais une page vide.
-
+// données changé, base vide) est une erreur HTTP, jamais une page vide. Avec des filtres (ADR 0082), une page lit
+// plusieurs lots et ne garde que les documents voulus : ce n'est plus une synchronisation.
 
 export interface CvRagPage {
   documents: CvRagDocument[]
   /** Curseur opaque de la page suivante ; null : dernière page. */
   nextCursor: string | null
-  /** CV de la page non exposés, par raison (journal seulement, jamais renvoyé). */
+  /** CV lus mais non exposés, par raison (journal seulement, jamais renvoyé) ; pas ceux qu'un filtre écarte. */
   excluded: Partial<Record<RagExclusion, number>>
   /** « raison:classification » des CV écartés pour une donnée en défaut (journal seulement). */
   anomalies: string[]
@@ -32,8 +33,20 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const latest = (...dates: string[]) => dates.filter(Boolean).sort().at(-1) ?? ''
 
 export async function loadCvRagPage(
-  { cursor, limit }: { cursor: string | null; limit: number }, secret: string, now = new Date(),
+  { cursor, limit, filters }: { cursor: string | null; limit: number; filters: RagFilter[] }, secret: string, now = new Date(),
 ): Promise<CvRagPage> {
+  const { documents, nextId, batches } = await readMatchingPage(id => readCvBatch(id, limit, secret, now), { cursor, limit, filters })
+  const excluded: CvRagPage['excluded'] = {}
+  for (const batch of batches) {
+    for (const [reason, n] of Object.entries(batch.excluded) as [RagExclusion, number][]) excluded[reason] = (excluded[reason] ?? 0) + n
+  }
+  return { documents, nextCursor: nextId ? encodeRagCursor(nextId, secret) : null, excluded, anomalies: batches.flatMap(b => b.anomalies) }
+}
+
+type CvBatch = RagBatch<CvRagDocument> & Pick<CvRagPage, 'excluded' | 'anomalies'>
+
+/** Un lot de `limit` classifications après `cursor`, jointes à leurs sources ; `nextId` est une classification (interne). */
+async function readCvBatch(cursor: string | null, limit: number, secret: string, now: Date): Promise<CvBatch> {
   const { databases, users } = createAdminClient()
   const queries = [
     Query.limit(limit), Query.orderAsc('$id'),
@@ -97,7 +110,7 @@ export async function loadCvRagPage(
     }
   }
   assertFewAnomalies(rows.length, anomalies, 'CV')
-  return { documents, nextCursor: rows.length === limit ? encodeRagCursor(rows[rows.length - 1].$id, secret) : null, excluded, anomalies }
+  return { documents, nextId: rows.length === limit ? rows[rows.length - 1].$id : null, excluded, anomalies }
 }
 
 /** Profil extrait du CV, lu une fois ; illisible : journalisé (le CV reste exposé par sa classification, sans expériences). */

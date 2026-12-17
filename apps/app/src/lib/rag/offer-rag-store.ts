@@ -8,15 +8,19 @@ import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { parseCriteriaSet, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { buildAoRagDocument, buildJobRagDocument, isPublicJob, type AoRagDocument, type JobRagDocument } from './offer-rag'
+import { readMatchingPage, type RagBatch, type RagFilter } from './rag-filter'
 import { RagNothingToServe, assertFewAnomalies, listRagPage } from './rag-page'
 
 // Lecture des AO et des offres publiques exposés à l'API RAG (ADR 0071), une page à la fois dans l'ordre des
 // identifiants. Un AO dont l'e-mail ou la boîte est introuvable est écarté et journalisé : son organisation serait
 // inconnue. Le lecteur retire de son index tout document absent d'un parcours : une page qui écarterait tout par erreur
-// (aucun AO, boîtes illisibles) est une erreur HTTP, jamais une page vide.
+// (aucun AO, boîtes illisibles) est une erreur HTTP, jamais une page vide. Avec des filtres (ADR 0082), une page lit
+// plusieurs lots et ne garde que les documents voulus : ce n'est plus une synchronisation.
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const latest = (...dates: string[]) => dates.filter(Boolean).sort().at(-1) ?? ''
+
+interface OfferPageParams { cursor: string | null; limit: number; filters: RagFilter[] }
 
 export interface OfferRagPage<T> {
   documents: T[]
@@ -32,7 +36,12 @@ async function aoDetailsExtra(ids: string[]): Promise<Map<string, { criteria: Of
   return new Map(docs.map(d => [d.$id, { criteria: parseCriteriaSet(d.matchingCriteria), updatedAt: d.$updatedAt }]))
 }
 
-export async function loadAoRagPage({ cursor, limit }: { cursor: string | null; limit: number }): Promise<OfferRagPage<AoRagDocument> & { anomalies: string[] }> {
+export async function loadAoRagPage(params: OfferPageParams): Promise<OfferRagPage<AoRagDocument> & { anomalies: string[] }> {
+  const { documents, nextId, batches } = await readMatchingPage(id => readAoBatch(id, params.limit), params)
+  return { documents, nextCursor: nextId, anomalies: batches.flatMap(b => b.anomalies) }
+}
+
+async function readAoBatch(cursor: string | null, limit: number): Promise<RagBatch<AoRagDocument> & { anomalies: string[] }> {
   const rows = await listRagPage(COLLECTIONS.AO_OFFERS, [Query.limit(limit), Query.orderAsc('$id')], cursor)
   if (!cursor && rows.length === 0) throw new RagNothingToServe('aucun appel d\'offres dans ce projet')
   const offers = rows.map(docToAoOffer)
@@ -67,14 +76,19 @@ export async function loadAoRagPage({ cursor, limit }: { cursor: string | null; 
     }
   })
   assertFewAnomalies(rows.length, anomalies, 'AO')
-  return { documents, nextCursor: rows.length === limit ? rows[rows.length - 1].$id : null, anomalies }
+  return { documents, nextId: rows.length === limit ? rows[rows.length - 1].$id : null, anomalies }
 }
 
 /**
  * Offres publiques (actives, non expirées), ce que la page /jobs montre : ni critères de matching ni champs internes
  * (recruteur, compteurs). Une offre active expirée est écartée sans être une anomalie.
  */
-export async function loadJobRagPage({ cursor, limit }: { cursor: string | null; limit: number }, now = new Date()): Promise<OfferRagPage<JobRagDocument>> {
+export async function loadJobRagPage(params: OfferPageParams, now = new Date()): Promise<OfferRagPage<JobRagDocument>> {
+  const { documents, nextId } = await readMatchingPage(id => readJobBatch(id, params.limit, now), params)
+  return { documents, nextCursor: nextId }
+}
+
+async function readJobBatch(cursor: string | null, limit: number, now: Date): Promise<RagBatch<JobRagDocument>> {
   const rows = await listRagPage(COLLECTIONS.JOBS, [
     Query.equal('isActive', true), Query.limit(limit), Query.orderAsc('$id'),
     Query.select(['$id', '$createdAt', '$updatedAt', 'tenantId', 'title', 'description', 'skills', 'location', 'isActive', 'contractType', 'remote', 'salary', 'companyName', 'expiresAt']),
@@ -96,5 +110,5 @@ export async function loadJobRagPage({ cursor, limit }: { cursor: string | null;
       updatedAt: r.$updatedAt,
       expiresAt: str(r.expiresAt) || undefined,
     }))
-  return { documents, nextCursor: rows.length === limit ? rows[rows.length - 1].$id : null }
+  return { documents, nextId: rows.length === limit ? rows[rows.length - 1].$id : null }
 }
