@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import {
   Search, Users, FileText, Sparkles, ScanSearch, ExternalLink, AlertCircle,
-  Loader2, MapPin, Navigation, Building2, Briefcase, Mail, Phone, FolderSearch, FileDown, ChartColumn,
+  Loader2, MapPin, Navigation, Building2, Briefcase, Mail, Phone, FolderSearch, FileDown, ChartColumn, KeyRound,
 } from 'lucide-react'
 import Link from 'next/link'
 import { scanCandidateCv, getCvthequeCandidates, getCvExportVersions, saveCvTemplate, deleteCvTemplate, type CvThequeCandidate } from './actions'
@@ -81,6 +81,12 @@ export function CvthequeClient({ initialCandidates, loadError, exportEsn, templa
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold no-underline transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
             style={{ color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.2)' }}>
             <ChartColumn className="h-3.5 w-3.5" aria-hidden />Statistiques
+          </Link>
+          {/* Identifiant anonyme de l'API RAG → CV (ADR 0069, addendum du 2026-12-17). */}
+          <Link href="/admin/cvtheque/rag"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold no-underline transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+            style={{ color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.2)' }}>
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />Identifiants RAG
           </Link>
           {template && <CvTemplateManager kind="platform" template={template} storage={templateStorage} save={saveCvTemplate} remove={deleteCvTemplate} />}
         </>} />
