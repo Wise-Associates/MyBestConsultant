@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { ClipboardCheck, ExternalLink, Globe, Share2, Users, type LucideIcon } from 'lucide-react'
 import { HoverCard } from '@/components/ui/hover-card'
 import type { TrackingStep, TrackingStepKey, TrackingTone } from '@/lib/ao/tracking'
-import { fieldLabel } from '@/app/admin/candidats/labels'
 
 // Suivi d'une offre, de la validation au sourcing (règles : src/lib/ao/tracking.ts) : icônes de la colonne « Suivi »
 // du tableau et section « Suivi de la publication » du panneau. Mêmes icônes et mêmes couleurs aux deux endroits ;
@@ -87,36 +86,33 @@ export function TrackingLegend() {
 }
 
 /**
- * Section « Suivi de la publication » du panneau : les quatre étapes dans l'ordre, chacune avec son état et, quand il
- * existe, le lien vers son résultat. `social` : page où relancer une diffusion en échec ou sans confirmation.
+ * Étape « Publier et suivre » de la page d'une offre (ADR 0083) : offre en ligne, LinkedIn et sourcing l'un sous
+ * l'autre, chacun avec son état et, quand il existe, le lien vers son résultat (`social` : page où relancer une diffusion
+ * en échec ou sans confirmation). La validation, déjà faite, n'y est pas répétée.
  */
-export function TrackingStepper({ steps, social, onShowCandidates }: {
+export function TrackingList({ steps, social, onShowCandidates }: {
   steps: TrackingStep[]
   social: { href: string; label: string }
-  /** Amène à la section Sourcing du panneau (candidats, « Recalculer »). */
   onShowCandidates?: () => void
 }) {
   return (
-    <section aria-labelledby="ao-tracking-title">
-      <p id="ao-tracking-title" style={{ ...fieldLabel, marginBottom: 8 }}>Suivi de la publication</p>
-      <ol className="grid gap-2 grid-cols-2 lg:grid-cols-4">
-        {steps.map((s, i) => {
-          const Icon = ICON[s.key]
-          return (
-            <li key={s.key} className="rounded-xl p-3 min-w-0" style={{ background: 'var(--admin-panel-raised)', borderTop: `3px solid ${s.tone === 'todo' ? 'var(--admin-line)' : TONE_COLOR[s.tone]}` }}>
-              <p className="flex items-center gap-2 text-xs font-semibold text-admin-fg">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0" style={{ color: TONE_COLOR[s.tone], background: tint(s.tone), border: s.tone === 'todo' ? '1px dashed var(--admin-line-strong)' : 'none' }}>
-                  <Icon size={13} strokeWidth={2.25} className={pulse(s.tone)} aria-hidden />
-                </span>
-                <span className="min-w-0 leading-tight">{i + 1}. {s.label}</span>
-              </p>
-              <p className="text-sm mt-2" style={{ color: s.tone === 'todo' ? 'var(--admin-fg-muted)' : TONE_COLOR[s.tone] }}>{s.text}</p>
-              <StepLink step={s} social={social} onShowCandidates={onShowCandidates} />
-            </li>
-          )
-        })}
-      </ol>
-    </section>
+    <ol className="m-0 p-0 list-none">
+      {steps.filter(s => s.key !== 'review').map(s => {
+        const Icon = ICON[s.key]
+        return (
+          <li key={s.key} className="flex items-center gap-3 py-3.5" style={{ borderTop: '1px solid var(--admin-line)' }}>
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full shrink-0" style={{ color: TONE_COLOR[s.tone], background: tint(s.tone), border: s.tone === 'todo' ? '1px dashed var(--admin-line-strong)' : 'none' }}>
+              <Icon size={14} strokeWidth={2.25} className={pulse(s.tone)} aria-hidden />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold text-admin-fg">{s.label}</span>
+              <span className="block text-[13px]" style={{ color: s.tone === 'todo' ? 'var(--admin-fg-muted)' : TONE_COLOR[s.tone] }}>{s.text}</span>
+            </span>
+            <span className="shrink-0"><StepLink step={s} social={social} onShowCandidates={onShowCandidates} /></span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 

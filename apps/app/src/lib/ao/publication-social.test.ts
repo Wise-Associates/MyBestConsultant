@@ -5,7 +5,7 @@ import {
 } from '@/lib/social-content'
 import { namesToHide, rawPublicSocial, toPublicSocial } from './anonymize'
 import { parsePublishInput } from './publication-input'
-import { linkedInPostOf, publicJobFields, publicJobIdOf, publicVersion, splitSkills, type LinkedInPreviewSettings } from './publication-social'
+import { addSkill, linkedInPostOf, publicJobFields, publicJobIdOf, publicVersion, removeSkill, splitSkills, type LinkedInPreviewSettings } from './publication-social'
 import type { PublicationDraft } from './dashboard-types'
 
 // Post LinkedIn d'un AO relu avant sa publication (ADR 0058). Données fictives.
@@ -183,5 +183,21 @@ describe('ouverture au nom de l’organisation qui publie (demande de David)', (
     const post = postOf(opened('Cabinet Exemple'), organisation, withSender)
     assert.ok(post.includes('Cabinet Exemple recrute pour un grand groupe bancaire'), post)
     assert.ok(!/wise|mybest|my best|calendly/i.test(post), post)
+  })
+})
+
+describe('étiquettes de compétences de l’étape « Rédiger » (ADR 0083)', () => {
+  it('ajoute une compétence sans doublon ni au-delà de 10', () => {
+    assert.equal(addSkill('Java, Spring Boot', ' Kafka '), 'Java, Spring Boot, Kafka')
+    assert.equal(addSkill('Java, Spring Boot', 'java'), 'Java, Spring Boot')
+    assert.equal(addSkill('Java', ''), 'Java')
+    assert.equal(addSkill('', 'CI, CD'), 'CI CD')
+    const ten = Array.from({ length: 10 }, (_, i) => `Outil ${i}`).join(', ')
+    assert.equal(addSkill(ten, 'De trop'), ten)
+  })
+
+  it('retire la compétence choisie', () => {
+    assert.equal(removeSkill('Java, Spring Boot, Kafka', 1), 'Java, Kafka')
+    assert.equal(removeSkill('Java', 0), '')
   })
 })

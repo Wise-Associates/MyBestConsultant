@@ -9,6 +9,8 @@ import { isClientLookupConfigured } from '@/lib/ao/client-lookup/service'
 import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platform-view'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import { loadAoTracking } from '@/lib/ao/tracking-store'
+import { loadOfferPresentation } from '@/lib/ao/offer-presentation'
+import type { OfferPresentation } from '@/lib/ao/offer-rubrics'
 import { Banner } from '@/components/ao/ao-banner'
 import { AoOfferPage } from '@/components/ao/ao-offer-page'
 import { AoAssignee } from '@/components/ao/ao-assignee'
@@ -80,9 +82,17 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
   } catch (err) {
     console.error('AO: réglages de l\'organisation illisibles, fiche du client masquée', user.tenantId, err instanceof Error ? err.message : err)
   }
+  // Rubrique 1 (ADR 0083) : présentation de l'organisation (marque employeur), au nom de laquelle elle publie.
+  let presentation: OfferPresentation | null = null
+  try {
+    presentation = await loadOfferPresentation(user.tenantId)
+  } catch (err) {
+    console.error('AO: présentation de l\'organisation illisible', user.tenantId, err instanceof Error ? err.message : err)
+  }
   const assignOffer = assignRecruiterAoOffer.bind(null, row.$id)
   return (
     <AoOfferPage
+      presentation={presentation}
       assignment={assignment && (
         <AoAssignee recruiters={assignment.recruiters} assigneeId={assignment.assigneeId}
           published={row.status === 'published'} assign={assignOffer} />
