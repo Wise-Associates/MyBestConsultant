@@ -10,6 +10,7 @@ import { LoadingProvider } from '@/components/shared/loading-provider'
 import { VerifyEmailBanner } from '@/components/shared/verify-email-banner'
 import { RecruiterIdentityProvider } from '@/components/recruiter/identity-context'
 import { MbcAssistant } from '@/components/assistant/mbc-assistant'
+import { AoDraftCleanup } from '@/components/ao/ao-draft-cleanup'
 import { AoSyncProvider } from '@/components/ao/ao-sync-provider'
 import { RecruiterShell } from '@/components/recruiter/recruiter-sidebar'
 import { SIDEBAR_COOKIE } from '@mbc/core/recruiter-nav'
@@ -50,6 +51,7 @@ export default async function RecruiterLayout({ children }: { children: React.Re
           <Suspense fallback={null}>
             <RecruiterTrailRecorder />
           </Suspense>
+          <AoDraftCleanup />
           {/* Rubriques de l'espace recruteur dans un menu à gauche, sur toutes ses pages (demande du 2026-11-13 : à la place
               du sous-menu horizontal). */}
           <RecruiterShell initialCollapsed={sidebarCollapsed} organisationName={company}>

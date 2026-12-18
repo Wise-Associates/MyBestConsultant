@@ -110,14 +110,14 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
   return (
     <div className="admin-light min-h-full px-4 sm:px-8 pb-8">
       {titleInAdminBar && <AdminPageHeader title={copy.title} description={row.title} />}
-      <div className="mx-auto max-w-6xl space-y-4">
+      <div className="mx-auto max-w-[1920px] space-y-4">
         {publications.notice && <div className="pt-4"><Banner tone={publications.notice.tone} text={publications.notice.text} onClose={publications.clearNotice} /></div>}
         {trackingError && <div className="pt-4"><Banner tone="error" text={trackingError} /></div>}
         {/* Clé de l'offre : l'étape affichée repart de là où en est la nouvelle offre. */}
         <AoOfferDetail key={row.$id} row={row} actions={actions} paths={paths} clientEmailSender={clientEmailSender} publishNote={copy.publishNote}
           nextHref={nextHref} listHref={listHref} assignment={assignment} presentation={presentation}
           tracking={steps} social={copy.social}
-          publication={publications.of(row.$id)}
+          publication={publications.of(row.$id)} draftsRestored={publications.restored}
           onPrepare={mode => publications.prepare(row.$id, row.title, mode, { aoTerms, recruiter: presentation?.name ?? '' })}
           onStopPreparing={() => publications.stopPreparing(row.$id)}
           onPublish={(draft, skillsText) => publications.publish(row.$id, row.title, draft, skillsText)}

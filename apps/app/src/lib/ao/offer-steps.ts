@@ -61,6 +61,15 @@ export function canOpenStep(step: AoStep, s: AoStepState): boolean {
 }
 
 /**
+ * Étape gardée dans l'adresse de la page (`?etape=3`), pour qu'un rechargement y revienne ; null sans étape ou si elle
+ * n'existe pas.
+ */
+export const STEP_PARAM = 'etape'
+export function stepFromParam(value: string | null): AoStep | null {
+  return AO_STEPS.find(s => String(s.step) === value)?.step ?? null
+}
+
+/**
  * Étape faite, affichée avec sa coche et son résultat dans la barre d'étapes ; null si elle ne l'est pas. `current` :
  * étape affichée (la lecture est faite dès qu'on l'a quittée).
  */

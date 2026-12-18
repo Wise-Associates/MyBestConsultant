@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, Ban, Check, CircleStop, Copy, Download, ExternalLink, Eye, Loader2, Mail, Paperclip, Phone, RotateCcw, Send, ShieldAlert, Sparkles, Users, X } from 'lucide-react'
@@ -12,7 +12,7 @@ import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import { pageFillText } from '@/lib/ao/source-page/page-fill'
 import type { AoDashboardActions, AoDashboardPaths, PublicationDraft, PublicationMode, SourcedCandidate, SourcingResult } from '@/lib/ao/dashboard-types'
 import type { AoContract, AoRemote } from '@/lib/ao/types'
-import { canOpenStep, clientNeedSummary, initialStep, type AoStep, type AoStepState } from '@/lib/ao/offer-steps'
+import { STEP_PARAM, canOpenStep, clientNeedSummary, initialStep, stepFromParam, type AoStep, type AoStepState } from '@/lib/ao/offer-steps'
 import { takeOpening } from '@/lib/ao/recruiter-opening'
 import { RUBRIC_TITLES, TERM_LABELS, presentationProblem, writeRubrics, type OfferPresentation, type OfferRubrics } from '@/lib/ao/offer-rubrics'
 import { addSkill, linkedInPostOf, removeSkill, splitSkills, type SocialPreview } from '@/lib/ao/publication-social'
@@ -48,6 +48,8 @@ interface Props {
    * l'on passe à une autre offre ou revient à la liste, et la page rouverte les retrouve.
    */
   publication: OfferPublication
+  /** Version gardée dans l'onglet relue ; avant (tout début de l'affichage), l'étape « Vérifier » l'attend. */
+  draftsRestored: boolean
   /** anonymized : version anonymisée par l'IA ; raw : offre telle que reçue (à relire). */
   onPrepare: (mode: PublicationMode) => void
   /** Abandonne la préparation en cours (sa version, rédigée quand même par le serveur, est ignorée). */
@@ -89,12 +91,21 @@ function isTyping(target: EventTarget | null): boolean {
  * (ADR 0083, règles : src/lib/ao/offer-steps.ts) : lire l'AO, décider, rédiger la version à publier, la vérifier, la
  * publier et suivre la publication. Une étape à la fois ; « L'essentiel » à droite.
  */
-export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
+export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, draftsRestored, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
   const router = useRouter()
   const { preview, draft, skillsText, running, rubrics } = publication
   const proposal: ClientEmailProposal | undefined = clientEmailSender && { offer: row, sender: clientEmailSender }
-  // Rubrique 1 : publication refusée sans présentation (décision du 2026-11-26), contrôlée aussi par le serveur.
-  const presentationRefusal = presentation ? presentationProblem(presentation) : null
+  // Rubrique 1 : présentation manquante signalée, sans bloquer la publication (décision du 2026-12-18 : elle n'est pas
+  // encore affichée sur l'offre publique).
+  const presentationWarning = presentation ? presentationProblem(presentation) : null
+  // Complétée dans un autre onglet : relue au retour sur la page, sans la recharger.
+  const presentationMissing = !presentation || presentationWarning !== null
+  useEffect(() => {
+    if (!presentationMissing) return
+    const reread = () => router.refresh()
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
+  }, [presentationMissing, router])
   // Version non anonymisée : client et noms gardés volontairement, seules les coordonnées personnelles sont retirées.
   const raw = draft?.anonymized === false
   const preparingRaw = running === 'preparing' && publication.mode === 'raw'
@@ -123,10 +134,16 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
     status: row.status, published, running, hasDraft: draft !== null, reviewed: !!draft?.reviewed,
     anonymized: draft ? draft.anonymized !== false : null,
   }
-  const [chosenStep, setChosenStep] = useState<AoStep>(() => initialStep(stepState))
-  const step = canOpenStep(chosenStep, stepState) ? chosenStep : initialStep(stepState)
+  // Gardée dans l'adresse : un rechargement de la page y revient (demande du 2026-12-18).
+  const searchParams = useSearchParams()
+  const [chosenStep, setChosenStep] = useState<AoStep>(() => stepFromParam(searchParams.get(STEP_PARAM)) ?? initialStep(stepState))
+  const awaitingDraft = chosenStep === 4 && !draftsRestored && !published
+  const step = canOpenStep(chosenStep, stepState) || awaitingDraft ? chosenStep : initialStep(stepState)
   const goTo = (next: AoStep) => {
     setChosenStep(next)
+    const url = new URL(window.location.href)
+    url.searchParams.set(STEP_PARAM, String(next))
+    window.history.replaceState(null, '', url)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const nextOffer = nextHref ?? listHref
@@ -174,7 +191,8 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   const editSocial = (patch: Partial<SocialEdits>) => { if (draft?.social) onEdit({ draft: { ...draft, social: { ...draft.social, ...patch }, reviewed: false } }) }
   // Autre version (anonymisée / telle que reçue) : la version en cours, peut-être modifiée, est remplacée.
   const switchMode = (mode: PublicationMode) => {
-    if (running) return
+    // Version déjà choisie : « Rédiger à nouveau » la refait, pas un second clic sur sa carte.
+    if (running || (draft && raw === (mode === 'raw'))) return
     if (draft && !window.confirm('Préparer l’autre version ? Celle-ci et vos modifications seront remplacées.')) return
     onPrepare(mode)
   }
@@ -198,6 +216,9 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
     const find = draft.anonymized === false ? findNames : findIdentifiers
     return fields.flatMap(([field, text]) => find(text, preview.watchNames).map(found => `« ${found} » (${field})`))
   }, [draft, preview, skillsText])
+  const similarText = preview?.similarJobs.length
+    ? `Offre similaire déjà en ligne : ${preview.similarJobs.map(j => `« ${j.title} » (${j.location})`).join(', ')}`
+    : ''
   // Après la publication : diffusion LinkedIn et sourcing automatique encore en cours d'après le suivi.
   const backgroundRunning = !!actions.stopTasks && published && !backgroundStopped
     && tracking.some(s => (s.key === 'social' || s.key === 'sourcing') && s.tone === 'working')
@@ -232,10 +253,17 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   const socialLink = social.jobParam && jobId
     ? { label: social.label, href: `${social.href}?${social.jobParam}=${encodeURIComponent(jobId)}` }
     : social
-  const canPublish = !!draft && draft.reviewed && !busy && !criteriaProblem && !presentationRefusal
+  const canPublish = !!draft && draft.reviewed && !busy && !criteriaProblem
+
+  const errorBox = error && <p role="alert" className="text-sm m-0 p-3 rounded-lg" style={dangerBox}>{error}</p>
+  // Étapes dont le bouton est en bas : l'erreur s'affiche à côté de lui, pas en haut de la page, hors de l'écran.
+  const errorNearButton = (step === 2 && !published) || (step === 4 && draft !== null && preview !== null)
+  // Candidats disponibles : à l'étape « Décider », puis avec le suivi une fois l'offre publiée.
+  const showSourcing = !!actions.sourcing && step === (published ? 5 : 2)
+  const showAssignment = !!assignment && step === 2
 
   return (
-    <article aria-labelledby="ao-offer-title" className="space-y-5" style={{ color: 'var(--admin-fg)' }}>
+    <article aria-labelledby="ao-offer-title" className="@container space-y-5" style={{ color: 'var(--admin-fg)' }}>
       {/* Barre du haut, visible pendant tout le défilement : état, « Tout arrêter » quand quelque chose peut l'être,
           navigation (liste, offres précédente et suivante). Collée sous les barres fixes de l'espace (`stickyTop`). */}
       <div className="sticky z-10 -mx-4 sm:-mx-8 px-4 sm:px-8 py-3 flex items-center justify-between gap-3 flex-wrap"
@@ -266,8 +294,9 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0" style={{ flex: '999 1 420px' }}>
           <p className="text-xs m-0 mb-1" style={{ color: 'var(--admin-fg-muted)' }}>
-            Reçu le {formatDay(row.receivedAt)}
-            {row.forwardedBy ? ` · transféré par ${row.forwardedBy}` : row.senderName ? ` · de ${row.senderName}` : ''}
+            Reçu le {formatDay(row.receivedAt)} de {row.senderName ? `${row.senderName} <${row.senderAddress}>` : row.senderAddress || 'expéditeur inconnu'}
+            {row.forwardedBy ? ` · transféré par ${row.forwardedBy}` : ''}
+            {row.subject ? ` · « ${row.subject} »` : ''}
             {` · ${AO_CHANNEL_LABEL[row.channel]}`}
             {row.sourceCount > 1 ? ` · reçu dans ${row.sourceCount} e-mails` : ''}
           </p>
@@ -283,10 +312,11 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
 
       <AoOfferStepper current={step} state={stepState} onSelect={goTo} />
 
-      {error && <p role="alert" className="text-sm p-3 rounded-lg" style={dangerBox}>{error}</p>}
+      {!errorNearButton && errorBox}
 
-      <div className="flex flex-wrap gap-5 items-start">
-        <div className="min-w-0 space-y-4" style={{ flex: '999 1 560px' }}>
+      {/* Largeur de la page, pas de l'écran (menu ouvert ou réduit) : « L'essentiel » passe à droite dès 54 rem. */}
+      <div className="flex flex-col gap-5 @min-[54rem]:flex-row @min-[54rem]:items-start">
+        <div className="min-w-0 space-y-4 @min-[54rem]:flex-[999_1_35rem]">
 
           {step === 1 && (
             <>
@@ -305,7 +335,8 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
               <div className="grid md:grid-cols-2 gap-4 items-start">
                 {/* key : une autre offre repart de zéro (e-mail proposé, fiche, recherche en attente). */}
                 <ClientContact key={`contact-${row.$id}`} row={row} proposal={proposal} />
-                <section className="rounded-2xl p-5 min-w-0" style={card}>
+                {/* E-mail affiché : la carte prend toute la largeur, il serait illisible dans une demi-colonne. */}
+                <section className="rounded-2xl p-5 min-w-0 md:has-[iframe]:col-span-2" style={card}>
                   <h3 style={{ ...cardTitle, marginBottom: 12 }}>Sources</h3>
                   <Originals emailId={row.emailId} attachments={row.attachments} originalApi={paths.originalApi} />
                   <SourcePage row={row} />
@@ -328,6 +359,11 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
 
           {step === 2 && (
             <>
+              {!published && presentationWarning && presentation && (
+                <Notice tone="warning">{presentationWarning}{' '}
+                  <a href={presentation.editHref} target="_blank" rel="noreferrer" className="underline font-semibold">Compléter la présentation</a>
+                </Notice>
+              )}
               <section className="rounded-2xl p-5" style={card}>
                 <h3 style={cardTitle}>Que faites-vous de cet AO ?</h3>
                 {published
@@ -345,23 +381,50 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                     </>
                   )}
               </section>
-              {(assignment || actions.sourcing) && (
-                <div className={`grid gap-4 items-start ${assignment && actions.sourcing ? 'lg:grid-cols-2' : ''}`}>
-                  {assignment && (
-                    <section className="rounded-2xl p-5 min-w-0" style={card}>
-                      <h3 style={{ ...cardTitle, marginBottom: 12 }}>Qui s’en occupe ?</h3>
-                      {assignment}
-                    </section>
-                  )}
-                  {actions.sourcing && (
-                    <section className="rounded-2xl p-5 min-w-0" style={card}>
-                      <Sourcing offerId={row.$id} sourcing={actions.sourcing} version={tracking.find(s => s.key === 'sourcing')?.text ?? ''}
-                        onComputingChange={setSourcingComputing} stopRef={stopSourcing} />
-                    </section>
+            </>
+          )}
+
+          {step === 5 && (
+            <>
+              <p role="status" className="text-sm px-4 py-3 rounded-xl" style={{ color: '#065f46', background: 'rgba(4,120,87,0.06)', border: '1px solid rgba(4,120,87,0.2)' }}>
+                <span className="font-semibold">Offre publiée.</span>
+                {backgroundRunning && ' LinkedIn et les e-mails aux candidats partent en arrière-plan.'}
+              </p>
+              <section className="rounded-2xl p-5" style={card}>
+                <div className="flex flex-wrap items-center gap-3 mb-1">
+                  <h3 style={cardTitle}>Suivi de la publication</h3>
+                  {/* Sans lien dans le suivi (offre introuvable, suivi illisible) : l'offre publiée reste accessible. */}
+                  {!tracking.some(s => s.key === 'job' && s.url) && (
+                    <a href={jobId ? `/jobs/${jobId}` : paths.jobs} target="_blank" rel="noreferrer" className="ml-auto text-sm underline">Voir l’offre publiée</a>
                   )}
                 </div>
-              )}
-              <StepFooter back={() => goTo(1)} next={published ? undefined : {
+                <TrackingList steps={tracking} social={socialLink}
+                  onShowCandidates={actions.sourcing ? () => document.getElementById('ao-offer-sourcing')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : undefined} />
+              </section>
+            </>
+          )}
+
+          {/* Toujours monté, masqué hors de ses étapes : une recherche de candidats (une minute, par l'IA) reste « en
+              cours » quand on change d'étape, et n'est pas relancée au retour. */}
+          <div hidden={!showAssignment && !showSourcing} className={`grid gap-4 items-start ${showAssignment && showSourcing ? 'lg:grid-cols-2' : ''}`}>
+            {showAssignment && (
+              <section className="rounded-2xl p-5 min-w-0" style={card}>
+                <h3 style={{ ...cardTitle, marginBottom: 12 }}>Qui s’en occupe ?</h3>
+                {assignment}
+              </section>
+            )}
+            {actions.sourcing && (
+              <section hidden={!showSourcing} className="rounded-2xl p-5 min-w-0" style={card}>
+                <Sourcing offerId={row.$id} sourcing={actions.sourcing} version={tracking.find(s => s.key === 'sourcing')?.text ?? ''}
+                  onComputingChange={setSourcingComputing} stopRef={stopSourcing} />
+              </section>
+            )}
+          </div>
+
+          {step === 2 && (
+            <>
+              {errorNearButton && errorBox}
+              <StepFooter back={() => goTo(1)} next={published ? { label: 'Voir le suivi', onClick: () => goTo(5) } : {
                 label: decision === 'publish' ? 'Continuer : rédiger'
                   : decision === 'later' ? (nextHref ? 'Garder à valider et passer au suivant' : 'Garder à valider')
                   : row.status === 'ignored' ? 'Remettre à valider' : 'Ignorer cet AO',
@@ -374,7 +437,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
           {step === 3 && (
             <>
               <section className="rounded-2xl p-5 space-y-3" style={card}>
-                <h3 style={cardTitle}>Quelle version publier ?</h3>
+                <h3 style={{ ...cardTitle, marginBottom: 12 }}>Quelle version publier ?</h3>
                 <div className="flex flex-wrap gap-2">
                   <ModeCard label="Anonymisée (recommandé)" help="L’IA retire le nom du client, les références et les coordonnées"
                     selected={draft ? !raw : running === 'preparing' && !preparingRaw} loading={running === 'preparing' && !preparingRaw}
@@ -429,8 +492,16 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   {!raw && preview.maskedNames.length === 0 && (
                     <Notice tone="warning">Aucun nom de client connu pour cette offre : seuls les expéditeurs et l’interlocuteur du client sont masqués. Retirez vous-même tout nom du client.</Notice>
                   )}
+                  {/* Les règles ne masquent que les noms connus : la personne qui relit doit le savoir. */}
+                  {!raw && preview.maskedNames.length > 0 && (
+                    <p className="text-[13px] m-0" style={{ color: 'var(--admin-fg-muted)' }}>
+                      Les noms retirés ci-dessus, les expéditeurs extérieurs et l’interlocuteur du client sont aussi masqués à la publication. Tout autre nom du client (nom complet, sigle, nom d’usage) reste dans le texte : retirez-le.
+                    </p>
+                  )}
                   {raw && <Notice tone="warning">Version non anonymisée : le client, les noms et les références resteront visibles sur l’offre, dans le post LinkedIn et dans les e-mails aux candidats.</Notice>}
                   {preview.notice && <Notice tone="warning">L’IA n’a pas rédigé cette version ({preview.notice.replace(/\.$/, '')}) : le texte d’origine est repris tel quel. Relisez-le avec attention.</Notice>}
+                  {/* Signalée avant d'écrire, et rappelée à la vérification. */}
+                  {similarText && <Notice tone="warning">{similarText}. Vérifiez qu’il ne s’agit pas d’un doublon.</Notice>}
                   <div role="status" aria-live="polite">
                     {risks.length > 0 && (
                       <Notice tone="danger">
@@ -440,7 +511,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   </div>
 
                   {/* Figé pendant la publication : la version envoyée au serveur est celle qui a été validée. */}
-                  <fieldset disabled={running === 'publishing'} className="min-w-0 m-0 p-0 border-0 space-y-4">
+                  <fieldset disabled={running === 'publishing'} className="min-w-0 p-0 border-0 space-y-4">
                     {/* Cartes de la maquette : intitulé et client, puis les 5 rubriques de l'offre (ADR 0083), compétences. */}
                     <section className="rounded-2xl p-5 grid sm:grid-cols-2 gap-4" style={card}>
                       <Field label="Intitulé du poste"><input value={draft.title} onChange={e => edit('title', e.target.value)} style={{ ...control, width: '100%' }} /></Field>
@@ -448,7 +519,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                     </section>
                     <section className="rounded-2xl p-5" style={card}>
                       <RubricTitle n={1}>Présentation de la société</RubricTitle>
-                      <PresentationBlock presentation={presentation} problem={presentationRefusal} />
+                      <PresentationBlock presentation={presentation} problem={presentationWarning} />
                     </section>
                     {rubrics && (
                       <>
@@ -529,15 +600,13 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   <ul className="space-y-2.5 text-sm m-0 p-0 list-none">
                     <Check1 ok={risks.length === 0}>
                       {risks.length === 0
-                        ? (raw ? 'Aucun nom de personne à taire' : 'Aucun nom du client ni référence dans l’offre et le post')
+                        ? (raw ? 'Aucun nom de personne connu dans l’offre et le post' : 'Aucun nom connu du client ni référence dans l’offre et le post. Vérifiez à la lecture les autres noms (sigle, nom d’usage).')
                         : `Encore présents : ${risks.join(', ')}`}
                     </Check1>
                     {raw && <Check1 ok={false}>Le client est nommé dans l’offre et le post</Check1>}
-                    {preview.similarJobs.length > 0 && (
-                      <Check1 ok={false}>Offre similaire déjà en ligne : {preview.similarJobs.map(j => `« ${j.title} » (${j.location})`).join(', ')}</Check1>
-                    )}
+                    {similarText && <Check1 ok={false}>{similarText}</Check1>}
                     {criteriaProblem && <Check1 ok={false}>Critères de matching à corriger (étape 3)</Check1>}
-                    {presentationRefusal && <Check1 ok={false}>{presentationRefusal}</Check1>}
+                    {presentationWarning && <Check1 ok={false}>{presentationWarning}</Check1>}
                   </ul>
                 </section>
                 <section className="rounded-2xl p-5" style={card}>
@@ -545,7 +614,8 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   <p className="text-sm m-0" style={{ color: 'var(--admin-fg-muted)' }}>{publishNote}</p>
                 </section>
               </div>
-              <PublicationPreviews draft={draft} skills={skillsText} social={preview.social} hiddenNames={preview.hiddenNames} onSocial={editSocial} presentation={presentationRefusal ? null : presentation} />
+              <PublicationPreviews draft={draft} skills={skillsText} social={preview.social} hiddenNames={preview.hiddenNames} onSocial={editSocial}
+                presentation={presentationWarning ? null : presentation} frozen={running === 'publishing'} />
               <label className="flex items-start gap-3 p-4 rounded-xl cursor-pointer text-sm text-admin-fg" style={card}>
                 <input type="checkbox" checked={draft.reviewed} disabled={running === 'publishing'} onChange={e => onEdit({ draft: { ...draft, reviewed: e.target.checked } })}
                   className="mt-0.5 h-4 w-4 shrink-0" style={{ accentColor: BRAND }} />
@@ -556,11 +626,12 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   </span>
                 </span>
               </label>
+              {errorNearButton && errorBox}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button type="button" onClick={() => goTo(3)} disabled={running === 'publishing'} style={secondaryButton}><ArrowLeft size={15} aria-hidden />Retour</button>
                 <span className="flex-1" />
                 <span role="status" aria-live="polite" className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
-                  {running === 'publishing' ? 'Création de l’offre, diffusion et recherche de candidats : une minute ou plus.' : !draft.reviewed ? 'Cochez la case de relecture pour publier.' : ''}
+                  {running === 'publishing' ? 'Création de l’offre, diffusion et recherche de candidats : une minute ou plus.' : !draft.reviewed ? 'Cochez la case de relecture pour publier.' : criteriaProblem ? 'Corrigez les critères de matching (étape 3) pour publier.' : ''}
                 </span>
                 <button type="button" onClick={() => onPublish(draft, skillsText)} disabled={!canPublish}
                   style={{ ...primaryButton, opacity: canPublish ? 1 : 0.5, cursor: canPublish ? 'pointer' : 'not-allowed' }}>
@@ -572,32 +643,17 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
           )}
 
           {step === 5 && (
-            <>
-              <p role="status" className="text-sm px-4 py-3 rounded-xl" style={{ color: '#065f46', background: 'rgba(4,120,87,0.06)', border: '1px solid rgba(4,120,87,0.2)' }}>
-                <span className="font-semibold">Offre publiée.</span>
-                {backgroundRunning && ' LinkedIn et les e-mails aux candidats partent en arrière-plan.'}
-              </p>
-              <section className="rounded-2xl p-5" style={card}>
-                <div className="flex flex-wrap items-center gap-3 mb-1">
-                  <h3 style={cardTitle}>Suivi de la publication</h3>
-                  {/* Sans lien dans le suivi (offre introuvable, suivi illisible) : l'offre publiée reste accessible. */}
-                  {!tracking.some(s => s.key === 'job' && s.url) && (
-                    <a href={jobId ? `/jobs/${jobId}` : paths.jobs} target="_blank" rel="noreferrer" className="ml-auto text-sm underline">Voir l’offre publiée</a>
-                  )}
-                </div>
-                <TrackingList steps={tracking} social={socialLink} onShowCandidates={actions.sourcing ? () => goTo(2) : undefined} />
-              </section>
-              <section className="rounded-2xl px-5 py-4 flex flex-wrap items-center gap-3" style={card}>
-                <span className="flex-1 text-sm" style={{ color: 'var(--admin-fg-muted)' }}>{nextHref ? 'AO suivant de la liste' : 'Dernier AO de la liste'}</span>
-                <Link href={nextOffer} onClick={() => startNavigationProgress()} style={{ ...darkButton, textDecoration: 'none' }}>
-                  {nextHref ? 'Lire l’AO suivant' : 'Retour à la liste'}<ArrowRight size={15} aria-hidden />
-                </Link>
-              </section>
-            </>
+            <section className="rounded-2xl px-5 py-4 flex flex-wrap items-center gap-3" style={card}>
+              <span className="flex-1 text-sm" style={{ color: 'var(--admin-fg-muted)' }}>{nextHref ? 'AO suivant de la liste' : 'Dernier AO de la liste'}</span>
+              <Link href={nextOffer} onClick={() => startNavigationProgress()} style={{ ...darkButton, textDecoration: 'none' }}>
+                {nextHref ? 'Lire l’AO suivant' : 'Retour à la liste'}<ArrowRight size={15} aria-hidden />
+              </Link>
+            </section>
           )}
         </div>
 
-        <aside aria-label="L’essentiel de l’AO" className="min-w-0 space-y-4" style={{ flex: '1 1 280px' }}>
+        {/* Écran étroit : avant le contenu tant qu'on lit et décide (montant, date limite), après quand on rédige. */}
+        <aside aria-label="L’essentiel de l’AO" className={`min-w-0 space-y-4 @min-[54rem]:order-none @min-[54rem]:flex-[1_1_17.5rem] ${step <= 2 ? 'order-first' : ''}`}>
           <AoOfferEssentials row={row} />
         </aside>
       </div>
@@ -621,7 +677,7 @@ function StepFooter({ back, next }: { back?: () => void; next?: { label: string;
   )
 }
 
-/** Réponse à la question de l'étape 2 : elle agit tout de suite. */
+/** Réponse à la question de l'étape 2 : sélectionnée ici, appliquée par le bouton du bas. */
 function Choice({ keyHint, label, help, onClick, disabled, selected, icon }: {
   keyHint: string; label: string; help: string; onClick: () => void; disabled?: boolean; selected?: boolean; icon?: ReactNode
 }) {
@@ -732,8 +788,8 @@ function LinesEditor({ items, label, onChange }: { items: string[]; label: strin
 
 /**
  * Rubrique 1 : présentation de la société qui recrute, en lecture seule (marque employeur de l'organisation, ou
- * présentation de Wise Associates). La compléter ouvre sa page dans un nouvel onglet : le brouillon de la version,
- * gardé par la section AO, serait perdu en la quittant.
+ * présentation de Wise Associates). La compléter ouvre sa page dans un nouvel onglet : celle-ci garde la version en
+ * cours de rédaction.
  */
 function PresentationBlock({ presentation, problem }: { presentation: OfferPresentation | null; problem: string | null }) {
   if (!presentation) {
@@ -814,9 +870,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * (ADR 0058), dans deux onglets (demande du 2026-11-26 : côte à côte, ils étaient trop serrés), relus et validés
  * ensemble par la case « J'ai relu ».
  */
-function PublicationPreviews({ draft, skills, social, hiddenNames, onSocial, presentation }: {
+function PublicationPreviews({ draft, skills, social, hiddenNames, onSocial, presentation, frozen }: {
   draft: PublicationDraft; skills: string; social: SocialPreview; hiddenNames: string[][]; onSocial: (patch: Partial<SocialEdits>) => void
   presentation: OfferPresentation | null
+  /** Publication en cours : la version envoyée est celle qui a été validée, plus rien ne se modifie. */
+  frozen: boolean
 }) {
   const [tab, setTab] = useState<PreviewTab>('offer')
   const tabRefs = useRef<Record<PreviewTab, HTMLButtonElement | null>>({ offer: null, linkedin: null })
@@ -843,10 +901,10 @@ function PublicationPreviews({ draft, skills, social, hiddenNames, onSocial, pre
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`ao-preview-panel-${tab}`} aria-labelledby={`ao-preview-tab-${tab}`} className="max-w-3xl">
+      <div role="tabpanel" id={`ao-preview-panel-${tab}`} aria-labelledby={`ao-preview-tab-${tab}`}>
         {tab === 'offer'
           ? <PublicationPreviewCard draft={draft} skills={skills} presentation={presentation} />
-          : <LinkedInPostPreview draft={draft} skills={skills} social={social} hiddenNames={hiddenNames} onSocial={onSocial} />}
+          : <LinkedInPostPreview draft={draft} skills={skills} social={social} hiddenNames={hiddenNames} onSocial={onSocial} frozen={frozen} />}
       </div>
     </section>
   )
@@ -861,8 +919,9 @@ const PREVIEW_TABS: { key: PreviewTab; label: string }[] = [{ key: 'offer', labe
  * diffusion (linkedInPostOf), avec les textes relus ici. Seuls « Le projet » et le pôle se modifient ; le reste suit
  * l'offre et les réglages (plateforme, marque employeur de l'organisation).
  */
-function LinkedInPostPreview({ draft, skills, social, hiddenNames, onSocial }: {
+function LinkedInPostPreview({ draft, skills, social, hiddenNames, onSocial, frozen }: {
   draft: PublicationDraft; skills: string; social: SocialPreview; hiddenNames: string[][]; onSocial: (patch: Partial<SocialEdits>) => void
+  frozen: boolean
 }) {
   const { settings } = social
   const copy = draft.social
@@ -884,32 +943,37 @@ function LinkedInPostPreview({ draft, skills, social, hiddenNames, onSocial }: {
           <p>« Le projet » et les hashtags ont été préparés sans IA ({social.notice}) : complétez « Le projet » si besoin.</p>
         </div>
       )}
-      {post === null
-        ? (
-          <p className="text-sm p-3 rounded-lg" style={{ color: 'var(--admin-fg-muted)', background: 'var(--admin-bg)', border: '1px solid var(--admin-line)' }}>
-            Complétez la version (titre, entreprise affichée, description de 20 caractères au moins) pour voir le post.
+      {/* Le post et ce qui s'y modifie : côte à côte quand la carte est assez large, sinon l'un sous l'autre. */}
+      <div className="flex flex-wrap items-start gap-5">
+        {post === null
+          ? (
+            <p className="min-w-0 flex-[3_1_30rem] text-sm p-3 rounded-lg" style={{ color: 'var(--admin-fg-muted)', background: 'var(--admin-bg)', border: '1px solid var(--admin-line)' }}>
+              Complétez la version (titre, entreprise affichée, description de 20 caractères au moins) pour voir le post.
+            </p>
+          )
+          : (
+            <article aria-label="Post LinkedIn" className="min-w-0 flex-[3_1_30rem] rounded-xl p-5" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-line)' }}>
+              <p className="text-sm text-admin-fg whitespace-pre-wrap break-words" style={{ lineHeight: 1.55 }}>{post}</p>
+            </article>
+          )}
+        <div className="min-w-0 flex-[2_1_20rem] space-y-4">
+          <p className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
+            {post !== null && `${post.length.toLocaleString('fr-FR')} caractères sur 3 000 (limite de LinkedIn). Une offre trop longue est raccourcie section par section, avec un renvoi vers l’offre. `}
+            {settings.fromPlatform
+              ? 'Appel d’offres anonymisé : le contexte s’ouvre par « Wise Associates recrute pour… », sans la présentation de Wise Associates. Hashtags par défaut : réglages « Réseaux sociaux » de la plateforme.'
+              : 'Appel d’offres anonymisé : le contexte s’ouvre par « <votre organisation> recrute pour… », sans la présentation de votre organisation.'}
+            {' '}Les noms du client restés dans le texte sont masqués comme à la publication.
           </p>
-        )
-        : (
-          <article aria-label="Post LinkedIn" className="rounded-xl p-5" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-line)' }}>
-            <p className="text-sm text-admin-fg whitespace-pre-wrap break-words" style={{ lineHeight: 1.55 }}>{post}</p>
-          </article>
-        )}
-      <p className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
-        {post !== null && `${post.length.toLocaleString('fr-FR')} caractères sur 3 000 (limite de LinkedIn). Une offre trop longue est raccourcie section par section, avec un renvoi vers l’offre. `}
-        {settings.fromPlatform
-          ? 'Appel d’offres anonymisé : le contexte s’ouvre par « Wise Associates recrute pour… », sans la présentation de Wise Associates. Hashtags par défaut : réglages « Réseaux sociaux » de la plateforme.'
-          : 'Appel d’offres anonymisé : le contexte s’ouvre par « <votre organisation> recrute pour… », sans la présentation de votre organisation.'}
-        {' '}Les noms du client restés dans le texte sont masqués comme à la publication.
-      </p>
-      <label className="block" htmlFor={projectId}>
-        <span style={{ ...fieldLabel, display: 'block' }}>Le projet (contexte du post)</span>
-        <textarea id={projectId} value={copy.context} maxLength={SOCIAL_CONTEXT_MAX} rows={3}
-          onChange={e => onSocial({ context: e.target.value })}
-          placeholder="Vide : l’accroche de l’offre sert de projet."
-          style={{ ...control, width: '100%', height: 'auto', padding: 12, lineHeight: 1.55 }} />
-        <span className="block text-xs mt-1" style={{ color: 'var(--admin-fg-muted)' }}>{copy.context.length} / {SOCIAL_CONTEXT_MAX} caractères</span>
-      </label>
+          <label className="block" htmlFor={projectId}>
+            <span style={{ ...fieldLabel, display: 'block' }}>Le projet (contexte du post)</span>
+            <textarea id={projectId} value={copy.context} maxLength={SOCIAL_CONTEXT_MAX} rows={3} disabled={frozen}
+              onChange={e => onSocial({ context: e.target.value })}
+              placeholder="Vide : l’accroche de l’offre sert de projet."
+              style={{ ...control, width: '100%', height: 'auto', padding: 12, lineHeight: 1.55 }} />
+            <span className="block text-xs mt-1" style={{ color: 'var(--admin-fg-muted)' }}>{copy.context.length} / {SOCIAL_CONTEXT_MAX} caractères</span>
+          </label>
+        </div>
+      </div>
     </div>
   )
 }
@@ -940,7 +1004,7 @@ function PublicationPreviewCard({ draft, skills, presentation }: { draft: Public
         {presentation && (
           <section className="pt-4 space-y-1" style={{ borderTop: '1px solid var(--admin-line)' }}>
             <h5 className="m-0 text-sm font-semibold text-admin-fg">Présentation de la société</h5>
-            <p className="m-0 text-sm whitespace-pre-line" style={{ lineHeight: 1.55 }}>{presentation.about}</p>
+            <p className="m-0 max-w-4xl text-sm whitespace-pre-line" style={{ lineHeight: 1.55 }}>{presentation.about}</p>
             <p className="m-0 text-xs" style={{ color: 'var(--admin-fg-muted)' }}>Pas encore affichée sur l’offre publique : elle le sera avec la prochaine version.</p>
           </section>
         )}

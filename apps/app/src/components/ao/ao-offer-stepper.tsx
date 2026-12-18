@@ -7,19 +7,25 @@ import { BRAND, CONTRACT_LABEL, ENGAGEMENT_LABEL, REMOTE_LABEL, formatAmount } f
 
 // Page d'un appel d'offres en 5 étapes (ADR 0083) : la barre d'étapes et la carte « L'essentiel », visible à chaque étape.
 
-/** Barre des 5 étapes : l'étape affichée, les étapes faites (coche et résultat), celles qu'on ne peut pas encore ouvrir. */
+/** Orange pastel du numéro de l'étape affichée (demande : pas de rond orange vif) ; opaque, il est posé sur l'anthracite. */
+const PASTEL = `color-mix(in srgb, ${BRAND} 22%, white)`
+
+/**
+ * Barre des 5 étapes : l'étape affichée, les étapes faites (coche et résultat), celles qu'on ne peut pas encore ouvrir.
+ * Sur une ligne à toutes les largeurs : sur mobile, seule l'étape affichée garde son nom à l'écran.
+ */
 export function AoOfferStepper({ current, state, onSelect }: { current: AoStep; state: AoStepState; onSelect: (step: AoStep) => void }) {
   return (
     <nav aria-label="Étapes de l’appel d’offres" className="rounded-2xl p-2" style={{ background: 'var(--admin-panel)', border: '1px solid var(--admin-line)' }}>
-      <ol className="flex flex-wrap gap-1 m-0 p-0 list-none">
+      <ol className="flex gap-1 m-0 p-0 list-none">
         {AO_STEPS.map(({ step, label, hint }) => {
           const isCurrent = step === current
           const open = canOpenStep(step, state)
           const result = isCurrent ? null : stepResult(step, state, current)
           return (
-            <li key={step} className="flex-1 basis-40">
+            <li key={step} className={`min-w-0 sm:flex-1 ${isCurrent ? 'flex-1' : ''}`}>
               <button type="button" onClick={() => onSelect(step)} disabled={!open} aria-current={isCurrent ? 'step' : undefined}
-                className="w-full min-h-[52px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed"
+                className="w-full min-h-[52px] flex items-center gap-2 px-1.5 sm:px-2 lg:gap-2.5 lg:px-3 py-2 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed"
                 style={isCurrent
                   ? { background: 'var(--admin-fg)', color: 'var(--admin-panel)', border: 'none' }
                   : { background: 'transparent', color: open ? 'var(--admin-fg)' : 'var(--admin-fg-muted)', border: 'none', opacity: open ? 1 : 0.6 }}>
@@ -31,13 +37,13 @@ export function AoOfferStepper({ current, state, onSelect }: { current: AoStep; 
                   )
                   : (
                     <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-bold tabular-nums"
-                      style={isCurrent ? { background: BRAND, color: '#1C1C1E' } : { border: '1px solid var(--admin-line-strong)' }}>
+                      style={isCurrent ? { background: PASTEL, color: '#9a3412' } : { border: '1px solid var(--admin-line-strong)' }}>
                       {step}
                     </span>
                   )}
-                <span className="min-w-0">
+                <span className={isCurrent ? 'min-w-0' : 'min-w-0 sr-only sm:not-sr-only'}>
                   <span className="block text-[13px] font-semibold">{label}</span>
-                  <span className="block text-xs" style={{ color: isCurrent ? 'var(--admin-line)' : result ? '#047857' : 'var(--admin-fg-muted)' }}>
+                  <span className={`text-xs ${result ? 'block' : 'hidden lg:block'}`} style={{ color: isCurrent ? 'var(--admin-line)' : result ? '#047857' : 'var(--admin-fg-muted)' }}>
                     {result ?? hint}
                   </span>
                 </span>

@@ -1,8 +1,9 @@
 'use client'
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { AoDashboardActions, PublicationDraft, PublicationMode, PublicationPreview } from '@/lib/ao/dashboard-types'
+import { DRAFTS_STORAGE_KEY, parseDrafts, serializeDrafts } from '@/lib/ao/draft-storage'
 import { splitSkills } from '@/lib/ao/publication-social'
 import { readRubrics, withAoTerms, writeRubrics, type OfferRubrics, type TermKey } from '@/lib/ao/offer-rubrics'
 import { withContextOpening } from '@/lib/ao/recruiter-opening'
@@ -11,8 +12,9 @@ import { withContextOpening } from '@/lib/ao/recruiter-opening'
 // section : liste et pages des offres) et non par la page de l'offre : elles durent (rédaction par l'IA : une trentaine
 // de secondes ; publication avec diffusion et sourcing : une minute ou plus) et continuent si l'on passe à l'offre
 // suivante ou revient à la liste. La ligne affiche alors « Modifications en cours », et la page de l'offre rouverte
-// retrouve l'opération, le brouillon ou son résultat. Rien n'est gardé si l'on quitte la section : le serveur termine
-// quand même l'opération lancée (offre publiée visible au retour ; brouillon à préparer de nouveau).
+// retrouve l'opération, le brouillon ou son résultat. Page rechargée ou section quittée : le brouillon est gardé dans
+// l'onglet (draft-storage.ts), pas l'opération en cours, que le serveur termine quand même (offre publiée visible au
+// retour ; version dont la rédaction n'était pas finie à préparer de nouveau).
 
 export type PublicationWork = 'preparing' | 'publishing'
 
@@ -51,6 +53,32 @@ function useOfferPublications(
   onSettled: (outcome: PublicationOutcome) => void,
 ) {
   const [byOffer, setByOffer] = useState<Record<string, OfferPublication>>({})
+  // Brouillons gardés dans l'onglet, relus une fois après le premier affichage (le serveur ne les connaît pas) ; rien
+  // n'est écrit avant, pour ne pas les effacer. Stockage bloqué (navigation privée) : perdus au rechargement, comme avant.
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      let saved: ReturnType<typeof parseDrafts> = {}
+      try {
+        saved = parseDrafts(sessionStorage.getItem(DRAFTS_STORAGE_KEY), Date.now())
+      } catch (err) {
+        console.warn('AO: brouillons de l’onglet illisibles', err instanceof Error ? err.name : err)
+      }
+      setByOffer(all => ({ ...Object.fromEntries(Object.entries(saved).map(([id, s]) => [id, { ...IDLE_PUBLICATION, ...s }])), ...all }))
+      setRestored(true)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [])
+  useEffect(() => {
+    if (!restored) return
+    try {
+      const text = serializeDrafts(byOffer, Date.now())
+      if (text) sessionStorage.setItem(DRAFTS_STORAGE_KEY, text)
+      else sessionStorage.removeItem(DRAFTS_STORAGE_KEY)
+    } catch (err) {
+      console.warn('AO: brouillons non gardés dans l’onglet', err instanceof Error ? err.name : err)
+    }
+  }, [byOffer, restored])
   const update = (id: string, patch: Partial<OfferPublication>) =>
     setByOffer(all => ({ ...all, [id]: { ...(all[id] ?? IDLE_PUBLICATION), ...patch } }))
   // Préparation abandonnée (« Arrêter ») : une Server Action ne s'interrompt pas, sa réponse arrive quand même et
@@ -120,6 +148,8 @@ function useOfferPublications(
 
   return {
     of: (id: string): OfferPublication => byOffer[id] ?? IDLE_PUBLICATION,
+    /** Les brouillons gardés dans l'onglet ont été relus. */
+    restored,
     prepare,
     stopPreparing,
     publish,

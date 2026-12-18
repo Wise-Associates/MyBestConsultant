@@ -34,7 +34,7 @@ maquette en 5 étapes a été faite avant le code.
 Demande de David du 2026-11-25 (une rubrique, un champ) ; décisions de l'utilisateur le 2026-11-26.
 
 - **Étape 3** : 1. Présentation de la société (lecture seule, « Compléter / Modifier la présentation » dans un nouvel
-  onglet, le brouillon étant perdu si l'on quitte la section AO) ; 2. Contexte de la mission (zone de texte) ; 3. Tâches
+  onglet, pour garder la version en cours sous les yeux) ; 2. Contexte de la mission (zone de texte) ; 3. Tâches
   et livrables attendus et 4. Profil attendu (une ligne par élément) ; 5. Objet et modalités (démarrage, durée, type de
   mission, expérience, puis contrat, montant, lieu, télétravail ; autres lignes de modalités gardées).
 - **Rubriques 2 à 5 dans la description publiée**, sous des titres fixes (`src/lib/ao/offer-rubrics.ts`, testé) que la
@@ -47,9 +47,9 @@ Demande de David du 2026-11-25 (une rubrique, un champ) ; décisions de l'utilis
 - **Rubrique 1** : marque employeur de l'organisation (« À propos », logo) ou présentation de Wise Associates
   (« Réseaux sociaux ») pour la plateforme (`offer-presentation.ts`). Jamais écrite dans la description (un titre
   « Présentation » y serait lu comme le contexte). Montrée à l'étape 3 et dans l'aperçu, pas encore publiée sur l'offre
-  ni le post (tranche 3). **Publication refusée sans présentation de 30 caractères au moins** (décision du 2026-11-26),
-  à l'écran et par le serveur (`publishAoOfferOf`) ; une lecture en échec y est une erreur (`readBrandByTenantId`), jamais
-  une présentation absente. Logo facultatif.
+  ni le post (tranche 3). Présentation de moins de 30 caractères : **avertissement, sans bloquer la publication** (décision
+  du 2026-12-18, voir « Corrections » ; du 2026-11-26 au 2026-12-18 : publication refusée) ; une lecture en échec
+  (`readBrandByTenantId`) n'est jamais prise pour une présentation absente. Logo facultatif.
 
 - **Ouverture du contexte au nom de l'organisation qui publie** (demande de David du 2026-11-25 : « Altrion recrute
   pour un grand groupe… », « Wise Associates recrute pour un grand groupe… ») : la première phrase écrite par l'IA
@@ -67,7 +67,7 @@ Demande de David du 2026-11-25 (une rubrique, un champ) ; décisions de l'utilis
 
 1. La présentation de la société publiée sur l'offre publique et le post, et les titres des rubriques en gras dans le post.
 2. Un résumé « Ce que demande le client » par l'IA à l'étape 1.
-3. Le brouillon de la version enregistré : aujourd'hui, il est perdu si l'on quitte la section AO.
+3. Le brouillon de la version enregistré en base : depuis le 2026-12-18 il est gardé dans l'onglet, perdu si on le ferme.
 
 ## Conséquences
 
@@ -88,3 +88,24 @@ changé (0063 a été pris entre-temps par l'affinage du 3B). Ce que `main` avai
   2026-11-30, ADR 0061). Le refus de la branche pour ces deux cas est retiré.
 - **Fiche du client chez Apollo et e-mail proposé au client** (ADR 0080) : à l'étape 1, sous le contact du client et les
   sources ; **assistant des critères** et **autres intitulés proposés** dans l'éditeur des critères de l'étape 3.
+
+## Corrections après comparaison avec l'ancienne page (2026-12-18)
+
+- **Présentation manquante : avertissement au lieu d'un refus.** Elle n'est pas encore affichée sur l'offre publique, et
+  le refus n'apparaissait qu'après la rédaction par l'IA. Signalée dès l'étape 2, relue au retour sur la page
+  (`router.refresh()` au focus, la version en cours étant gardée). À revoir quand elle sera publiée (tranche 3).
+- **Recherche de candidats** toujours montée, masquée hors de ses étapes : changer d'étape ne la fait plus oublier (elle
+  pouvait être relancée, donc payée deux fois). Offre publiée : les candidats sont à l'étape 5, avec le suivi.
+- **Anonymat** : l'avertissement « tout autre nom du client reste dans le texte » est de retour à l'étape 3, et la
+  vérification de l'étape 4 ne parle que des noms connus.
+- **En-tête** : expéditeur d'origine et objet de l'e-mail de nouveau affichés. E-mail d'origine sur toute la largeur.
+- **Offre similaire déjà en ligne** signalée dès l'étape 3. « Le projet » figé pendant la publication. Erreur affichée à
+  côté du bouton qui l'a causée. Second clic sur la version déjà choisie : sans effet.
+- **Écran étroit** : barre d'étapes sur une ligne ; « L'essentiel » avant le contenu aux étapes 1 et 2, après ensuite.
+- **Pleine largeur** (demande du 2026-12-18) : la page va jusqu'à 1920 px, comme les autres pages de l'espace recruteur.
+  Aperçu de l'étape 4 : missions et profil côte à côte, « Le projet » à droite du post quand la place le permet.
+- **Numéro de l'étape affichée** en orange pastel, jamais orange vif.
+- **Page rechargée** (demande du 2026-12-18) : l'étape est dans l'adresse (`?etape=3`) et la version en cours (texte,
+  modifications, relecture, critères) dans le `sessionStorage` de l'onglet (`draft-storage.ts`, testé) : plus de rédaction
+  à refaire ni de quota consommé. Un jour au plus, effacée à la publication, à l'abandon et à la déconnexion
+  (`ao-draft-cleanup.tsx`). Une rédaction par l'IA encore en cours au moment du rechargement est perdue.

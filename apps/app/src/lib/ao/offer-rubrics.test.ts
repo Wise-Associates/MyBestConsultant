@@ -99,9 +99,9 @@ describe('modalités complétées par celles de l’AO', () => {
 })
 
 describe('rubrique 1 : présentation de la société', () => {
-  it('bloque la publication sans présentation suffisante, et dit où la compléter', () => {
+  it('signale une présentation insuffisante, dit où la compléter et que la publication reste possible', () => {
     assert.equal(presentationProblem({ about: 'Cabinet de conseil en management des institutions financières.', platform: false }), null)
-    assert.match(presentationProblem({ about: '  Conseil  ', platform: false })!, /marque employeur/)
-    assert.match(presentationProblem({ about: '', platform: true })!, /Wise Associates/)
+    assert.match(presentationProblem({ about: '  Conseil  ', platform: false })!, /marque employeur.*publier sans elle/)
+    assert.match(presentationProblem({ about: '', platform: true })!, /Wise Associates.*publier sans elle/)
   })
 })

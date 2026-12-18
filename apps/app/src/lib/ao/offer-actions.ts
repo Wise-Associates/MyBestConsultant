@@ -3,8 +3,6 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { parseDraftFields, parsePublishInput } from './publication-input'
 import { liteOfPublished, publicJobFields, publicJobIdOf, publicVersion, type SocialPreview } from './publication-social'
-import { loadOfferPresentation } from './offer-presentation'
-import { presentationProblem } from './offer-rubrics'
 import { fallbackCopy, tenderProject } from '@/lib/social-content'
 import { createJob, getActiveJobs, getJobById, oneMonthFromNow } from '@mbc/core/appwrite/jobs'
 import { descriptionForPublication } from '@/lib/description-sections'
@@ -329,11 +327,6 @@ export async function publishAoOfferOf(
     const offer = await aoAccessFor(tenantId).offer(id)
     if (!offer) return { error: 'Offre introuvable.' }
     if (offer.status === 'published' || offer.jobId) return { error: 'Cette offre est déjà publiée.' }
-    // Rubrique 1 (ADR 0083, décision du 2026-11-26) : pas de publication sans présentation de la société qui recrute.
-    // Relue ici, l'écran pouvant dater ; une lecture en échec est une erreur, pas une présentation absente.
-    const presentation = await loadOfferPresentation(jobTenantId)
-    const presentationRefusal = presentationProblem(presentation)
-    if (presentationRefusal) return { error: presentationRefusal }
 
     // Filet de sécurité : tout le texte édité (offre et textes du post LinkedIn relus, ADR 0058) repasse par
     // l'anonymisation, ou par le retrait des coordonnées personnelles pour une version non anonymisée. Même fonction que
