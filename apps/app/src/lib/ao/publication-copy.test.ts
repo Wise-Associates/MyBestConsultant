@@ -61,26 +61,26 @@ describe('« Préparer la publication » : réponse de l\'IA', () => {
     assert.equal(copy.skills.length, 10)
   })
 
-  it('met en forme la description comme le site l\'affiche : accroche, Au programme, Profil recherché, Modalités', () => {
+  it('met en forme la description dans les rubriques de l\'offre (ADR 0083), sans accroche', () => {
     const copy = parsePublicationCopy(JSON.stringify(answer))!
-    const modalities = modalityLines({ duration: ' 12 mois\n renouvelables ', startDate: 'ASAP', experience: '' })
-    assert.deepEqual(modalities, ['Durée : 12 mois renouvelables', 'Démarrage : ASAP'])
+    const modalities = modalityLines({ duration: ' 12 mois\n renouvelables ', startDate: 'ASAP', experience: '', engagement: 'assistance' })
+    assert.deepEqual(modalities, ['Démarrage : ASAP', 'Durée : 12 mois renouvelables', 'Type de mission : Assistance technique'])
     assert.equal(descriptionFromCopy(copy, modalities), [
-      'Pilotez les achats IT d\'une direction des systèmes d\'information internationale.',
-      '',
-      '### Au programme',
+      '### Tâches et livrables attendus',
       '- Coordonner les demandes de prestations IT',
       '- Suivre les budgets et les fournisseurs',
       '',
-      '### Profil recherché',
+      '### Profil attendu',
       '- 5 ans d\'expérience en sourcing IT',
       '- Anglais courant',
       '',
-      '### Modalités',
-      '- Durée : 12 mois renouvelables',
+      '### Objet et modalités',
       '- Démarrage : ASAP',
+      '- Durée : 12 mois renouvelables',
+      '- Type de mission : Assistance technique',
     ].join('\n'))
-    assert.ok(!descriptionFromCopy(copy).includes('Modalités'), 'section vide omise')
+    assert.ok(!descriptionFromCopy(copy).includes('Pilotez'), 'accroche de l’IA non écrite (décision du 2026-11-26)')
+    assert.ok(!descriptionFromCopy(copy).includes('modalités'), 'rubrique vide omise')
   })
 
   it('n\'écrit jamais les modalités de l\'IA : seules celles lues dans l\'e-mail sont publiées (ADR 0060)', () => {
@@ -112,14 +112,14 @@ describe('« Préparer la publication » : réponse de l\'IA', () => {
     assert.deepEqual(findNames('Le meilleur consultant du marché.', PLATFORM_NAMES), [])
   })
 
-  it('place « Le contexte » en paragraphe après l\'accroche, lu comme le contexte de l\'offre', () => {
+  it('place le contexte en premier, en paragraphe, lu comme le contexte de l\'offre', () => {
     const context = 'Un grand groupe bancaire international modernise le pilotage de ses achats informatiques. '
       + 'Le projet vise à centraliser les demandes de prestations et à suivre les fournisseurs.'
     const copy = parsePublicationCopy(JSON.stringify({ ...answer, context }))!
     const description = descriptionFromCopy(copy)
-    assert.match(description, new RegExp(`^Pilotez[^\\n]+\\n\\n### Le contexte\\n${context.replace(/[.]/g, '\\.')}\\n\\n### Au programme\\n`))
+    assert.match(description, new RegExp(`^### Contexte de la mission\\n${context.replace(/[.]/g, '\\.')}\\n\\n### Tâches et livrables attendus\\n`))
     const sections = parseDescription(description)
-    assert.equal(sections.find(s => s.title === 'Le contexte')?.kind, 'context')
+    assert.equal(sections.find(s => s.title === 'Contexte de la mission')?.kind, 'context')
     // Le contexte n'est pas jugé comme une exigence par le matching (puces Profil et Missions seulement).
     assert.ok(!offerRequirements(description).some(r => r.includes('grand groupe bancaire')))
   })
@@ -127,7 +127,7 @@ describe('« Préparer la publication » : réponse de l\'IA', () => {
   it('accepte une réponse sans contexte (offre qui n\'en dit rien) et borne le contexte', () => {
     const copy = parsePublicationCopy(JSON.stringify(answer))!
     assert.equal(copy.context, '')
-    assert.ok(!descriptionFromCopy(copy).includes('Le contexte'))
+    assert.ok(!descriptionFromCopy(copy).includes('Contexte de la mission'))
     const long = parsePublicationCopy(JSON.stringify({ ...answer, context: `<p>${'Projet de transformation. '.repeat(60)}</p>` }))!
     assert.ok(long.context.length <= 600 && !/[<>]/.test(long.context))
   })

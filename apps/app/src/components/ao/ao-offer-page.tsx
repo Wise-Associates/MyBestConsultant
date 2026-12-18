@@ -9,6 +9,7 @@ import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
 import type { ClientEmailSender } from '@/lib/ao/client-email'
 import type { AoDashboardActions, AoDashboardCopy, AoDashboardPaths, AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import type { AoOfferRow } from '@/lib/ao/filters'
+import type { OfferPresentation, TermKey } from '@/lib/ao/offer-rubrics'
 import { trackingSteps, type TrackingStep } from '@/lib/ao/tracking'
 import { secondaryButton } from '@/app/admin/candidats/labels'
 import { Banner } from './ao-banner'
@@ -36,7 +37,9 @@ interface Props {
   stickyTop: number
   /** Espace admin : titre dans la barre du haut du layout (AdminPageHeader). */
   titleInAdminBar?: boolean
-  /** Bloc propre à l'espace, au-dessus du détail (recruteur affecté, côté recruteur). */
+  /** Rubrique 1 : présentation de la société qui recrute (offer-presentation.ts) ; null si elle n'a pas pu être lue. */
+  presentation: OfferPresentation | null
+  /** Bloc propre à l'espace, à l'étape « Décider » (recruteur affecté, côté recruteur). */
   assignment?: ReactNode
 }
 
@@ -47,7 +50,7 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 }
 
-export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmailSender, stickyTop, titleInAdminBar, assignment }: Props) {
+export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmailSender, stickyTop, titleInAdminBar, assignment, presentation }: Props) {
   const router = useRouter()
   const publications = useAoPublications()
   const { setOpenOffer } = publications
@@ -57,6 +60,11 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
   const previousHref = offerHref(neighbours.previous)
   const nextHref = offerHref(neighbours.next)
   const steps = tracking ?? trackingSteps(row)
+  // « Objet et modalités » de la version complétés par l'AO (offer-rubrics.ts, withAoTerms).
+  const aoTerms: Partial<Record<TermKey, string>> = {
+    start: row.startDate, duration: row.duration, experience: row.experience,
+    engagement: row.engagement === 'assistance' ? 'Assistance technique' : row.engagement === 'forfait' ? 'Forfait' : '',
+  }
 
   // La fin d'une préparation ou d'une publication de cette offre se lit ici ; celle des autres offres fait un message.
   useEffect(() => {
@@ -92,10 +100,10 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
     : `${neighbours.position.toLocaleString('fr-FR')} sur ${neighbours.total.toLocaleString('fr-FR')}`
   const navigation: ReactNode = (
     <nav aria-label="Navigation entre les offres" className="flex items-center gap-2 flex-wrap">
-      <Link href={listHref} style={navButton}><ArrowLeft size={15} aria-hidden />Liste</Link>
+      <Link href={listHref} style={navButton}><ArrowLeft size={15} aria-hidden />Liste des AO</Link>
       <span className="text-xs tabular-nums px-1" style={{ color: 'var(--admin-fg-muted)' }}>{position}</span>
-      <NavLink href={previousHref} label="Précédente" shortcut="←" icon={<ChevronLeft size={15} aria-hidden />} />
-      <NavLink href={nextHref} label="Suivante" shortcut="→" icon={<ChevronRight size={15} aria-hidden />} iconAfter />
+      <NavLink href={previousHref} label="AO précédent" shortcut="←" icon={<ChevronLeft size={15} aria-hidden />} />
+      <NavLink href={nextHref} label="AO suivant" shortcut="→" icon={<ChevronRight size={15} aria-hidden />} iconAfter />
     </nav>
   )
 
@@ -105,11 +113,12 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
       <div className="mx-auto max-w-6xl space-y-4">
         {publications.notice && <div className="pt-4"><Banner tone={publications.notice.tone} text={publications.notice.text} onClose={publications.clearNotice} /></div>}
         {trackingError && <div className="pt-4"><Banner tone="error" text={trackingError} /></div>}
-        {assignment && <div className="pt-4">{assignment}</div>}
-        <AoOfferDetail row={row} actions={actions} paths={paths} clientEmailSender={clientEmailSender} publishNote={copy.publishNote}
+        {/* Clé de l'offre : l'étape affichée repart de là où en est la nouvelle offre. */}
+        <AoOfferDetail key={row.$id} row={row} actions={actions} paths={paths} clientEmailSender={clientEmailSender} publishNote={copy.publishNote}
+          nextHref={nextHref} listHref={listHref} assignment={assignment} presentation={presentation}
           tracking={steps} social={copy.social}
           publication={publications.of(row.$id)}
-          onPrepare={mode => publications.prepare(row.$id, row.title, mode)}
+          onPrepare={mode => publications.prepare(row.$id, row.title, mode, { aoTerms, recruiter: presentation?.name ?? '' })}
           onStopPreparing={() => publications.stopPreparing(row.$id)}
           onPublish={(draft, skillsText) => publications.publish(row.$id, row.title, draft, skillsText)}
           onEdit={patch => publications.edit(row.$id, patch)}

@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { Loader2 } from 'lucide-react'
 import type { AoDashboardActions, PublicationDraft, PublicationMode, PublicationPreview } from '@/lib/ao/dashboard-types'
 import { splitSkills } from '@/lib/ao/publication-social'
+import { readRubrics, withAoTerms, writeRubrics, type OfferRubrics, type TermKey } from '@/lib/ao/offer-rubrics'
+import { withContextOpening } from '@/lib/ao/recruiter-opening'
 
 // Préparation et publication d'une offre AO, tenues par la section AO (AoPublicationsProvider, dans le layout de la
 // section : liste et pages des offres) et non par la page de l'offre : elles durent (rédaction par l'IA : une trentaine
@@ -23,12 +25,17 @@ export interface OfferPublication {
   draft: PublicationDraft | null
   /** Compétences telles que saisies (séparées par des virgules), découpées à la publication. */
   skillsText: string
+  /**
+   * Rubriques 2 à 5 telles que saisies à l'étape « Rédiger » (ADR 0083) : lues une fois dans la version préparée, puis
+   * réécrites dans sa description à chaque modification (offer-rubrics.ts).
+   */
+  rubrics: OfferRubrics | null
   error: string
   /** Offre publique créée par la publication. */
   jobId: string | null
 }
 
-export const IDLE_PUBLICATION: OfferPublication = { running: null, mode: 'anonymized', preview: null, draft: null, skillsText: '', error: '', jobId: null }
+export const IDLE_PUBLICATION: OfferPublication = { running: null, mode: 'anonymized', preview: null, draft: null, skillsText: '', rubrics: null, error: '', jobId: null }
 
 /** Fin d'une opération : un message prévient si la page de l'offre n'est plus affichée. */
 export interface PublicationOutcome {
@@ -50,7 +57,11 @@ function useOfferPublications(
   // est ignorée grâce à ce numéro de lancement.
   const preparations = useRef<Record<string, number>>({})
 
-  async function prepare(id: string, title: string, mode: PublicationMode) {
+  /**
+   * `aoTerms` : démarrage, durée, type de mission et expérience de l'AO, pour compléter « Objet et modalités ».
+   * `recruiter` : organisation qui publie, en ouverture du contexte de la version anonymisée (withContextOpening).
+   */
+  async function prepare(id: string, title: string, mode: PublicationMode, { aoTerms = {}, recruiter = '' }: { aoTerms?: Partial<Record<TermKey, string>>; recruiter?: string } = {}) {
     const run = (preparations.current[id] ?? 0) + 1
     preparations.current[id] = run
     update(id, { running: 'preparing', mode, error: '' })
@@ -65,7 +76,18 @@ function useOfferPublications(
       error = 'Préparation interrompue (connexion perdue) : réessayez.'
     }
     if (preparations.current[id] !== run) return
-    update(id, { running: null, error, ...(preview && { preview, draft: preview.draft, skillsText: preview.draft.skills.join(', ') }) })
+    // Version reçue rangée dans les rubriques, et sa description réécrite d'après elles : ce qui est relu est ce qui part.
+    const read = preview ? withAoTerms(readRubrics(preview.draft.description), aoTerms) : null
+    // « Altrion recrute pour un grand groupe bancaire… » (demande de David) : version anonymisée seulement ; celle telle
+    // que reçue garde le texte du client.
+    const rubrics = read && mode === 'anonymized' ? { ...read, context: withContextOpening(read.context, recruiter) } : read
+    update(id, {
+      running: null, error,
+      ...(preview && rubrics && {
+        preview, rubrics, skillsText: preview.draft.skills.join(', '),
+        draft: { ...preview.draft, description: writeRubrics(rubrics) },
+      }),
+    })
     onSettled({ id, title, work: 'preparing', mode, error })
   }
 
@@ -84,7 +106,7 @@ function useOfferPublications(
     try {
       const res = await actions.publish(id, { ...draft, skills })
       if (res.jobId) {
-        update(id, { jobId: res.jobId, preview: null, draft: null })
+        update(id, { jobId: res.jobId, preview: null, draft: null, rubrics: null })
         notice = res.notice ?? ''
       } else error = res.error ?? 'Publication impossible.'
     } catch (err) {
@@ -102,8 +124,8 @@ function useOfferPublications(
     stopPreparing,
     publish,
     /** Modification du brouillon pendant la relecture. */
-    edit: (id: string, patch: Pick<Partial<OfferPublication>, 'draft' | 'skillsText'>) => update(id, patch),
-    cancel: (id: string) => update(id, { preview: null, draft: null, error: '' }),
+    edit: (id: string, patch: Pick<Partial<OfferPublication>, 'draft' | 'skillsText' | 'rubrics'>) => update(id, patch),
+    cancel: (id: string) => update(id, { preview: null, draft: null, rubrics: null, error: '' }),
   }
 }
 

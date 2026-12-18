@@ -1,8 +1,10 @@
 'use client'
 
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { AlertTriangle, Ban, Check, CircleStop, Copy, Download, ExternalLink, Eye, Loader2, Mail, Paperclip, Phone, RotateCcw, Send, ShieldAlert, Sparkles, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Ban, Check, CircleStop, Copy, Download, ExternalLink, Eye, Loader2, Mail, Paperclip, Phone, RotateCcw, Send, ShieldAlert, Sparkles, Users, X } from 'lucide-react'
 import { AO_CHANNEL_LABEL, type AoOfferRow } from '@/lib/ao/filters'
 import type { ClientEmailSender } from '@/lib/ao/client-email'
 import { findIdentifiers, findNames } from '@/lib/ao/name-match'
@@ -10,20 +12,24 @@ import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import { pageFillText } from '@/lib/ao/source-page/page-fill'
 import type { AoDashboardActions, AoDashboardPaths, PublicationDraft, PublicationMode, SourcedCandidate, SourcingResult } from '@/lib/ao/dashboard-types'
 import type { AoContract, AoRemote } from '@/lib/ao/types'
-import { linkedInPostOf, splitSkills, type SocialPreview } from '@/lib/ao/publication-social'
+import { canOpenStep, clientNeedSummary, initialStep, type AoStep, type AoStepState } from '@/lib/ao/offer-steps'
 import { takeOpening } from '@/lib/ao/recruiter-opening'
+import { RUBRIC_TITLES, TERM_LABELS, presentationProblem, writeRubrics, type OfferPresentation, type OfferRubrics } from '@/lib/ao/offer-rubrics'
+import { addSkill, linkedInPostOf, removeSkill, splitSkills, type SocialPreview } from '@/lib/ao/publication-social'
 import { SOCIAL_CONTEXT_MAX, type SocialEdits } from '@/lib/social-content'
 import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
+import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
 import { AoClientProfile } from './ao-client-profile'
 import { AoDescription } from './ao-description'
+import { AoOfferEssentials, AoOfferStepper } from './ao-offer-stepper'
 import { ClientEmailLink, type ClientEmailProposal } from './client-email'
 import { CriteriaDrawer } from './criteria-editor'
 import { criteriaSetProblem } from '@/lib/offer-criteria'
 import { WorkBadge, type OfferPublication } from './offer-publications'
-import { TrackingStepper } from './offer-tracking'
+import { TrackingList } from './offer-tracking'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import {
-  BRAND, CONTRACT_LABEL, ENGAGEMENT_LABEL, REMOTE_LABEL, STATUS_UI, control, fieldLabel, formatAmount, formatDay, optionStyle, primaryButton, secondaryButton,
+  BRAND, CONTRACT_LABEL, REMOTE_LABEL, STATUS_UI, control, fieldLabel, formatAmount, formatDay, optionStyle, primaryButton, secondaryButton,
 } from '@/app/admin/candidats/labels'
 
 interface Props {
@@ -42,28 +48,58 @@ interface Props {
    * l'on passe à une autre offre ou revient à la liste, et la page rouverte les retrouve.
    */
   publication: OfferPublication
-  /** anonymized : « Préparer la publication » ; raw : « Publier sans anonymiser » (offre telle que reçue, à relire). */
+  /** anonymized : version anonymisée par l'IA ; raw : offre telle que reçue (à relire). */
   onPrepare: (mode: PublicationMode) => void
   /** Abandonne la préparation en cours (sa version, rédigée quand même par le serveur, est ignorée). */
   onStopPreparing: () => void
   onPublish: (draft: PublicationDraft, skillsText: string) => void
-  onEdit: (patch: Pick<Partial<OfferPublication>, 'draft' | 'skillsText'>) => void
+  onEdit: (patch: Pick<Partial<OfferPublication>, 'draft' | 'skillsText' | 'rubrics'>) => void
   onCancel: () => void
-  /** Retour à la liste, offres précédente et suivante : en haut (barre collée pendant le défilement) et en bas. */
+  /** Retour à la liste, offres précédente et suivante : dans la barre du haut, collée pendant le défilement. */
   navigation: ReactNode
+  /** Offre suivante de la liste filtrée (« Plus tard », fin du parcours), sinon la liste. */
+  nextHref: string | null
+  listHref: string
+  /** Bloc propre à l'espace, à l'étape « Décider » (recruteur affecté, côté recruteur). */
+  assignment?: ReactNode
+  /** Rubrique 1 : présentation de la société qui recrute ; null si elle n'a pas pu être lue. */
+  presentation: OfferPresentation | null
   /** Hauteur des barres fixes de l'espace au-dessus du contenu (barre recruteur), où se colle la barre du haut. */
   stickyTop: number
 }
 
-/** Détail d'une offre AO (page /admin/candidats/<id> ou /recruiter/parametres/boites-ao/<id>, ao-offer-page.tsx). */
-export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, stickyTop }: Props) {
-  const { preview, draft, skillsText, running } = publication
+const card = { background: 'var(--admin-panel)', border: '1px solid var(--admin-line)' } as const
+// Titres de carte : taille dans le style (la règle globale des titres de globals.css l'emporte sur les classes).
+const cardTitle = { margin: 0, fontSize: 17, fontWeight: 700, lineHeight: 1.3, color: 'var(--admin-fg)' } as const
+// Bouton de l'étape suivante (maquette) : anthracite ; l'orange reste réservé à « Publier l'offre ».
+const darkButton = { ...secondaryButton, background: 'var(--admin-fg)', color: 'var(--admin-panel)', borderColor: 'var(--admin-fg)', fontWeight: 600 } as const
+const warningBox = { color: '#b45309', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' } as const
+const dangerBox = { color: '#b91c1c', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' } as const
+
+/** Réponse à « Que faites-vous de cet AO ? » (étape 2). */
+type Decision = 'publish' | 'later' | 'ignore'
+
+/** Champ de saisie qui a le focus : les touches 1 à 3 y écrivent, elles ne répondent pas à la question de l'étape 2. */
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+}
+
+/**
+ * Page d'une offre AO (/admin/candidats/<id> ou /recruiter/parametres/boites-ao/<id>, ao-offer-page.tsx), en 5 étapes
+ * (ADR 0083, règles : src/lib/ao/offer-steps.ts) : lire l'AO, décider, rédiger la version à publier, la vérifier, la
+ * publier et suivre la publication. Une étape à la fois ; « L'essentiel » à droite.
+ */
+export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
+  const router = useRouter()
+  const { preview, draft, skillsText, running, rubrics } = publication
   const proposal: ClientEmailProposal | undefined = clientEmailSender && { offer: row, sender: clientEmailSender }
+  // Rubrique 1 : publication refusée sans présentation (décision du 2026-11-26), contrôlée aussi par le serveur.
+  const presentationRefusal = presentation ? presentationProblem(presentation) : null
   // Version non anonymisée : client et noms gardés volontairement, seules les coordonnées personnelles sont retirées.
   const raw = draft?.anonymized === false
   const preparingRaw = running === 'preparing' && publication.mode === 'raw'
   const [statusError, setStatusError] = useState('')
-  // « Tout arrêter » : recherche de candidats en cours (section Sourcing), arrêt des tâches d'arrière-plan, compte rendu.
+  // « Tout arrêter » : recherche de candidats en cours (étape Décider), arrêt des tâches d'arrière-plan, compte rendu.
   const [sourcingComputing, setSourcingComputing] = useState(false)
   const stopSourcing = useRef<(() => void) | null>(null)
   const [stopping, setStopping] = useState(false)
@@ -77,6 +113,24 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   const saveCriteria = actions.saveCriteria
   const reviseCriteria = actions.reviseCriteria
   const jobId = publication.jobId ?? row.jobId
+  // Le serveur marque l'offre publiée avant de créer l'offre publique : pendant la publication, la page montre
+  // l'opération en cours, pas encore le lien vers une offre qui n'existe peut-être pas.
+  const published = running !== 'publishing' && (row.status === 'published' || jobId !== null)
+
+  // Étapes : celle choisie si elle reste ouverte (une version abandonnée ferme « Vérifier », une publication terminée
+  // ferme « Rédiger » et « Vérifier »), sinon celle où en est l'offre.
+  const stepState: AoStepState = {
+    status: row.status, published, running, hasDraft: draft !== null, reviewed: !!draft?.reviewed,
+    anonymized: draft ? draft.anonymized !== false : null,
+  }
+  const [chosenStep, setChosenStep] = useState<AoStep>(() => initialStep(stepState))
+  const step = canOpenStep(chosenStep, stepState) ? chosenStep : initialStep(stepState)
+  const goTo = (next: AoStep) => {
+    setChosenStep(next)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const nextOffer = nextHref ?? listHref
+  const summary = useMemo(() => clientNeedSummary(row.description), [row.description])
 
   function changeStatus(status: 'to_review' | 'ignored') {
     setStatusError('')
@@ -86,11 +140,50 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
     })
   }
 
+  // Étape 2 (maquette) : une réponse se sélectionne (clic ou touches 1 à 3, comme les questions de MBC Search), le
+  // bouton du bas l'applique. Un AO ignoré arrive avec « Remettre à valider » sélectionné.
+  const [decision, setDecision] = useState<Decision>(() => (row.status === 'ignored' ? 'ignore' : 'publish'))
+  const decide = (choice: Decision) => {
+    // « Publier une offre » mène à l'étape 3 sans rien lancer : la rédaction par l'IA coûte, elle ne part que sur le
+    // choix de la version par l'utilisateur (demande du 2026-11-26).
+    if (choice === 'publish') return goTo(3)
+    // 3 : ignorer, ou remettre à valider un AO déjà ignoré (la même touche, la même place).
+    if (choice === 'ignore') return changeStatus(row.status === 'ignored' ? 'to_review' : 'ignored')
+    startNavigationProgress()
+    router.push(nextOffer)
+  }
+  useEffect(() => {
+    if (step !== 2 || published) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return
+      const choice = ({ '1': 'publish', '2': 'later', '3': 'ignore' } as const)[e.key as '1' | '2' | '3']
+      if (!choice) return
+      e.preventDefault()
+      setDecision(choice)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [step, published])
+
   // Toute modification invalide la relecture : la version validée est toujours celle qui sera publiée.
   const edit = <K extends keyof PublicationDraft>(key: K, value: PublicationDraft[K]) => { if (draft) onEdit({ draft: { ...draft, [key]: value, reviewed: false } }) }
+  // Rubriques 2 à 5 : gardées telles que saisies, la description publiée en est réécrite (offer-rubrics.ts).
+  const editRubrics = (next: OfferRubrics) => { if (draft) onEdit({ rubrics: next, draft: { ...draft, description: writeRubrics(next), reviewed: false } }) }
   const editSkills = (value: string) => onEdit({ skillsText: value, ...(draft && { draft: { ...draft, reviewed: false } }) })
   // Textes du post LinkedIn (« Le projet », pôle) : relus et validés avec la version, comme le reste (ADR 0058).
   const editSocial = (patch: Partial<SocialEdits>) => { if (draft?.social) onEdit({ draft: { ...draft, social: { ...draft.social, ...patch }, reviewed: false } }) }
+  // Autre version (anonymisée / telle que reçue) : la version en cours, peut-être modifiée, est remplacée.
+  const switchMode = (mode: PublicationMode) => {
+    if (running) return
+    if (draft && !window.confirm('Préparer l’autre version ? Celle-ci et vos modifications seront remplacées.')) return
+    onPrepare(mode)
+  }
+  // « Rédiger à nouveau » : même version, préparée de nouveau (les modifications sont perdues).
+  const redraft = () => {
+    if (running || !draft) return
+    if (!window.confirm('Rédiger à nouveau cette version ? Vos modifications seront perdues.')) return
+    onPrepare(raw ? 'raw' : 'anonymized')
+  }
   // Noms à masquer et références encore présents, champ par champ, recalculés à chaque modification.
   const risks = useMemo(() => {
     if (!draft || !preview) return []
@@ -105,9 +198,6 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
     const find = draft.anonymized === false ? findNames : findIdentifiers
     return fields.flatMap(([field, text]) => find(text, preview.watchNames).map(found => `« ${found} » (${field})`))
   }, [draft, preview, skillsText])
-  // Le serveur marque l'offre publiée avant de créer l'offre publique : pendant la publication, le panneau montre
-  // l'opération en cours, pas encore le lien vers une offre qui n'existe peut-être pas.
-  const published = running !== 'publishing' && (row.status === 'published' || jobId !== null)
   // Après la publication : diffusion LinkedIn et sourcing automatique encore en cours d'après le suivi.
   const backgroundRunning = !!actions.stopTasks && published && !backgroundStopped
     && tracking.some(s => (s.key === 'social' || s.key === 'sourcing') && s.tone === 'working')
@@ -138,34 +228,18 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
     }
     setStopNotice({ tone: 'ok', text: done.join(' ') })
   }
-  const facts: [string, string][] = [
-    ['Client', row.companyName || 'Non précisé'],
-    ['Ville', row.location || '—'],
-    ['Contrat', CONTRACT_LABEL[row.contractType]],
-    ['Assistance / Forfait', ENGAGEMENT_LABEL[row.engagement]],
-    ['Télétravail', REMOTE_LABEL[row.remote]],
-    ['TJM / salaire', formatAmount(row.salary, row.contractType)],
-    ['Durée', row.duration || '—'],
-    ['Démarrage', row.startDate || '—'],
-    ['Expérience', row.experience || '—'],
-    ['Date limite', row.deadline || '—'],
-  ]
   // Page où relancer la diffusion : ouverte sur l'offre publique elle-même quand elle sait la montrer.
   const socialLink = social.jobParam && jobId
     ? { label: social.label, href: `${social.href}?${social.jobParam}=${encodeURIComponent(jobId)}` }
     : social
+  const canPublish = !!draft && draft.reviewed && !busy && !criteriaProblem && !presentationRefusal
 
   return (
-    <article aria-labelledby="ao-offer-title" className="space-y-6" style={{ color: 'var(--admin-fg)' }}>
+    <article aria-labelledby="ao-offer-title" className="space-y-5" style={{ color: 'var(--admin-fg)' }}>
       {/* Barre du haut, visible pendant tout le défilement : état, « Tout arrêter » quand quelque chose peut l'être,
           navigation (liste, offres précédente et suivante). Collée sous les barres fixes de l'espace (`stickyTop`). */}
       <div className="sticky z-10 -mx-4 sm:-mx-8 px-4 sm:px-8 py-3 flex items-center justify-between gap-3 flex-wrap"
         style={{ top: stickyTop, background: 'var(--admin-bg)', borderBottom: '1px solid var(--admin-line)' }}>
-        {running ? <WorkBadge work={running} /> : (
-          <span className="text-xs font-medium px-2 py-1 rounded-md" style={{ color: STATUS_UI[published ? 'published' : row.status].color, background: 'var(--admin-panel-raised)' }}>
-            {STATUS_UI[published ? 'published' : row.status].label}
-          </span>
-        )}
         <div className="flex items-center gap-2 ml-auto">
           {stoppable.length > 0 && (
             <button type="button" onClick={stopAll} disabled={stopping} title={`Arrêter ${stoppable.join(', ')}`}
@@ -181,277 +255,574 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
           <div role="status" className="basis-full flex items-start gap-2 text-sm p-3 rounded-lg"
             style={stopNotice.tone === 'ok'
               ? { color: '#047857', background: 'rgba(4,120,87,0.06)', border: '1px solid rgba(4,120,87,0.2)' }
-              : { color: '#b91c1c', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+              : dangerBox}>
             <p className="flex-1">{stopNotice.text}</p>
             <button type="button" onClick={() => setStopNotice(null)} aria-label="Masquer ce message" className="shrink-0"><X size={14} aria-hidden /></button>
           </div>
         )}
       </div>
 
-      <div>
-        <div>
-          <h2 id="ao-offer-title" className="text-xl font-bold text-admin-fg" style={{ textWrap: 'balance' }}>{row.title}</h2>
-          <FingerprintBadge fingerprint={row.fingerprint} />
-          <p className="text-xs mt-1" style={{ color: 'var(--admin-fg-muted)' }}>
-            Reçue le {formatDay(row.receivedAt)} de {row.senderName ? `${row.senderName} <${row.senderAddress}>` : row.senderAddress || 'expéditeur inconnu'}
-            {row.forwardedBy ? `, transférée par ${row.forwardedBy}` : ''}
-            {row.subject ? ` · « ${row.subject} »` : ''}
-            {` · source : ${AO_CHANNEL_LABEL[row.channel]}`}
-            {row.sourceCount > 1 ? ` · reçue dans ${row.sourceCount} e-mails` : ''}
+      {/* En-tête de la maquette : d'où vient l'AO, son intitulé, le client et le lieu ; l'état à droite. */}
+      <header className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0" style={{ flex: '999 1 420px' }}>
+          <p className="text-xs m-0 mb-1" style={{ color: 'var(--admin-fg-muted)' }}>
+            Reçu le {formatDay(row.receivedAt)}
+            {row.forwardedBy ? ` · transféré par ${row.forwardedBy}` : row.senderName ? ` · de ${row.senderName}` : ''}
+            {` · ${AO_CHANNEL_LABEL[row.channel]}`}
+            {row.sourceCount > 1 ? ` · reçu dans ${row.sourceCount} e-mails` : ''}
           </p>
+          <h2 id="ao-offer-title" style={{ margin: 0, fontSize: 26, fontWeight: 300, lineHeight: 1.25, letterSpacing: '-0.01em', color: 'var(--admin-fg)', textWrap: 'balance' }}>{row.title}</h2>
+          <p className="text-sm m-0 mt-1" style={{ color: 'var(--admin-fg-muted)' }}>{[row.companyName, row.location].filter(Boolean).join(' · ')}</p>
         </div>
-      </div>
+        {running ? <WorkBadge work={running} /> : (
+          <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full" style={{ color: STATUS_UI[published ? 'published' : row.status].color, background: 'var(--admin-panel-raised)' }}>
+            {STATUS_UI[published ? 'published' : row.status].label}
+          </span>
+        )}
+      </header>
 
-      <TrackingStepper steps={tracking} social={socialLink}
-        onShowCandidates={actions.sourcing ? () => document.getElementById('ao-offer-sourcing')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : undefined} />
+      <AoOfferStepper current={step} state={stepState} onSelect={goTo} />
 
-      {error && (
-        <p role="alert" className="text-sm p-3 rounded-lg" style={{ color: '#b91c1c', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>{error}</p>
-      )}
+      {error && <p role="alert" className="text-sm p-3 rounded-lg" style={dangerBox}>{error}</p>}
 
-      {/* Données extraites (internes : client compris) */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <p style={fieldLabel}>{label}</p>
-            <p className="text-sm">{value}</p>
-          </div>
-        ))}
-      </section>
-      {/* key : une autre offre repart de zéro (e-mail proposé, fiche, recherche en attente). */}
-      <ClientContact key={`contact-${row.$id}`} row={row} proposal={proposal} />
-      {paths.clientApi && <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} proposal={proposal} />}
-      {row.skills.length > 0 && (
-        <section>
-          <p style={fieldLabel}>Compétences</p>
-          <div className="flex flex-wrap gap-1.5">
-            {row.skills.map(s => <span key={s} className="text-xs px-2 py-1 rounded-md" style={{ background: 'var(--admin-panel-raised)' }}>{s}</span>)}
-          </div>
-        </section>
-      )}
-      {row.technologies.length > 0 && (
-        <section>
-          <p style={fieldLabel}>Technologies</p>
-          <div className="flex flex-wrap gap-1.5">
-            {row.technologies.map(t => <span key={t} className="text-xs px-2 py-1 rounded-md" style={{ background: 'var(--admin-panel-raised)' }}>{t}</span>)}
-          </div>
-        </section>
-      )}
-      {actions.sourcing && (
-        <Sourcing offerId={row.$id} sourcing={actions.sourcing} version={tracking.find(s => s.key === 'sourcing')?.text ?? ''}
-          onComputingChange={setSourcingComputing} stopRef={stopSourcing} />
-      )}
-      <Originals emailId={row.emailId} attachments={row.attachments} originalApi={paths.originalApi} />
-      <section>
-        <p style={{ ...fieldLabel, marginBottom: 12 }}>Description</p>
-        <AoDescription text={row.description} />
-      </section>
+      <div className="flex flex-wrap gap-5 items-start">
+        <div className="min-w-0 space-y-4" style={{ flex: '999 1 560px' }}>
 
-      {/* Actions */}
-      {published ? (
-        <a href={jobId ? `/jobs/${jobId}` : paths.jobs} target="_blank" rel="noreferrer" style={primaryButton}>
-          <ExternalLink size={15} />Voir l&apos;offre publiée
-        </a>
-      ) : !draft && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => onPrepare('anonymized')} disabled={busy} style={{ ...primaryButton, opacity: busy ? 0.7 : 1 }}>
-              {running === 'preparing' && !preparingRaw ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" /> : <Send size={15} />}
-              {running === 'preparing' && !preparingRaw ? 'Rédaction de la version anonymisée…' : 'Préparer la publication'}
-            </button>
-            <button type="button" onClick={() => onPrepare('raw')} disabled={busy} style={{ ...secondaryButton, opacity: busy ? 0.7 : 1 }}
-              title="Publie l’offre telle que reçue, client compris, après votre relecture : seules les coordonnées personnelles sont retirées.">
-              {preparingRaw ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" /> : <Eye size={15} />}
-              {preparingRaw ? 'Préparation…' : 'Publier sans anonymiser'}
-            </button>
-            {running === 'preparing' && (
-              <button type="button" onClick={onStopPreparing} style={{ ...secondaryButton, color: '#b91c1c', borderColor: '#b91c1c55' }}>
-                <CircleStop size={15} aria-hidden />Arrêter
-              </button>
-            )}
-            {row.status === 'ignored'
-              ? <button type="button" onClick={() => changeStatus('to_review')} disabled={busy} style={secondaryButton}><RotateCcw size={15} />Remettre à valider</button>
-              : <button type="button" onClick={() => changeStatus('ignored')} disabled={busy} style={secondaryButton}><Ban size={15} />Ignorer</button>}
-          </div>
-          <p role="status" aria-live="polite" className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
-            {running === 'preparing' && !preparingRaw
-              ? 'L\'IA reformule l\'offre sans nom de client ni référence : une trentaine de secondes. Vous pouvez fermer ce panneau : la ligne indique « Modifications en cours » jusqu\'à la fin. Rien n\'est publié avant votre validation ; « Arrêter » abandonne cette version.'
-              : ''}
-          </p>
-        </div>
-      )}
-
-      {/* Version à publier (anonymisée, ou telle que reçue) : relue, modifiée si besoin et validée par une personne avant toute publication (ADR 0013). */}
-      {draft && preview && !published && (
-        <section aria-labelledby="ao-publication-title" className="rounded-2xl p-5 space-y-5" style={{ background: 'var(--admin-panel)', border: '1px solid var(--admin-line)' }}>
-          <div>
-            <h3 id="ao-publication-title" className="flex items-center gap-2 font-semibold text-admin-fg">
-              {raw ? 'Version non anonymisée à valider' : 'Version anonymisée à valider'}
-              {preview.rewrite === 'ai' && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ background: 'var(--admin-panel-raised)', color: 'var(--admin-fg-muted)' }}>
-                  <Sparkles size={12} aria-hidden />Rédigée par l&apos;IA
-                </span>
+          {step === 1 && (
+            <>
+              <section className="rounded-2xl p-5" style={card}>
+                <h3 style={{ ...cardTitle, marginBottom: 8 }}>Ce que demande le client</h3>
+                {summary
+                  ? <p className="m-0 text-[15px]" style={{ lineHeight: 1.6 }}>{summary}</p>
+                  : <p className="m-0 text-sm" style={{ color: 'var(--admin-fg-muted)' }}>Pas de contexte dans l’AO : lisez le texte complet ci-dessous.</p>}
+                {(row.skills.length > 0 || row.technologies.length > 0) && (
+                  <div className="mt-4 space-y-3">
+                    {row.skills.length > 0 && <Chips label="Compétences demandées" items={row.skills} />}
+                    {row.technologies.length > 0 && <Chips label="Technologies" items={row.technologies} />}
+                  </div>
+                )}
+              </section>
+              <div className="grid md:grid-cols-2 gap-4 items-start">
+                {/* key : une autre offre repart de zéro (e-mail proposé, fiche, recherche en attente). */}
+                <ClientContact key={`contact-${row.$id}`} row={row} proposal={proposal} />
+                <section className="rounded-2xl p-5 min-w-0" style={card}>
+                  <h3 style={{ ...cardTitle, marginBottom: 12 }}>Sources</h3>
+                  <Originals emailId={row.emailId} attachments={row.attachments} originalApi={paths.originalApi} />
+                  <SourcePage row={row} />
+                  <FingerprintBadge fingerprint={row.fingerprint} />
+                </section>
+              </div>
+              {/* Fiche du client chez Apollo (ADR 0080), dans une carte comme les autres blocs de l'étape. */}
+              {paths.clientApi && (
+                <div className="rounded-2xl p-5 min-w-0" style={card}>
+                  <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} proposal={proposal} />
+                </div>
               )}
-            </h3>
-            <p className="text-xs mt-1" style={{ color: 'var(--admin-fg-muted)' }}>
-              {raw
-                ? 'L\'offre telle que reçue, sans reformulation : seuls les e-mails, numéros de téléphone et lignes de contact sont retirés, ici et de nouveau à la publication. Relisez-la, modifiez-la si besoin, puis validez-la.'
-                : <>
-                  {preview.rewrite === 'ai'
-                    ? 'Rédigée par l\'IA à partir de l\'offre : client, entités, projets, références et coordonnées retirés. Relisez-la, modifiez-la si besoin, puis validez-la.'
-                    : 'Préparée par les règles automatiques : client connu remplacé, références et coordonnées retirées. Relisez-la, modifiez-la si besoin, puis validez-la.'}
-                  {' '}Ces règles sont réappliquées à la publication.
-                </>}
-            </p>
-            {/* Les règles ne masquent que les noms connus : la personne qui relit doit savoir lesquels. */}
-            {!raw && preview.maskedNames.length > 0 && (
-              <p className="text-xs mt-2" style={{ color: 'var(--admin-fg-muted)' }}>
-                Masqués à la publication :{' '}
-                <span className="font-medium text-admin-fg">{preview.maskedNames.map(n => `« ${n} »`).join(', ')}</span>
-                {' '}ainsi que les expéditeurs extérieurs et l&apos;interlocuteur du client (nom, domaine). Tout autre nom du client (nom complet, sigle, nom d&apos;usage) reste dans le texte : retirez-le.
+              <details className="rounded-2xl px-5 py-4" style={card}>
+                <summary className="cursor-pointer font-semibold text-sm">Texte complet de l’AO</summary>
+                <div className="mt-4"><AoDescription text={row.description} /></div>
+              </details>
+              <StepFooter next={{ label: 'Continuer : décider', onClick: () => goTo(2) }} />
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <section className="rounded-2xl p-5" style={card}>
+                <h3 style={cardTitle}>Que faites-vous de cet AO ?</h3>
+                {published
+                  ? <p className="text-sm mt-2" style={{ color: 'var(--admin-fg-muted)' }}>Offre publiée : le suivi est à l’étape 5.</p>
+                  : (
+                    <>
+                      <p className="text-xs mt-1 mb-3" style={{ color: 'var(--admin-fg-muted)' }}>Touches 1 à 3 pour répondre.</p>
+                      <div className="space-y-2">
+                        <Choice keyHint="1" label="Publier une offre" help="Vous préparez la version à publier, puis vous la relisez" onClick={() => setDecision('publish')} selected={decision === 'publish'} disabled={pending} />
+                        <Choice keyHint="2" label="Plus tard" help={nextHref ? 'L’AO reste à valider ; vous passez au suivant' : 'L’AO reste à valider ; retour à la liste'} onClick={() => setDecision('later')} selected={decision === 'later'} disabled={pending} />
+                        {row.status === 'ignored'
+                          ? <Choice keyHint="3" label="Remettre à valider" help="L’AO est ignoré : il revient dans la liste à valider" onClick={() => setDecision('ignore')} selected={decision === 'ignore'} disabled={pending} icon={<RotateCcw size={14} aria-hidden />} />
+                          : <Choice keyHint="3" label="Ignorer" help="L’AO sort de la liste à valider ; vous pourrez le remettre" onClick={() => setDecision('ignore')} selected={decision === 'ignore'} disabled={pending} icon={<Ban size={14} aria-hidden />} />}
+                      </div>
+                    </>
+                  )}
+              </section>
+              {(assignment || actions.sourcing) && (
+                <div className={`grid gap-4 items-start ${assignment && actions.sourcing ? 'lg:grid-cols-2' : ''}`}>
+                  {assignment && (
+                    <section className="rounded-2xl p-5 min-w-0" style={card}>
+                      <h3 style={{ ...cardTitle, marginBottom: 12 }}>Qui s’en occupe ?</h3>
+                      {assignment}
+                    </section>
+                  )}
+                  {actions.sourcing && (
+                    <section className="rounded-2xl p-5 min-w-0" style={card}>
+                      <Sourcing offerId={row.$id} sourcing={actions.sourcing} version={tracking.find(s => s.key === 'sourcing')?.text ?? ''}
+                        onComputingChange={setSourcingComputing} stopRef={stopSourcing} />
+                    </section>
+                  )}
+                </div>
+              )}
+              <StepFooter back={() => goTo(1)} next={published ? undefined : {
+                label: decision === 'publish' ? 'Continuer : rédiger'
+                  : decision === 'later' ? (nextHref ? 'Garder à valider et passer au suivant' : 'Garder à valider')
+                  : row.status === 'ignored' ? 'Remettre à valider' : 'Ignorer cet AO',
+                onClick: () => decide(decision),
+                disabled: pending,
+              }} />
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <section className="rounded-2xl p-5 space-y-3" style={card}>
+                <h3 style={cardTitle}>Quelle version publier ?</h3>
+                <div className="flex flex-wrap gap-2">
+                  <ModeCard label="Anonymisée (recommandé)" help="L’IA retire le nom du client, les références et les coordonnées"
+                    selected={draft ? !raw : running === 'preparing' && !preparingRaw} loading={running === 'preparing' && !preparingRaw}
+                    disabled={busy} onClick={() => switchMode('anonymized')} />
+                  <ModeCard label="Telle que reçue" help="Le client est nommé ; seules les coordonnées sont retirées"
+                    selected={draft ? raw : preparingRaw} loading={preparingRaw} disabled={busy} onClick={() => switchMode('raw')} />
+                </div>
+                {!draft && !running && (
+                  <p className="text-[13px] m-0" style={{ color: 'var(--admin-fg-muted)' }}>
+                    Choisissez la version à préparer. La version anonymisée est rédigée par l’IA (une trentaine de secondes) ; celle telle que reçue, sans IA.
+                  </p>
+                )}
+                {running === 'preparing' && (
+                  <div className="flex flex-wrap items-center gap-3 text-sm" role="status" aria-live="polite">
+                    <span style={{ color: 'var(--admin-fg-muted)' }}>
+                      {preparingRaw ? 'Préparation de la version…' : 'L’IA rédige la version anonymisée : une trentaine de secondes. Rien n’est publié avant votre relecture.'}
+                    </span>
+                    <button type="button" onClick={onStopPreparing} style={{ ...secondaryButton, padding: '6px 12px', color: '#b91c1c', borderColor: '#b91c1c55' }}>
+                      <CircleStop size={14} aria-hidden />Arrêter
+                    </button>
+                  </div>
+                )}
+                {/* Maquette : qui a rédigé, les noms retirés en étiquettes, « Rédiger à nouveau ». */}
+                {draft && preview && !running && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px]" style={{ color: 'var(--admin-fg-muted)' }}>
+                    {raw
+                      ? <span>Offre telle que reçue, coordonnées retirées.</span>
+                      : (
+                        <>
+                          <span className="inline-flex items-center gap-1">
+                            {preview.rewrite === 'ai' && <Sparkles size={12} aria-hidden />}
+                            {preview.rewrite === 'ai' ? 'Rédigée par l’IA.' : 'Préparée sans IA.'}
+                          </span>
+                          {preview.maskedNames.length > 0 && <span>Retirés :</span>}
+                          {preview.maskedNames.map(n => (
+                            <span key={n} className="px-2 py-0.5 rounded-full text-admin-fg" style={{ background: 'var(--admin-panel-raised)' }}>{n}</span>
+                          ))}
+                        </>
+                      )}
+                    <span className="ml-auto flex items-center gap-3">
+                      <button type="button" onClick={onCancel} disabled={busy} className="underline" style={{ color: 'var(--admin-fg-muted)' }}>Abandonner</button>
+                      <button type="button" onClick={() => redraft()} disabled={busy} style={{ ...secondaryButton, padding: '6px 12px' }}>
+                        <RotateCcw size={14} aria-hidden />{raw ? 'Reprendre l’offre reçue' : 'Rédiger à nouveau'}
+                      </button>
+                    </span>
+                  </div>
+                )}
+              </section>
+
+              {draft && preview && (
+                <>
+                  {!raw && preview.maskedNames.length === 0 && (
+                    <Notice tone="warning">Aucun nom de client connu pour cette offre : seuls les expéditeurs et l’interlocuteur du client sont masqués. Retirez vous-même tout nom du client.</Notice>
+                  )}
+                  {raw && <Notice tone="warning">Version non anonymisée : le client, les noms et les références resteront visibles sur l’offre, dans le post LinkedIn et dans les e-mails aux candidats.</Notice>}
+                  {preview.notice && <Notice tone="warning">L’IA n’a pas rédigé cette version ({preview.notice.replace(/\.$/, '')}) : le texte d’origine est repris tel quel. Relisez-le avec attention.</Notice>}
+                  <div role="status" aria-live="polite">
+                    {risks.length > 0 && (
+                      <Notice tone="danger">
+                        {raw ? `Noms de personnes encore présents : ${risks.join(', ')}.` : `Encore présents, à retirer : ${risks.join(', ')}. Ils identifient le client ou sa demande.`}
+                      </Notice>
+                    )}
+                  </div>
+
+                  {/* Figé pendant la publication : la version envoyée au serveur est celle qui a été validée. */}
+                  <fieldset disabled={running === 'publishing'} className="min-w-0 m-0 p-0 border-0 space-y-4">
+                    {/* Cartes de la maquette : intitulé et client, puis les 5 rubriques de l'offre (ADR 0083), compétences. */}
+                    <section className="rounded-2xl p-5 grid sm:grid-cols-2 gap-4" style={card}>
+                      <Field label="Intitulé du poste"><input value={draft.title} onChange={e => edit('title', e.target.value)} style={{ ...control, width: '100%' }} /></Field>
+                      <Field label="Client présenté comme"><input value={draft.companyName} onChange={e => edit('companyName', e.target.value)} placeholder={raw ? 'Nom du client' : 'ex. un grand groupe bancaire'} style={{ ...control, width: '100%' }} /></Field>
+                    </section>
+                    <section className="rounded-2xl p-5" style={card}>
+                      <RubricTitle n={1}>Présentation de la société</RubricTitle>
+                      <PresentationBlock presentation={presentation} problem={presentationRefusal} />
+                    </section>
+                    {rubrics && (
+                      <>
+                        <section className="rounded-2xl p-5" style={card}>
+                          <RubricTitle n={2} htmlFor="ao-rubric-context">{RUBRIC_TITLES.context}</RubricTitle>
+                          <textarea id="ao-rubric-context" value={rubrics.context} onChange={e => editRubrics({ ...rubrics, context: e.target.value })} rows={6}
+                            style={{ ...control, width: '100%', height: 'auto', padding: 12, lineHeight: 1.55 }} />
+                        </section>
+                        <div className="grid lg:grid-cols-2 gap-4 items-start">
+                          <section className="rounded-2xl p-5 min-w-0" style={card}>
+                            <RubricTitle n={3}>{RUBRIC_TITLES.tasks}</RubricTitle>
+                            <LinesEditor items={rubrics.tasks} label="Tâche ou livrable" onChange={tasks => editRubrics({ ...rubrics, tasks })} />
+                          </section>
+                          <section className="rounded-2xl p-5 min-w-0" style={card}>
+                            <RubricTitle n={4}>{RUBRIC_TITLES.profile}</RubricTitle>
+                            <LinesEditor items={rubrics.profile} label="Exigence" onChange={profile => editRubrics({ ...rubrics, profile })} />
+                          </section>
+                        </div>
+                      </>
+                    )}
+                    <section className="rounded-2xl p-5" style={card}>
+                      <RubricTitle n={5}>{RUBRIC_TITLES.terms}</RubricTitle>
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {rubrics && (['start', 'duration', 'engagement', 'experience'] as const).map(key => (
+                          <Field key={key} label={TERM_LABELS[key]}>
+                            <input value={rubrics.terms[key]} onChange={e => editRubrics({ ...rubrics, terms: { ...rubrics.terms, [key]: e.target.value } })}
+                              style={{ ...control, width: '100%' }} />
+                          </Field>
+                        ))}
+                        <Field label="Contrat">
+                          <select value={draft.contractType} onChange={e => edit('contractType', e.target.value as AoContract)} style={{ ...control, width: '100%' }}>
+                            {Object.entries(CONTRACT_LABEL).map(([k, v]) => <option key={k} value={k} style={optionStyle}>{v}</option>)}
+                          </select>
+                        </Field>
+                        <Field label="TJM / salaire (€)">
+                          <input type="number" min={0} inputMode="numeric" value={draft.salary ?? ''} onChange={e => edit('salary', e.target.value ? Math.round(Number(e.target.value)) : null)} style={{ ...control, width: '100%' }} />
+                        </Field>
+                        <Field label="Lieu"><input value={draft.location} onChange={e => edit('location', e.target.value)} style={{ ...control, width: '100%' }} /></Field>
+                        <Field label="Télétravail">
+                          <select value={draft.remote} onChange={e => edit('remote', e.target.value as AoRemote)} style={{ ...control, width: '100%' }}>
+                            {Object.entries(REMOTE_LABEL).map(([k, v]) => <option key={k} value={k} style={optionStyle}>{v}</option>)}
+                          </select>
+                        </Field>
+                      </div>
+                      {/* Autres lignes de modalités lues dans l'AO (« Astreintes… ») : gardées et modifiables. */}
+                      {rubrics && rubrics.terms.other.length > 0 && (
+                        <div className="mt-4">
+                          <p className="text-xs m-0 mb-1.5" style={{ color: 'var(--admin-fg-muted)' }}>Autres modalités</p>
+                          <LinesEditor items={rubrics.terms.other} label="Modalité" onChange={other => editRubrics({ ...rubrics, terms: { ...rubrics.terms, other } })} />
+                        </div>
+                      )}
+                      <p className="text-xs m-0 mt-3" style={{ color: 'var(--admin-fg-muted)' }}>Un champ laissé vide n’apparaît pas dans l’offre.</p>
+                    </section>
+                    <section className="rounded-2xl p-5" style={card}>
+                      <h3 style={{ ...cardTitle, marginBottom: 10 }}>Compétences <span className="text-xs font-normal" style={{ color: 'var(--admin-fg-muted)' }}>(10 au plus)</span></h3>
+                      <SkillsEditor value={skillsText} onChange={editSkills} />
+                    </section>
+                    {/* Jamais publiés : les modifier ne remet pas en cause la relecture de la version. Éditeur dans un panneau à droite. */}
+                    {draft.criteria && (
+                      <CriteriaDrawer tone="admin" criteria={draft.criteria} source={preview.criteriaSource} notice={preview.criteriaNotice}
+                        onChange={criteria => onEdit({ draft: { ...draft, criteria } })}
+                        save={saveCriteria && (criteria => saveCriteria(row.$id, criteria))}
+                        revise={reviseCriteria && (input => reviseCriteria(row.$id, input))} suggestTitles={actions.suggestTitles}
+                        className="rounded-2xl p-5" style={card} />
+                    )}
+                  </fieldset>
+                </>
+              )}
+              <StepFooter back={() => goTo(2)} next={{ label: 'Continuer : vérifier', onClick: () => goTo(4), disabled: !draft || running === 'preparing' }} />
+            </>
+          )}
+
+          {step === 4 && draft && preview && (
+            <>
+              <div className="grid md:grid-cols-2 gap-4">
+                <section className="rounded-2xl p-5" style={card}>
+                  <h3 style={{ ...cardTitle, marginBottom: 12 }}>Vérifications</h3>
+                  <ul className="space-y-2.5 text-sm m-0 p-0 list-none">
+                    <Check1 ok={risks.length === 0}>
+                      {risks.length === 0
+                        ? (raw ? 'Aucun nom de personne à taire' : 'Aucun nom du client ni référence dans l’offre et le post')
+                        : `Encore présents : ${risks.join(', ')}`}
+                    </Check1>
+                    {raw && <Check1 ok={false}>Le client est nommé dans l’offre et le post</Check1>}
+                    {preview.similarJobs.length > 0 && (
+                      <Check1 ok={false}>Offre similaire déjà en ligne : {preview.similarJobs.map(j => `« ${j.title} » (${j.location})`).join(', ')}</Check1>
+                    )}
+                    {criteriaProblem && <Check1 ok={false}>Critères de matching à corriger (étape 3)</Check1>}
+                    {presentationRefusal && <Check1 ok={false}>{presentationRefusal}</Check1>}
+                  </ul>
+                </section>
+                <section className="rounded-2xl p-5" style={card}>
+                  <h3 style={{ ...cardTitle, marginBottom: 12 }}>À la publication</h3>
+                  <p className="text-sm m-0" style={{ color: 'var(--admin-fg-muted)' }}>{publishNote}</p>
+                </section>
+              </div>
+              <PublicationPreviews draft={draft} skills={skillsText} social={preview.social} hiddenNames={preview.hiddenNames} onSocial={editSocial} presentation={presentationRefusal ? null : presentation} />
+              <label className="flex items-start gap-3 p-4 rounded-xl cursor-pointer text-sm text-admin-fg" style={card}>
+                <input type="checkbox" checked={draft.reviewed} disabled={running === 'publishing'} onChange={e => onEdit({ draft: { ...draft, reviewed: e.target.checked } })}
+                  className="mt-0.5 h-4 w-4 shrink-0" style={{ accentColor: BRAND }} />
+                <span>
+                  <span className="font-semibold">J’ai relu l’offre et le post.</span>{' '}
+                  <span style={{ color: 'var(--admin-fg-muted)' }}>
+                    {raw ? 'Le client peut y être nommé ; ni coordonnée ni nom de personne à taire.' : 'Aucun nom de société, aucune référence ni coordonnée.'} Toute modification décoche cette case.
+                  </span>
+                </span>
+              </label>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button type="button" onClick={() => goTo(3)} disabled={running === 'publishing'} style={secondaryButton}><ArrowLeft size={15} aria-hidden />Retour</button>
+                <span className="flex-1" />
+                <span role="status" aria-live="polite" className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
+                  {running === 'publishing' ? 'Création de l’offre, diffusion et recherche de candidats : une minute ou plus.' : !draft.reviewed ? 'Cochez la case de relecture pour publier.' : ''}
+                </span>
+                <button type="button" onClick={() => onPublish(draft, skillsText)} disabled={!canPublish}
+                  style={{ ...primaryButton, opacity: canPublish ? 1 : 0.5, cursor: canPublish ? 'pointer' : 'not-allowed' }}>
+                  {running === 'publishing' ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" /> : <Send size={15} />}
+                  {running === 'publishing' ? 'Publication en cours…' : 'Publier l’offre'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 5 && (
+            <>
+              <p role="status" className="text-sm px-4 py-3 rounded-xl" style={{ color: '#065f46', background: 'rgba(4,120,87,0.06)', border: '1px solid rgba(4,120,87,0.2)' }}>
+                <span className="font-semibold">Offre publiée.</span>
+                {backgroundRunning && ' LinkedIn et les e-mails aux candidats partent en arrière-plan.'}
               </p>
-            )}
-          </div>
-          {!raw && preview.maskedNames.length === 0 && (
-            <div className="flex gap-2 text-sm p-3 rounded-lg" style={{ color: '#b45309', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' }}>
-              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden />
-              <p>Aucun nom de client connu pour cette offre : seuls les expéditeurs extérieurs et l&apos;interlocuteur du client (nom, domaine) sont masqués. Retirez vous-même du texte tout nom du client.</p>
-            </div>
+              <section className="rounded-2xl p-5" style={card}>
+                <div className="flex flex-wrap items-center gap-3 mb-1">
+                  <h3 style={cardTitle}>Suivi de la publication</h3>
+                  {/* Sans lien dans le suivi (offre introuvable, suivi illisible) : l'offre publiée reste accessible. */}
+                  {!tracking.some(s => s.key === 'job' && s.url) && (
+                    <a href={jobId ? `/jobs/${jobId}` : paths.jobs} target="_blank" rel="noreferrer" className="ml-auto text-sm underline">Voir l’offre publiée</a>
+                  )}
+                </div>
+                <TrackingList steps={tracking} social={socialLink} onShowCandidates={actions.sourcing ? () => goTo(2) : undefined} />
+              </section>
+              <section className="rounded-2xl px-5 py-4 flex flex-wrap items-center gap-3" style={card}>
+                <span className="flex-1 text-sm" style={{ color: 'var(--admin-fg-muted)' }}>{nextHref ? 'AO suivant de la liste' : 'Dernier AO de la liste'}</span>
+                <Link href={nextOffer} onClick={() => startNavigationProgress()} style={{ ...darkButton, textDecoration: 'none' }}>
+                  {nextHref ? 'Lire l’AO suivant' : 'Retour à la liste'}<ArrowRight size={15} aria-hidden />
+                </Link>
+              </section>
+            </>
           )}
-          {raw && (
-            <div className="flex gap-2 text-sm p-3 rounded-lg" style={{ color: '#b45309', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' }}>
-              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden />
-              <p>Publication non anonymisée : le client, les noms et les références resteront visibles sur l&apos;offre publique, dans la publication LinkedIn et dans les e-mails envoyés aux candidats.</p>
-            </div>
-          )}
-          {preview.notice && (
-            <div className="flex gap-2 text-sm p-3 rounded-lg" style={{ color: '#b45309', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' }}>
-              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden />
-              <p>L&apos;IA n&apos;a pas rédigé cette version ({preview.notice.replace(/\.$/, '')}) : le texte d&apos;origine est repris sans reformulation. Relisez-le avec attention.</p>
-            </div>
-          )}
-          {preview.similarJobs.length > 0 && (
-            <div className="flex gap-2 text-sm p-3 rounded-lg" style={{ color: '#b45309', background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' }}>
-              <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden />
-              <p>Une offre similaire est déjà en ligne : {preview.similarJobs.map(j => `« ${j.title} » (${j.location})`).join(', ')}. Vérifiez qu&apos;il ne s&apos;agit pas d&apos;un doublon.</p>
-            </div>
-          )}
-          <div role="status" aria-live="polite">
-            {risks.length > 0 && (
-              <div className="flex gap-2 text-sm p-3 rounded-lg" style={{ color: '#b91c1c', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
-                <ShieldAlert size={16} className="shrink-0 mt-0.5" aria-hidden />
-                <p>
-                  {raw
-                    ? `Noms de personnes encore présents : ${risks.join(', ')}. Retirez-les s'ils ne doivent pas apparaître sur l'offre publique.`
-                    : `Encore présents, à retirer du texte : ${risks.join(', ')}. Ils identifient le client ou sa demande.`}
-                </p>
-              </div>
-            )}
-          </div>
+        </div>
 
-          {/* Figé pendant la publication : la version envoyée au serveur est celle qui a été validée. */}
-          <fieldset disabled={running === 'publishing'} className="min-w-0 m-0 p-0 border-0 space-y-5">
-          <div className="grid gap-6 xl:grid-cols-2">
-            <div className="space-y-4">
-              <Field label="Titre"><input value={draft.title} onChange={e => edit('title', e.target.value)} style={{ ...control, width: '100%' }} /></Field>
-              <div className="grid sm:grid-cols-2 gap-4">
-                <Field label="Entreprise affichée"><input value={draft.companyName} onChange={e => edit('companyName', e.target.value)} placeholder={raw ? 'Nom du client' : 'ex. Grand groupe bancaire'} style={{ ...control, width: '100%' }} /></Field>
-                <Field label="Ville"><input value={draft.location} onChange={e => edit('location', e.target.value)} style={{ ...control, width: '100%' }} /></Field>
-                <Field label="TJM / salaire (€)">
-                  <input type="number" min={0} inputMode="numeric" value={draft.salary ?? ''} onChange={e => edit('salary', e.target.value ? Math.round(Number(e.target.value)) : null)} style={{ ...control, width: '100%' }} />
-                </Field>
-                <Field label="Contrat">
-                  <select value={draft.contractType} onChange={e => edit('contractType', e.target.value as AoContract)} style={{ ...control, width: '100%' }}>
-                    {Object.entries(CONTRACT_LABEL).map(([k, v]) => <option key={k} value={k} style={optionStyle}>{v}</option>)}
-                  </select>
-                </Field>
-                <Field label="Télétravail">
-                  <select value={draft.remote} onChange={e => edit('remote', e.target.value as AoRemote)} style={{ ...control, width: '100%' }}>
-                    {Object.entries(REMOTE_LABEL).map(([k, v]) => <option key={k} value={k} style={optionStyle}>{v}</option>)}
-                  </select>
-                </Field>
-              </div>
-              <Field label="Compétences (séparées par des virgules, 10 maximum)">
-                <input value={skillsText} onChange={e => editSkills(e.target.value)} style={{ ...control, width: '100%' }} />
-              </Field>
-              <Field label="Description (### titre de section, - puce)">
-                <textarea value={draft.description} onChange={e => edit('description', e.target.value)} rows={16}
-                  style={{ ...control, width: '100%', height: 'auto', padding: 12, lineHeight: 1.55 }} />
-              </Field>
-            </div>
-            <PublicationPreviewTabs draft={draft} skills={skillsText} social={preview.social} hiddenNames={preview.hiddenNames} onSocial={editSocial} />
-          </div>
-
-          {/* Jamais publiés : les modifier ne remet pas en cause la relecture de la version. Éditeur dans un panneau à droite. */}
-          {draft.criteria && (
-            <CriteriaDrawer tone="admin" criteria={draft.criteria} source={preview.criteriaSource} notice={preview.criteriaNotice}
-              onChange={criteria => onEdit({ draft: { ...draft, criteria } })}
-              save={saveCriteria && (criteria => saveCriteria(row.$id, criteria))}
-              revise={reviseCriteria && (input => reviseCriteria(row.$id, input))} suggestTitles={actions.suggestTitles}
-              className="rounded-xl p-4" style={{ background: 'var(--admin-panel-raised)', border: '1px solid var(--admin-line)' }} />
-          )}
-
-          <label className="flex items-start gap-3 p-3 rounded-lg cursor-pointer text-sm text-admin-fg" style={{ background: 'var(--admin-panel-raised)', border: '1px solid var(--admin-line)' }}>
-            <input type="checkbox" checked={draft.reviewed} onChange={e => onEdit({ draft: { ...draft, reviewed: e.target.checked } })}
-              className="mt-0.5 h-4 w-4 shrink-0" style={{ accentColor: '#F97316' }} />
-            <span>
-              {raw
-                ? 'J\'ai relu cette version : le client peut y être nommé, elle ne contient ni coordonnée ni nom de personne à taire, et je la valide pour publication.'
-                : 'J\'ai relu cette version : elle ne contient aucun nom de société, aucune référence ni aucune coordonnée, et je la valide pour publication.'}
-            </span>
-          </label>
-          </fieldset>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => onPublish(draft, skillsText)} disabled={busy || !draft.reviewed || !!criteriaProblem}
-              style={{ ...primaryButton, opacity: busy || !draft.reviewed || criteriaProblem ? 0.5 : 1, cursor: busy || !draft.reviewed || criteriaProblem ? 'not-allowed' : 'pointer' }}>
-              {running === 'publishing' ? <Loader2 size={15} className="animate-spin motion-reduce:animate-none" /> : <Send size={15} />}
-              {running === 'publishing' ? 'Publication en cours…' : raw ? 'Publier l\'offre non anonymisée' : 'Publier l\'offre anonymisée'}
-            </button>
-            <button type="button" onClick={onCancel} disabled={busy} style={secondaryButton}>Annuler</button>
-            {!draft.reviewed && !running && <span className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>Cochez la case de relecture pour publier.</span>}
-            {draft.reviewed && criteriaProblem && !running && <span className="text-xs" style={{ color: '#b91c1c' }}>Corrigez les critères de matching pour publier.</span>}
-          </div>
-          <p role="status" aria-live="polite" className="text-xs" style={{ color: 'var(--admin-fg-muted)' }}>
-            {running === 'publishing'
-              ? 'Création de l\'offre, diffusion et recherche de candidats : une minute ou plus. Vous pouvez fermer ce panneau : la ligne indique « Modifications en cours » jusqu\'à la fin.'
-              : publishNote}
-          </p>
-        </section>
-      )}
-
-      {/* Bas de la page : la navigation aussi, pour ne pas avoir à remonter après avoir lu ou publié. */}
-      <div className="pt-3 flex justify-end" style={{ borderTop: '1px solid var(--admin-line)' }}>
-        {navigation}
+        <aside aria-label="L’essentiel de l’AO" className="min-w-0 space-y-4" style={{ flex: '1 1 280px' }}>
+          <AoOfferEssentials row={row} />
+        </aside>
       </div>
     </article>
+  )
+}
+
+/** Boutons de bas d'étape : « Retour » à gauche, l'étape suivante à droite. */
+function StepFooter({ back, next }: { back?: () => void; next?: { label: string; onClick: () => void; disabled?: boolean } }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 pt-1">
+      {back && <button type="button" onClick={back} style={secondaryButton}><ArrowLeft size={15} aria-hidden />Retour</button>}
+      <span className="flex-1" />
+      {next && (
+        <button type="button" onClick={next.onClick} disabled={next.disabled}
+          style={{ ...darkButton, opacity: next.disabled ? 0.5 : 1, cursor: next.disabled ? 'not-allowed' : 'pointer' }}>
+          {next.label}<ArrowRight size={15} aria-hidden />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Réponse à la question de l'étape 2 : elle agit tout de suite. */
+function Choice({ keyHint, label, help, onClick, disabled, selected, icon }: {
+  keyHint: string; label: string; help: string; onClick: () => void; disabled?: boolean; selected?: boolean; icon?: ReactNode
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={!!selected}
+      className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ background: selected ? 'var(--admin-panel-raised)' : 'var(--admin-panel)', border: `${selected ? 2 : 1}px solid ${selected ? 'var(--admin-fg)' : 'var(--admin-line-strong)'}`, color: 'var(--admin-fg)', opacity: disabled ? 0.6 : 1 }}>
+      <kbd className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-[13px] font-semibold"
+        style={selected
+          ? { background: 'var(--admin-fg)', color: 'var(--admin-panel)', fontFamily: 'inherit' }
+          : { border: '1px solid var(--admin-line-strong)', color: 'var(--admin-fg-muted)', fontFamily: 'inherit' }}>{keyHint}</kbd>
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 font-semibold text-[15px]">{icon}{label}</span>
+        <span className="block text-[13px]" style={{ color: 'var(--admin-fg-muted)' }}>{help}</span>
+      </span>
+    </button>
+  )
+}
+
+/** Version à préparer (étape 3) : choisie, en préparation ou à choisir. */
+function ModeCard({ label, help, selected, loading, disabled, onClick }: {
+  label: string; help: string; selected: boolean; loading: boolean; disabled: boolean; onClick: () => void
+}) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onClick} disabled={disabled && !selected}
+      className="flex-1 basis-60 px-4 py-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ background: 'var(--admin-panel)', border: `${selected ? 2 : 1}px solid ${selected ? 'var(--admin-fg)' : 'var(--admin-line-strong)'}`, color: 'var(--admin-fg)', cursor: disabled ? 'default' : 'pointer' }}>
+      <span className="flex items-center gap-2 font-semibold text-[15px]">
+        {loading ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : selected ? <Check size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
+        {label}
+      </span>
+      <span className="block text-[13px]" style={{ color: 'var(--admin-fg-muted)' }}>{help}</span>
+    </button>
+  )
+}
+
+function Notice({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {
+  const Icon = tone === 'danger' ? ShieldAlert : AlertTriangle
+  return (
+    <div className="flex gap-2 text-sm p-3 rounded-lg" style={tone === 'danger' ? dangerBox : warningBox}>
+      <Icon size={16} className="shrink-0 mt-0.5" aria-hidden />
+      <p className="m-0">{children}</p>
+    </div>
+  )
+}
+
+/** Ligne de la liste « Vérifications » : coche verte, ou point d'attention orange. */
+function Check1({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <li className="flex gap-2.5">
+      <span className="shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"
+        style={ok ? { background: 'rgba(4,120,87,0.1)', color: '#047857' } : { background: 'rgba(180,83,9,0.1)', color: '#b45309' }}>
+        {ok ? <Check size={12} strokeWidth={3} aria-label="Vérifié" /> : <span aria-label="À vérifier">!</span>}
+      </span>
+      <span>{children}</span>
+    </li>
+  )
+}
+
+function Chips({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div>
+      <p style={fieldLabel}>{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map(s => <span key={s} className="text-xs px-2 py-1 rounded-md" style={{ background: 'var(--admin-panel-raised)' }}>{s}</span>)}
+      </div>
+    </div>
+  )
+}
+
+/** Titre d'une rubrique de l'offre (maquette) : son numéro dans une pastille, puis son nom. */
+function RubricTitle({ n, htmlFor, children }: { n: number; htmlFor?: string; children: ReactNode }) {
+  const text = <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--admin-fg)' }}>{children}</span>
+  return (
+    <div className="flex items-center gap-2.5 mb-3">
+      <span aria-hidden className="shrink-0 w-[26px] h-[26px] rounded-full flex items-center justify-center text-[13px] font-bold"
+        style={{ background: `${BRAND}1A`, color: '#9a3412' }}>{n}</span>
+      {htmlFor ? <label htmlFor={htmlFor}>{text}</label> : <h3 style={{ margin: 0 }}>{text}</h3>}
+    </div>
+  )
+}
+
+/**
+ * Liste modifiable ligne par ligne (rubriques 3 et 4, autres modalités) : × retire une ligne, « Ajouter une ligne » en
+ * ajoute une vide. Les lignes vides ne sont pas publiées (writeRubrics).
+ */
+function LinesEditor({ items, label, onChange }: { items: string[]; label: string; onChange: (items: string[]) => void }) {
+  return (
+    <div className="space-y-1.5">
+      {items.map((item, i) => (
+        <div key={i} className="flex items-center gap-1.5">
+          {/* Ligne longue (offre telle que reçue : un paragraphe entier) lisible en entier : la zone grandit avec le texte. */}
+          <textarea aria-label={`${label} ${i + 1}`} value={item} onChange={e => onChange(items.map((v, j) => (j === i ? e.target.value : v)))}
+            rows={Math.min(5, Math.max(1, Math.ceil(item.length / 42)))}
+            style={{ ...control, width: '100%', height: 'auto', padding: '8px 12px', lineHeight: 1.45, resize: 'none' }} />
+          <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Retirer la ligne ${i + 1}`}
+            className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg" style={{ color: 'var(--admin-fg-muted)' }}>
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...items, ''])} className="text-[13px] font-semibold py-1.5" style={{ color: '#c2410c' }}>
+        + Ajouter une ligne
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Rubrique 1 : présentation de la société qui recrute, en lecture seule (marque employeur de l'organisation, ou
+ * présentation de Wise Associates). La compléter ouvre sa page dans un nouvel onglet : le brouillon de la version,
+ * gardé par la section AO, serait perdu en la quittant.
+ */
+function PresentationBlock({ presentation, problem }: { presentation: OfferPresentation | null; problem: string | null }) {
+  if (!presentation) {
+    return <p className="text-sm m-0" style={{ color: '#b91c1c' }}>Présentation illisible pour le moment : rechargez la page dans quelques instants.</p>
+  }
+  const edit = (
+    <a href={presentation.editHref} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-semibold underline" style={{ color: '#c2410c' }}>
+      {problem ? 'Compléter la présentation' : 'Modifier la présentation'}<ExternalLink size={12} aria-hidden />
+    </a>
+  )
+  if (problem) {
+    return (
+      <div className="space-y-2">
+        <Notice tone="warning">{problem}</Notice>
+        {edit}
+      </div>
+    )
+  }
+  const initials = presentation.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('')
+  return (
+    <div className="flex gap-3.5 items-start">
+      {presentation.logoUrl
+        // eslint-disable-next-line @next/next/no-img-element -- logo du bucket des logos (isLogoFileUrl), affiché tel quel
+        ? <img src={presentation.logoUrl} alt={`Logo de ${presentation.name}`} className="shrink-0 w-14 h-14 rounded-xl object-contain" style={{ border: '1px solid var(--admin-line)', background: 'var(--admin-panel)' }} />
+        : <span aria-hidden className="shrink-0 w-14 h-14 rounded-xl flex items-center justify-center font-bold" style={{ background: 'var(--admin-fg)', color: 'var(--admin-panel)' }}>{initials || '—'}</span>}
+      <div className="min-w-0">
+        <p className="m-0 font-semibold">{presentation.name}</p>
+        <p className="m-0 mt-1 text-sm whitespace-pre-line" style={{ lineHeight: 1.55 }}>{presentation.about}</p>
+        <div className="mt-2">{edit}</div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Compétences en étiquettes (maquette) : × retire, « Ajouter… » ajoute à Entrée, à la virgule ou en quittant le champ.
+ * Le texte saisi reste la source (séparé par des virgules), comme pour la publication.
+ */
+function SkillsEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const [typed, setTyped] = useState('')
+  const skills = splitSkills(value)
+  const add = () => {
+    if (!typed.trim()) return
+    onChange(addSkill(value, typed))
+    setTyped('')
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {skills.map((s, i) => (
+        <span key={`${s}-${i}`} className="inline-flex items-center gap-0.5 pl-2.5 pr-1 py-1 rounded-full text-[13px] text-admin-fg" style={{ background: 'var(--admin-panel-raised)', border: '1px solid var(--admin-line)' }}>
+          {s}
+          <button type="button" onClick={() => onChange(removeSkill(value, i))} aria-label={`Retirer ${s}`}
+            className="inline-flex items-center justify-center w-5 h-5 rounded-full" style={{ color: 'var(--admin-fg-muted)' }}>
+            <X size={12} aria-hidden />
+          </button>
+        </span>
+      ))}
+      {skills.length < 10 && (
+        <input value={typed} onChange={e => setTyped(e.target.value)} onBlur={add} aria-label="Ajouter une compétence" placeholder="Ajouter…"
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add() } }}
+          className="text-[13px] px-3 rounded-full outline-none" style={{ height: 30, width: 140, background: 'var(--admin-panel)', border: '1px dashed var(--admin-line-strong)', color: 'var(--admin-fg)' }} />
+      )}
+    </div>
   )
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span style={{ ...fieldLabel, display: 'block' }}>{label}</span>
+      <span className="block text-xs mb-1.5" style={{ color: 'var(--admin-fg-muted)' }}>{label}</span>
       {children}
     </label>
   )
 }
 
-type PreviewTab = 'offer' | 'linkedin'
-
-const PREVIEW_TABS: { key: PreviewTab; label: string }[] = [{ key: 'offer', label: 'Offre publique' }, { key: 'linkedin', label: 'Post LinkedIn' }]
-
 /**
  * Ce que la publication mettra en ligne, mis à jour à chaque modification : l'offre publique et le post LinkedIn
- * (ADR 0058), relus et validés ensemble par la case « J'ai relu ».
+ * (ADR 0058), dans deux onglets (demande du 2026-11-26 : côte à côte, ils étaient trop serrés), relus et validés
+ * ensemble par la case « J'ai relu ».
  */
-function PublicationPreviewTabs({ draft, skills, social, hiddenNames, onSocial }: {
+function PublicationPreviews({ draft, skills, social, hiddenNames, onSocial, presentation }: {
   draft: PublicationDraft; skills: string; social: SocialPreview; hiddenNames: string[][]; onSocial: (patch: Partial<SocialEdits>) => void
+  presentation: OfferPresentation | null
 }) {
   const [tab, setTab] = useState<PreviewTab>('offer')
   const tabRefs = useRef<Record<PreviewTab, HTMLButtonElement | null>>({ offer: null, linkedin: null })
-  // Flèches gauche / droite entre les onglets (motif « tabs » de l'ARIA). Touche consommée : sur la page de l'offre,
-  // les mêmes flèches passent à l'offre précédente ou suivante (ao-offer-page.tsx).
-  function onKey(e: KeyboardEvent) {
+  // Flèches gauche / droite entre les onglets (motif « tabs » de l'ARIA). Touche consommée : sur la page de l'offre, les
+  // mêmes flèches passent à l'offre précédente ou suivante (ao-offer-page.tsx ignore une touche déjà traitée).
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
     e.stopPropagation()
@@ -460,29 +831,30 @@ function PublicationPreviewTabs({ draft, skills, social, hiddenNames, onSocial }
     tabRefs.current[next]?.focus()
   }
   return (
-    <div className="min-w-0">
-      <div role="tablist" aria-label="Aperçu de la publication" onKeyDown={onKey} className="flex gap-1 mb-3" style={{ borderBottom: '1px solid var(--admin-line)' }}>
+    <section aria-label="Aperçu de la publication" className="rounded-2xl p-5 min-w-0" style={card}>
+      <div role="tablist" aria-label="Aperçu de la publication" onKeyDown={onKey} className="flex gap-1 mb-4" style={{ borderBottom: '1px solid var(--admin-line)' }}>
         {PREVIEW_TABS.map(t => (
           <button key={t.key} type="button" role="tab" id={`ao-preview-tab-${t.key}`} aria-controls={`ao-preview-panel-${t.key}`}
             aria-selected={tab === t.key} tabIndex={tab === t.key ? 0 : -1} ref={el => { tabRefs.current[t.key] = el }}
             onClick={() => setTab(t.key)}
-            className="px-3 py-2 -mb-px text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              color: tab === t.key ? 'var(--admin-fg)' : 'var(--admin-fg-muted)',
-              borderBottom: `2px solid ${tab === t.key ? BRAND : 'transparent'}`,
-            }}>
+            className="px-3.5 py-2.5 -mb-px text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ color: tab === t.key ? 'var(--admin-fg)' : 'var(--admin-fg-muted)', fontWeight: tab === t.key ? 600 : 500, borderBottom: `2px solid ${tab === t.key ? BRAND : 'transparent'}` }}>
             {t.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`ao-preview-panel-${tab}`} aria-labelledby={`ao-preview-tab-${tab}`}>
+      <div role="tabpanel" id={`ao-preview-panel-${tab}`} aria-labelledby={`ao-preview-tab-${tab}`} className="max-w-3xl">
         {tab === 'offer'
-          ? <PublicationPreviewCard draft={draft} skills={skills} />
+          ? <PublicationPreviewCard draft={draft} skills={skills} presentation={presentation} />
           : <LinkedInPostPreview draft={draft} skills={skills} social={social} hiddenNames={hiddenNames} onSocial={onSocial} />}
       </div>
-    </div>
+    </section>
   )
 }
+
+type PreviewTab = 'offer' | 'linkedin'
+
+const PREVIEW_TABS: { key: PreviewTab; label: string }[] = [{ key: 'offer', label: 'Offre publique' }, { key: 'linkedin', label: 'Post LinkedIn' }]
 
 /**
  * Post LinkedIn tel que la diffusion le publiera : version publiée (mêmes règles que la publication) et même code que la
@@ -543,13 +915,13 @@ function LinkedInPostPreview({ draft, skills, social, hiddenNames, onSocial }: {
 }
 
 /** Aperçu de l'offre telle qu'elle sera publiée, mis à jour à chaque modification : c'est ce qui est relu et validé. */
-function PublicationPreviewCard({ draft, skills }: { draft: PublicationDraft; skills: string }) {
+function PublicationPreviewCard({ draft, skills, presentation }: { draft: PublicationDraft; skills: string; presentation: OfferPresentation | null }) {
   const tags = splitSkills(skills)
   const facts = [CONTRACT_LABEL[draft.contractType], REMOTE_LABEL[draft.remote], draft.salary ? formatAmount(draft.salary, draft.contractType) : '']
     .filter(Boolean)
   return (
     <div>
-      <article className="rounded-xl p-5 space-y-4" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-line)' }}>
+      <article aria-label="Offre publique" className="space-y-4">
         <header className="space-y-1">
           <h4 className="text-lg font-bold text-admin-fg" style={{ textWrap: 'balance' }}>{draft.title || 'Titre de l’offre'}</h4>
           <p className="text-sm" style={{ color: 'var(--admin-fg-muted)' }}>{[draft.companyName, draft.location].filter(Boolean).join(' · ')}</p>
@@ -564,6 +936,14 @@ function PublicationPreviewCard({ draft, skills }: { draft: PublicationDraft; sk
             {tags.map(t => <span key={t} className="text-xs px-2 py-1 rounded-md text-admin-fg" style={{ background: 'var(--admin-panel)', border: '1px solid var(--admin-line)' }}>{t}</span>)}
           </div>
         )}
+        {/* Rubrique 1 : montrée ici (décision du 2026-11-26), publiée sur l'offre et le post avec la tranche 3 (ADR 0083). */}
+        {presentation && (
+          <section className="pt-4 space-y-1" style={{ borderTop: '1px solid var(--admin-line)' }}>
+            <h5 className="m-0 text-sm font-semibold text-admin-fg">Présentation de la société</h5>
+            <p className="m-0 text-sm whitespace-pre-line" style={{ lineHeight: 1.55 }}>{presentation.about}</p>
+            <p className="m-0 text-xs" style={{ color: 'var(--admin-fg-muted)' }}>Pas encore affichée sur l’offre publique : elle le sera avec la prochaine version.</p>
+          </section>
+        )}
         <div className="pt-4" style={{ borderTop: '1px solid var(--admin-line)' }}>
           <AoDescription text={draft.description} />
         </div>
@@ -572,9 +952,11 @@ function PublicationPreviewCard({ draft, skills }: { draft: PublicationDraft; sk
   )
 }
 
+const contactLink = 'inline-flex items-center gap-1.5 hover:underline break-all'
+
 /**
- * Interlocuteur du client lu dans l'e-mail (nom, fonction, e-mail, téléphone) et lien vers l'annonce d'origine. Sans
- * contact lu (offre plus ancienne, tableau joint), l'expéditeur de l'e-mail d'origine, signalé comme tel.
+ * Interlocuteur du client lu dans l'e-mail (nom, fonction, e-mail, téléphone). Sans contact lu (offre plus ancienne,
+ * tableau joint), l'expéditeur de l'e-mail d'origine, signalé comme tel.
  */
 function ClientContact({ row, proposal }: { row: AoOfferRow; proposal?: ClientEmailProposal }) {
   // Veille : l'expéditeur est notre scanner, pas le client.
@@ -582,40 +964,44 @@ function ClientContact({ row, proposal }: { row: AoOfferRow; proposal?: ClientEm
     ? { name: row.senderName, role: '', email: row.senderAddress, phone: '' }
     : null
   const contact = row.contact ?? fallback
-  if (!contact && !row.sourceUrl) return null
-  const link = 'inline-flex items-center gap-1.5 hover:underline break-all'
   return (
-    <section className="grid sm:grid-cols-2 gap-4">
-      {contact && (
-        <div>
-          <p style={fieldLabel}>Contact client{fallback ? ' (expéditeur de l’e-mail)' : ''}</p>
+    <section className="rounded-2xl p-5 min-w-0" style={card}>
+      <h3 style={cardTitle}>Interlocuteur du client</h3>
+      <p className="text-xs m-0 mb-3" style={{ color: 'var(--admin-fg-muted)' }}>{fallback ? 'Expéditeur de l’e-mail · interne, jamais publié' : 'Interne, jamais publié'}</p>
+      {contact
+        ? (
           <div className="text-sm space-y-0.5">
-            {(contact.name || contact.role) && <p>{[contact.name, contact.role].filter(Boolean).join(' · ')}</p>}
+            {contact.name && <p className="m-0 font-semibold">{contact.name}</p>}
+            {contact.role && <p className="m-0" style={{ color: 'var(--admin-fg-muted)' }}>{contact.role}</p>}
             {/* Lien seulement pour une adresse simple : une adresse avec « ? » ou « % » pourrait ajouter un destinataire caché. */}
             {contact.email && (PLAIN_EMAIL.test(contact.email)
-              ? <p><ClientEmailLink email={contact.email} name={contact.name} proposal={proposal} /></p>
-              : <p className="break-all">{contact.email}</p>)}
-            {contact.phone && <p><a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className={link}><Phone size={13} aria-hidden className="shrink-0" />{contact.phone}</a></p>}
+              ? <p className="m-0 pt-1"><ClientEmailLink email={contact.email} name={contact.name} proposal={proposal} /></p>
+              : <p className="m-0 pt-1 break-all">{contact.email}</p>)}
+            {contact.phone && <p className="m-0"><a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className={contactLink}><Phone size={13} aria-hidden className="shrink-0" />{contact.phone}</a></p>}
           </div>
-        </div>
-      )}
-      {row.sourceUrl && (
-        <div>
-          <p style={fieldLabel}>Annonce d’origine</p>
-          <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className={`${link} text-sm`} title={row.sourceUrl}>
-            <ExternalLink size={13} aria-hidden className="shrink-0" />{hostOf(row.sourceUrl)}
-          </a>
-          {/* Lecture de l'annonce par le serveur (ADR 0031) : ce qui a été complété, à vérifier avant de publier, ou pourquoi
-              elle n'a pas été lue. Orange : des champs de l'offre ne viennent pas de l'e-mail. */}
-          {row.pageFill && (
-            <p className="mt-1.5 text-xs" style={{ color: row.pageFill.status === 'filled' ? '#b45309' : 'var(--admin-fg-muted)' }}
-              title={`Le ${formatDay(row.pageFill.at)}`}>
-              {pageFillText(row.pageFill)}
-            </p>
-          )}
-        </div>
-      )}
+        )
+        : <p className="text-sm m-0" style={{ color: 'var(--admin-fg-muted)' }}>Aucun interlocuteur lu dans l’e-mail.</p>}
     </section>
+  )
+}
+
+/** Annonce d'origine de l'AO (lien) et ce que sa lecture par le serveur a complété (ADR 0031). */
+function SourcePage({ row }: { row: AoOfferRow }) {
+  if (!row.sourceUrl) return null
+  return (
+    <div className="mt-3">
+      <a href={row.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className={`${contactLink} text-sm font-medium`} title={row.sourceUrl}>
+        <ExternalLink size={13} aria-hidden className="shrink-0" />Annonce d’origine · {hostOf(row.sourceUrl)}
+      </a>
+      {/* Ce qui a été complété, à vérifier avant de publier, ou pourquoi elle n'a pas été lue. Orange : des champs de
+          l'offre ne viennent pas de l'e-mail. */}
+      {row.pageFill && (
+        <p className="m-0 mt-1 text-xs" style={{ color: row.pageFill.status === 'filled' ? '#b45309' : 'var(--admin-fg-muted)' }}
+          title={`Le ${formatDay(row.pageFill.at)}`}>
+          {pageFillText(row.pageFill)}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -670,7 +1056,7 @@ function Originals({ emailId, attachments, originalApi }: { emailId: string; att
   }
   return (
     <section>
-      <p style={fieldLabel}>Originaux (relus dans la boîte de réception)</p>
+      <p className="text-xs m-0 mb-2" style={{ color: 'var(--admin-fg-muted)' }}>Relus dans la boîte de réception à chaque ouverture.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => { setViewing(v => !v); setViewLoaded(false) }} aria-expanded={viewing} aria-controls="ao-original-view"
           style={{ ...secondaryButton, fontSize: 13 }}>
@@ -775,7 +1161,7 @@ function Sourcing({ offerId, sourcing, version, onComputingChange, stopRef }: {
   return (
     <section id="ao-offer-sourcing" className="scroll-mt-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <p style={{ ...fieldLabel, marginBottom: 0 }}>Sourcing : meilleurs candidats</p>
+        <h3 style={cardTitle}>Candidats déjà disponibles</h3>
         <div className="flex items-center gap-2">
           <button type="button" onClick={run} disabled={pending || computing} style={{ ...secondaryButton, fontSize: 13, opacity: pending ? 0.6 : 1 }}>
             {computing ? <Loader2 size={14} className="animate-spin" /> : <Users size={14} />}

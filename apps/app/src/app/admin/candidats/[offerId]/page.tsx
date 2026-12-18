@@ -7,6 +7,8 @@ import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platf
 import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import { loadAoTracking } from '@/lib/ao/tracking-store'
+import { loadOfferPresentation } from '@/lib/ao/offer-presentation'
+import type { OfferPresentation } from '@/lib/ao/offer-rubrics'
 import { Banner } from '@/components/ao/ao-banner'
 import { AoOfferPage } from '@/components/ao/ao-offer-page'
 import { aoOfferSourcing, reviseAoCriteria, saveAoCriteria, setAoOfferStatus, stopAoPublicationTasks, suggestAoTitles } from '../actions'
@@ -50,9 +52,17 @@ export default async function AdminAoOfferPage({ params, searchParams }: {
     console.error('AO Offers: suivi de la publication illisible', offerId, err instanceof Error ? err.message : err)
     trackingError = 'Suivi de la publication indisponible (offre en ligne, LinkedIn, sourcing) : la lecture en cause est dans les journaux du serveur.'
   }
+  // Rubrique 1 (ADR 0083) : présentation de Wise Associates, au nom de laquelle la plateforme publie.
+  let presentation: OfferPresentation | null = null
+  try {
+    presentation = await loadOfferPresentation(PLATFORM_TENANT_ID)
+  } catch (err) {
+    console.error('AO: présentation de la plateforme illisible', err instanceof Error ? err.message : err)
+  }
   return (
     <AoOfferPage
       titleInAdminBar
+      presentation={presentation}
       row={row}
       tracking={tracking}
       trackingError={trackingError}

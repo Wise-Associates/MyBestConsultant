@@ -1,4 +1,4 @@
-import { Query } from 'node-appwrite'
+import { AppwriteException, Query } from 'node-appwrite'
 import { createAdminClient } from './client'
 import { DB_ID, COLLECTIONS } from './config'
 import { parseBrand, type BrandProfile } from '../brand'
@@ -29,6 +29,20 @@ export async function getBrandByTenantId(tenantId: string): Promise<EmployerBran
     return docToBrand(await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId) as unknown as Record<string, unknown>)
   } catch {
     return null
+  }
+}
+
+/**
+ * Comme getBrandByTenantId, mais une erreur de lecture est levée : seule une organisation absente donne null. Pour
+ * une décision (publication refusée sans présentation, ADR 0083), une panne ne doit pas passer pour une absence.
+ */
+export async function readBrandByTenantId(tenantId: string): Promise<EmployerBrand | null> {
+  try {
+    const { databases } = createAdminClient()
+    return docToBrand(await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId) as unknown as Record<string, unknown>)
+  } catch (err) {
+    if (err instanceof AppwriteException && err.code === 404) return null
+    throw err
   }
 }
 

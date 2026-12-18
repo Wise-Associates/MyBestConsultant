@@ -16,6 +16,20 @@ export const publicJobIdOf = (offerId: string) => `ao${offerId}`
 /** Compétences saisies (séparées par des virgules) : 10 au plus, comme l'offre publique. */
 export const splitSkills = (text: string) => text.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10)
 
+/**
+ * Étiquettes de compétences de l'étape « Rédiger » (ADR 0083) : ajoute une compétence au texte saisi, sans doublon (à
+ * la casse près) ni au-delà de 10 ; une virgule la couperait en deux, elle devient un espace.
+ */
+export function addSkill(text: string, skill: string): string {
+  const name = skill.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()
+  const skills = splitSkills(text)
+  if (!name || skills.length >= 10 || skills.some(s => s.toLowerCase() === name.toLowerCase())) return skills.join(', ')
+  return [...skills, name].join(', ')
+}
+
+/** Retire la compétence de rang `index` du texte saisi. */
+export const removeSkill = (text: string, index: number) => splitSkills(text).filter((_, i) => i !== index).join(', ')
+
 /** Refus du quota des textes du post (recruteurs) : phrase de « Textes du post préparés sans IA (…) ». */
 export const SOCIAL_AI_QUOTA_MESSAGE = {
   organisation: (limit: number) => `limite de ${limit} rédactions de posts par l'IA par jour atteinte pour votre organisation`,

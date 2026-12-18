@@ -2,7 +2,8 @@ import { parseModelJson } from '@/lib/ai/model-json'
 import { z } from 'zod'
 import { STANDARD_DAILY_QUOTAS } from '@mbc/core/plans'
 import { words } from './name-match'
-import type { AoOfferFields } from './types'
+import type { AoEngagement, AoOfferFields } from './types'
+import { EMPTY_RUBRICS, TERM_LABELS, writeRubrics } from './offer-rubrics'
 
 // Version publiée d'une offre AO rédigée par l'IA (« Préparer la publication », ADR 0013) : anonyme (ni client, ni
 // entité, ni projet, ni référence : chacun décrit de façon générique), courte et structurée comme les publications sur
@@ -111,26 +112,30 @@ export function parsePublicationCopy(raw: string): PublicationCopy | null {
  * Modalités de la version publiée, écrites par le code à partir des champs lus dans l'e-mail (ADR 0060) : l'IA en
  * inventait une durée ou un démarrage dans la moitié des AO qui n'en donnaient pas. Champ vide : pas de ligne.
  */
-export function modalityLines(offer: Pick<AoOfferFields, 'duration' | 'startDate' | 'experience'>): string[] {
+export function modalityLines(offer: Pick<AoOfferFields, 'duration' | 'startDate' | 'experience'> & { engagement?: AoEngagement }): string[] {
   const one = (text: string) => text.replace(/\s+/g, ' ').trim()
+  // Ordre et libellés de la rubrique « Objet et modalités » (offer-rubrics.ts, maquette du 2026-11-25).
+  const engagement = offer.engagement === 'assistance' ? 'Assistance technique' : offer.engagement === 'forfait' ? 'Forfait' : ''
   return [
-    one(offer.duration) && `Durée : ${one(offer.duration)}`,
-    one(offer.startDate) && `Démarrage : ${one(offer.startDate)}`,
-    one(offer.experience) && `Expérience : ${one(offer.experience)}`,
+    one(offer.startDate) && `${TERM_LABELS.start} : ${one(offer.startDate)}`,
+    one(offer.duration) && `${TERM_LABELS.duration} : ${one(offer.duration)}`,
+    engagement && `${TERM_LABELS.engagement} : ${engagement}`,
+    one(offer.experience) && `${TERM_LABELS.experience} : ${one(offer.experience)}`,
   ].filter((line): line is string => Boolean(line))
 }
 
 /**
  * Description publiée : format lu par la page publique (JobDescription) et par la rédaction des publications sociales.
- * `modalities` : modalityLines de l'offre.
+ * Rubriques 2 à 5 de l'offre (ADR 0083) : contexte, tâches et livrables, profil attendu, objet et modalités. L'accroche
+ * de l'IA n'est plus écrite (la maquette n'en a pas ; décision du 2026-11-26). `modalities` : modalityLines de l'offre.
  */
 export function descriptionFromCopy(copy: PublicationCopy, modalities: string[] = []): string {
-  const section = (title: string, items: string[]) => (items.length ? [`### ${title}`, ...items.map(i => `- ${i}`)].join('\n') : '')
-  // « Le contexte » : un paragraphe, avant les missions (lu comme le contexte par description-sections.ts).
-  const context = copy.context ? `### Le contexte\n${copy.context}` : ''
-  return [copy.tagline, context, section('Au programme', copy.missions), section('Profil recherché', copy.profile), section('Modalités', modalities)]
-    .filter(Boolean)
-    .join('\n\n')
+  const rubrics = structuredClone(EMPTY_RUBRICS)
+  rubrics.context = copy.context
+  rubrics.tasks = copy.missions
+  rubrics.profile = copy.profile
+  rubrics.terms.other = modalities
+  return writeRubrics(rubrics)
 }
 
 /** Sigles de directions et de fonctions génériques, qui ne désignent aucune entreprise : gardés tels quels (ADR 0060). */
