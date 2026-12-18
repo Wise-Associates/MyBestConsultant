@@ -21,13 +21,14 @@ const LEAD_LABEL = /^([^:]{2,40}?)\s*:\s+(.+)$/
 export function AoDescription({ text }: { text: string }) {
   const sections = parseDescription(text)
   if (sections.length === 0) return <p className="text-sm" style={{ color: 'var(--admin-fg-muted)' }}>—</p>
-  return <div className="space-y-4">{sections.map((s, i) => <Section key={i} section={s} />)}</div>
+  // Missions et profil se suivent : côte à côte dès que la place le permet, les autres sections sur toute la largeur.
+  return <div className="flex flex-wrap gap-4">{sections.map((s, i) => <Section key={i} section={s} />)}</div>
 }
 
 function Section({ section }: { section: DescriptionSection }) {
   const { icon: Icon, highlight, card } = SECTION_UI[section.kind]
   return (
-    <div className={card ? 'rounded-xl p-4 space-y-2.5' : 'space-y-2.5'} style={card}>
+    <div className={card ? 'min-w-0 flex-[1_1_28rem] rounded-xl p-4 space-y-2.5' : 'min-w-0 basis-full space-y-2.5'} style={card}>
       {section.title && (
         // Taille en ligne : la règle globale `h3` (globals.css, hors couche) l'emporte sur `text-sm`.
         <h3 className="flex items-center gap-2 text-admin-fg" style={{ fontSize: 15, fontWeight: 600 }}>
@@ -43,7 +44,7 @@ function Section({ section }: { section: DescriptionSection }) {
 function Block({ block, highlight }: { block: DescriptionBlock; highlight: boolean }) {
   const color = highlight ? 'var(--admin-fg)' : 'var(--admin-fg-muted)'
   if (block.type === 'paragraph') {
-    return <p className="text-sm leading-relaxed" style={{ color, maxWidth: '75ch' }}><Inline text={block.text} /></p>
+    return <p className="text-sm leading-relaxed" style={{ color, maxWidth: '56rem' }}><Inline text={block.text} /></p>
   }
   return (
     <ul className="space-y-1.5">

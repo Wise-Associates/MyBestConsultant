@@ -383,7 +383,7 @@ export function AoListSkeleton() {
 export function AoOfferSkeleton() {
   return (
     <SkeletonRegion label="Chargement de l’appel d’offres…" className="admin-light min-h-full px-4 sm:px-8 pb-8">
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-[1920px] space-y-6">
         <div className="-mx-4 sm:-mx-8 px-4 sm:px-8 py-3 flex items-center justify-between gap-3" style={{ borderBottom: '1px solid var(--admin-line)' }}>
           <Skeleton tone="admin" className="h-6 w-20" />
           <div className="flex items-center gap-2">

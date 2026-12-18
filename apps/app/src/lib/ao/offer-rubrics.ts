@@ -163,12 +163,12 @@ export interface OfferPresentation {
 export const PRESENTATION_MIN_CHARS = PUBLISH_MIN_ABOUT
 
 /**
- * Raison de refuser la publication faute de présentation (décision du 2026-11-26 : bloquer et demander de la remplir),
- * ou null. Le logo est facultatif.
+ * Avertissement si la présentation manque, ou null. Elle ne bloque pas la publication (décision du 2026-12-18, qui
+ * remplace celle du 2026-11-26) : elle n'est pas encore affichée sur l'offre publique. Le logo est facultatif.
  */
 export function presentationProblem(p: Pick<OfferPresentation, 'about' | 'platform'>): string | null {
   if (one(p.about).length >= PRESENTATION_MIN_CHARS) return null
   return p.platform
-    ? 'Complétez la présentation de Wise Associates (Réseaux sociaux) avant de publier.'
-    : `Complétez la présentation de votre organisation (marque employeur, « À propos », ${PRESENTATION_MIN_CHARS} caractères au moins) avant de publier.`
+    ? 'La présentation de Wise Associates (Réseaux sociaux) est à compléter. Vous pouvez publier sans elle.'
+    : `La présentation de votre organisation est à compléter (marque employeur, « À propos », ${PRESENTATION_MIN_CHARS} caractères au moins). Vous pouvez publier sans elle.`
 }

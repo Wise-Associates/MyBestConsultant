@@ -34,7 +34,7 @@ export async function getBrandByTenantId(tenantId: string): Promise<EmployerBran
 
 /**
  * Comme getBrandByTenantId, mais une erreur de lecture est levée : seule une organisation absente donne null. Pour
- * une décision (publication refusée sans présentation, ADR 0083), une panne ne doit pas passer pour une absence.
+ * signaler une présentation manquante (ADR 0083), une panne ne doit pas passer pour une absence.
  */
 export async function readBrandByTenantId(tenantId: string): Promise<EmployerBrand | null> {
   try {

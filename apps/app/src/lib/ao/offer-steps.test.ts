@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { AO_STEPS, SUMMARY_MAX, canOpenStep, clientNeedSummary, initialStep, stepResult, type AoStep, type AoStepState } from './offer-steps'
+import { AO_STEPS, SUMMARY_MAX, canOpenStep, clientNeedSummary, initialStep, stepFromParam, stepResult, type AoStep, type AoStepState } from './offer-steps'
 
 // Page d'un appel d'offres en 5 étapes (ADR 0083).
 
@@ -22,6 +22,11 @@ describe('page d’un AO en étapes', () => {
     assert.equal(initialStep({ ...drafted, reviewed: true }), 4)
     assert.equal(initialStep({ ...drafted, reviewed: true, running: 'publishing' }), 4)
     assert.equal(initialStep(published), 5)
+  })
+
+  it('relit l’étape gardée dans l’adresse', () => {
+    assert.deepEqual(['1', '4', '5'].map(stepFromParam), [1, 4, 5])
+    assert.deepEqual([null, '', '0', '6', '3.0', 'trois'].map(stepFromParam), [null, null, null, null, null, null])
   })
 
   it('n’ouvre vérifier qu’avec une version, et le suivi qu’une fois publiée', () => {
