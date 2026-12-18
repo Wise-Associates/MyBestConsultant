@@ -109,3 +109,6 @@ changé (0063 a été pris entre-temps par l'affinage du 3B). Ce que `main` avai
   modifications, relecture, critères) dans le `sessionStorage` de l'onglet (`draft-storage.ts`, testé) : plus de rédaction
   à refaire ni de quota consommé. Un jour au plus, effacée à la publication, à l'abandon et à la déconnexion
   (`ao-draft-cleanup.tsx`). Une rédaction par l'IA encore en cours au moment du rechargement est perdue.
+- **Titres des étapes** (demande du 2026-12-18) : « Importer l'AO », « Qualifier l'AO », « Préparer l'offre », « Publier
+  l'offre », « Suivre l'offre », au lieu de « Lire l'AO », « Décider », « Rédiger », « Vérifier », « Publier et suivre » (noms
+  gardés plus haut). Contenu et ordre inchangés : seul le bouton « Publier l'offre » de l'étape 4 publie.

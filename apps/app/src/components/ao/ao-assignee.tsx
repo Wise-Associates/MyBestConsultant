@@ -47,7 +47,7 @@ export function AoAssignee({ recruiters, assigneeId, published, assign }: Props)
     })
   }
 
-  // Dans la carte « Qui s'en occupe ? » de l'étape « Décider » (ADR 0083) : sans cadre propre.
+  // Dans la carte « Qui s'en occupe ? » de l'étape 2 (ADR 0083) : sans cadre propre.
   return (
     <div className="space-y-1.5">
       <label htmlFor="ao-assignee" className="block text-xs" style={{ color: 'var(--admin-fg-muted)' }}>Recruteur</label>

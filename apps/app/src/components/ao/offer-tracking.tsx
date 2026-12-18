@@ -86,7 +86,7 @@ export function TrackingLegend() {
 }
 
 /**
- * Étape « Publier et suivre » de la page d'une offre (ADR 0083) : offre en ligne, LinkedIn et sourcing l'un sous
+ * Étape 5 de la page d'une offre (ADR 0083) : offre en ligne, LinkedIn et sourcing l'un sous
  * l'autre, chacun avec son état et, quand il existe, le lien vers son résultat (`social` : page où relancer une diffusion
  * en échec ou sans confirmation). La validation, déjà faite, n'y est pas répétée.
  */
