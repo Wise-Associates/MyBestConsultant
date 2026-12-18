@@ -11,7 +11,7 @@ const ALL: AoStep[] = [1, 2, 3, 4, 5]
 
 describe('page d’un AO en étapes', () => {
   it('a cinq étapes, dans l’ordre de la maquette', () => {
-    assert.deepEqual(AO_STEPS.map(s => s.label), ['Lire l’AO', 'Décider', 'Rédiger', 'Vérifier', 'Publier et suivre'])
+    assert.deepEqual(AO_STEPS.map(s => s.label), ['Importer l’AO', 'Qualifier l’AO', 'Préparer l’offre', 'Publier l’offre', 'Suivre l’offre'])
   })
 
   it('s’ouvre là où en est l’offre', () => {
@@ -42,11 +42,11 @@ describe('page d’un AO en étapes', () => {
   it('montre le résultat des étapes faites', () => {
     const results = (s: AoStepState, current: AoStep) => ALL.map(step => stepResult(step, s, current))
     assert.deepEqual(results(fresh, 1), [null, null, null, null, null])
-    assert.deepEqual(results(fresh, 2), ['Lu', null, null, null, null])
-    assert.deepEqual(results({ ...fresh, status: 'ignored' }, 2), ['Lu', 'Ignoré', null, null, null])
-    assert.deepEqual(results(drafted, 3), ['Lu', 'Publier', 'Anonymisée', null, null])
-    assert.deepEqual(results({ ...drafted, anonymized: false, reviewed: true }, 4), ['Lu', 'Publier', 'Telle que reçue', 'Relue', null])
-    assert.deepEqual(results(published, 5), ['Lu', 'Publier', null, null, 'Publiée'])
+    assert.deepEqual(results(fresh, 2), ['Importé', null, null, null, null])
+    assert.deepEqual(results({ ...fresh, status: 'ignored' }, 2), ['Importé', 'Ignoré', null, null, null])
+    assert.deepEqual(results(drafted, 3), ['Importé', 'Publier', 'Anonymisée', null, null])
+    assert.deepEqual(results({ ...drafted, anonymized: false, reviewed: true }, 4), ['Importé', 'Publier', 'Telle que reçue', 'Relue', null])
+    assert.deepEqual(results(published, 5), ['Importé', 'Publier', null, null, 'Publiée'])
   })
 })
 

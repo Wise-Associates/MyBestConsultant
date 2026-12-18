@@ -39,7 +39,7 @@ interface Props {
   titleInAdminBar?: boolean
   /** Rubrique 1 : présentation de la société qui recrute (offer-presentation.ts) ; null si elle n'a pas pu être lue. */
   presentation: OfferPresentation | null
-  /** Bloc propre à l'espace, à l'étape « Décider » (recruteur affecté, côté recruteur). */
+  /** Bloc propre à l'espace, à l'étape 2 (recruteur affecté, côté recruteur). */
   assignment?: ReactNode
 }
 

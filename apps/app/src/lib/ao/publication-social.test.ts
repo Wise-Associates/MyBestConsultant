@@ -186,7 +186,7 @@ describe('ouverture au nom de l’organisation qui publie (demande de David)', (
   })
 })
 
-describe('étiquettes de compétences de l’étape « Rédiger » (ADR 0083)', () => {
+describe('étiquettes de compétences de l’étape 3 (ADR 0083)', () => {
   it('ajoute une compétence sans doublon ni au-delà de 10', () => {
     assert.equal(addSkill('Java, Spring Boot', ' Kafka '), 'Java, Spring Boot, Kafka')
     assert.equal(addSkill('Java, Spring Boot', 'java'), 'Java, Spring Boot')

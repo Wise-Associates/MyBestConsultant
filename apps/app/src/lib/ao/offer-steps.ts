@@ -9,11 +9,11 @@ import { parseDescription, stripInline } from '@/lib/description-sections'
 export type AoStep = 1 | 2 | 3 | 4 | 5
 
 export const AO_STEPS: readonly { step: AoStep; label: string; hint: string }[] = [
-  { step: 1, label: 'Lire l’AO', hint: 'Ce que demande le client' },
-  { step: 2, label: 'Décider', hint: 'Publier, qui s’en occupe' },
-  { step: 3, label: 'Rédiger', hint: 'La version à publier' },
-  { step: 4, label: 'Vérifier', hint: 'Aperçu avant publication' },
-  { step: 5, label: 'Publier et suivre', hint: 'Offre, LinkedIn, candidats' },
+  { step: 1, label: 'Importer l’AO', hint: 'Ce que demande le client' },
+  { step: 2, label: 'Qualifier l’AO', hint: 'Publier ou non, qui s’en occupe' },
+  { step: 3, label: 'Préparer l’offre', hint: 'La version à publier' },
+  { step: 4, label: 'Publier l’offre', hint: 'Relire, puis publier' },
+  { step: 5, label: 'Suivre l’offre', hint: 'Offre, LinkedIn, candidats' },
 ]
 
 /** Ce que la page sait de l'offre pour choisir ses étapes. */
@@ -76,7 +76,7 @@ export function stepFromParam(value: string | null): AoStep | null {
 export function stepResult(step: AoStep, s: AoStepState, current: AoStep): string | null {
   switch (step) {
     case 1:
-      return current > 1 || s.published || s.hasDraft || s.running || s.status === 'ignored' ? 'Lu' : null
+      return current > 1 || s.published || s.hasDraft || s.running || s.status === 'ignored' ? 'Importé' : null
     case 2:
       if (s.published) return 'Publier'
       if (s.status === 'ignored') return 'Ignoré'

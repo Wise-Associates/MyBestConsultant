@@ -17,7 +17,7 @@ export const publicJobIdOf = (offerId: string) => `ao${offerId}`
 export const splitSkills = (text: string) => text.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10)
 
 /**
- * Étiquettes de compétences de l'étape « Rédiger » (ADR 0083) : ajoute une compétence au texte saisi, sans doublon (à
+ * Étiquettes de compétences de l'étape 3 (ADR 0083) : ajoute une compétence au texte saisi, sans doublon (à
  * la casse près) ni au-delà de 10 ; une virgule la couperait en deux, elle devient un espace.
  */
 export function addSkill(text: string, skill: string): string {

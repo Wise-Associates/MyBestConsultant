@@ -48,7 +48,7 @@ interface Props {
    * l'on passe à une autre offre ou revient à la liste, et la page rouverte les retrouve.
    */
   publication: OfferPublication
-  /** Version gardée dans l'onglet relue ; avant (tout début de l'affichage), l'étape « Vérifier » l'attend. */
+  /** Version gardée dans l'onglet relue ; avant (tout début de l'affichage), l'étape 4 l'attend. */
   draftsRestored: boolean
   /** anonymized : version anonymisée par l'IA ; raw : offre telle que reçue (à relire). */
   onPrepare: (mode: PublicationMode) => void
@@ -62,7 +62,7 @@ interface Props {
   /** Offre suivante de la liste filtrée (« Plus tard », fin du parcours), sinon la liste. */
   nextHref: string | null
   listHref: string
-  /** Bloc propre à l'espace, à l'étape « Décider » (recruteur affecté, côté recruteur). */
+  /** Bloc propre à l'espace, à l'étape 2 (recruteur affecté, côté recruteur). */
   assignment?: ReactNode
   /** Rubrique 1 : présentation de la société qui recrute ; null si elle n'a pas pu être lue. */
   presentation: OfferPresentation | null
@@ -110,7 +110,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   const raw = draft?.anonymized === false
   const preparingRaw = running === 'preparing' && publication.mode === 'raw'
   const [statusError, setStatusError] = useState('')
-  // « Tout arrêter » : recherche de candidats en cours (étape Décider), arrêt des tâches d'arrière-plan, compte rendu.
+  // « Tout arrêter » : recherche de candidats en cours (étape 2), arrêt des tâches d'arrière-plan, compte rendu.
   const [sourcingComputing, setSourcingComputing] = useState(false)
   const stopSourcing = useRef<(() => void) | null>(null)
   const [stopping, setStopping] = useState(false)
@@ -128,8 +128,8 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   // l'opération en cours, pas encore le lien vers une offre qui n'existe peut-être pas.
   const published = running !== 'publishing' && (row.status === 'published' || jobId !== null)
 
-  // Étapes : celle choisie si elle reste ouverte (une version abandonnée ferme « Vérifier », une publication terminée
-  // ferme « Rédiger » et « Vérifier »), sinon celle où en est l'offre.
+  // Étapes : celle choisie si elle reste ouverte (une version abandonnée ferme l'étape 4, une publication terminée
+  // ferme les étapes 3 et 4), sinon celle où en est l'offre.
   const stepState: AoStepState = {
     status: row.status, published, running, hasDraft: draft !== null, reviewed: !!draft?.reviewed,
     anonymized: draft ? draft.anonymized !== false : null,
@@ -258,7 +258,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
   const errorBox = error && <p role="alert" className="text-sm m-0 p-3 rounded-lg" style={dangerBox}>{error}</p>
   // Étapes dont le bouton est en bas : l'erreur s'affiche à côté de lui, pas en haut de la page, hors de l'écran.
   const errorNearButton = (step === 2 && !published) || (step === 4 && draft !== null && preview !== null)
-  // Candidats disponibles : à l'étape « Décider », puis avec le suivi une fois l'offre publiée.
+  // Candidats disponibles : à l'étape 2, puis avec le suivi une fois l'offre publiée.
   const showSourcing = !!actions.sourcing && step === (published ? 5 : 2)
   const showAssignment = !!assignment && step === 2
 
@@ -353,7 +353,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                 <summary className="cursor-pointer font-semibold text-sm">Texte complet de l’AO</summary>
                 <div className="mt-4"><AoDescription text={row.description} /></div>
               </details>
-              <StepFooter next={{ label: 'Continuer : décider', onClick: () => goTo(2) }} />
+              <StepFooter next={{ label: 'Continuer : qualifier l’AO', onClick: () => goTo(2) }} />
             </>
           )}
 
@@ -425,7 +425,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
             <>
               {errorNearButton && errorBox}
               <StepFooter back={() => goTo(1)} next={published ? { label: 'Voir le suivi', onClick: () => goTo(5) } : {
-                label: decision === 'publish' ? 'Continuer : rédiger'
+                label: decision === 'publish' ? 'Continuer : préparer l’offre'
                   : decision === 'later' ? (nextHref ? 'Garder à valider et passer au suivant' : 'Garder à valider')
                   : row.status === 'ignored' ? 'Remettre à valider' : 'Ignorer cet AO',
                 onClick: () => decide(decision),
@@ -588,7 +588,7 @@ export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishN
                   </fieldset>
                 </>
               )}
-              <StepFooter back={() => goTo(2)} next={{ label: 'Continuer : vérifier', onClick: () => goTo(4), disabled: !draft || running === 'preparing' }} />
+              <StepFooter back={() => goTo(2)} next={{ label: 'Continuer : publier l’offre', onClick: () => goTo(4), disabled: !draft || running === 'preparing' }} />
             </>
           )}
 

@@ -28,7 +28,7 @@ export interface OfferPublication {
   /** Compétences telles que saisies (séparées par des virgules), découpées à la publication. */
   skillsText: string
   /**
-   * Rubriques 2 à 5 telles que saisies à l'étape « Rédiger » (ADR 0083) : lues une fois dans la version préparée, puis
+   * Rubriques 2 à 5 telles que saisies à l'étape 3 (ADR 0083) : lues une fois dans la version préparée, puis
    * réécrites dans sa description à chaque modification (offer-rubrics.ts).
    */
   rubrics: OfferRubrics | null
