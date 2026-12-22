@@ -10,6 +10,7 @@ import {
   sanitizeFunnel, serializeFunnel, stepColumn, validationRefusal, withKo, withoutKo, type FunnelStep, type StepResult, type StepStatus,
 } from '@mbc/core/candidate-funnel'
 import { callLLM } from '@/lib/ai/llm-router'
+import { deleteOutreachOfApplication } from '@/lib/candidate-outreach/store'
 import { addCandidateToVivier } from '@/lib/candidate-vivier-store'
 import { outStatuses, resolveStatus } from '@/lib/funnel-stage-utils'
 import { cleanStepReport, stepReportPrompt, type InterviewAnalysisFacts } from '@/lib/step-report-prompt'
@@ -184,6 +185,7 @@ export async function deleteApplicationAction(applicationId: string, jobId: stri
   try {
     const user = await requireRecruiter()
     await visibleApplication(applicationId, jobId, user)
+    await deleteOutreachOfApplication(applicationId) // conversations de l'agent de contact : avant la candidature, un échec la garde
     await deleteApplication(applicationId)
     revalidatePath(`/recruiter/pipeline/${jobId}`)
     revalidatePath('/recruiter/dashboard')

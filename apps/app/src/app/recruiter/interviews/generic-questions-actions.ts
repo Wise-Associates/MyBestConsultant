@@ -4,6 +4,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
+import { loadGenericQuestions } from '@/lib/generic-questions'
 import { DEFAULT_GENERIC_QUESTIONS } from '@/lib/interview-rules'
 
 export interface GenericQuestion {
@@ -18,16 +19,7 @@ export async function getGenericQuestions(): Promise<GenericQuestion[]> {
   const user = await getCurrentUser()
   if (!user || user.role !== 'recruiter' || !user.tenantId) return DEFAULT_GENERIC_QUESTIONS
 
-  try {
-    const { databases } = createAdminClient()
-    const tenant = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId)
-    const raw = tenant.genericQuestions as string | undefined
-    if (!raw) return DEFAULT_GENERIC_QUESTIONS
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_GENERIC_QUESTIONS
-  } catch {
-    return DEFAULT_GENERIC_QUESTIONS
-  }
+  return loadGenericQuestions(user.tenantId)
 }
 
 export async function saveGenericQuestions(questions: GenericQuestion[]): Promise<{ error?: string }> {

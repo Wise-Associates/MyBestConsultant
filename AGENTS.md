@@ -569,6 +569,33 @@ Core principles for production-quality frontend decisions on this project.
 
 ---
 
+# Agent de contact des candidats (ADR 0084)
+
+- **Bouton « Agent de contact » du funnel** (demande du 2026-12-22 ; `outreach-panel.tsx`, `outreach-actions.ts`) : le
+  recruteur coche des candidats bien notés (score affiché, 75 par défaut, jamais sous 65), l'agent leur écrit sur
+  WhatsApp, répond, propose l'entretien vidéo avec l'avatar (ADR 0075) ou transmet une demande de rappel. Guide, réglages
+  Meta et arrêt : `docs/agent-contact.md`.
+- **Simulation par défaut** : rien n'est envoyé. Envois réels seulement avec `CANDIDATE_OUTREACH_MODE=live` et toutes les
+  variables `WHATSAPP_*` ; organisations autorisées dans `CANDIDATE_OUTREACH_TENANTS`. L'action compare le mode affiché à
+  celui du serveur : un clic sur « Simuler » n'envoie jamais.
+- **Jamais de contact sans accord** : `contactRefusal` (`src/lib/candidate-outreach/rules.ts`, testé) exige le numéro
+  WhatsApp rempli par le candidat ; ne jamais y substituer `users.phone`. STOP reconnu sans IA (`isStopRequest`), posé sur
+  la fiche (`optedOutOfOutreach`), et sur le numéro
+  (`outreach_stops`, jamais purgée), relu avant chaque envoi (`mayNotWrite`), pris en compte même quand les envois sont coupés. Aucun contact sans clic du recruteur.
+- **L'IA rédige, le code agit** (`prompt.ts`, testé) : elle ne reçoit que la page publique de l'offre et rend une
+  intention ; liens retirés de son texte, tout lien vient du code. Un nouveau geste = une intention et son cas dans
+  `answerOnce` (`service.ts`). Elle ne note ni n'écarte personne.
+- **`FIRST_MESSAGE` = le modèle approuvé par Meta** : le modifier impose une nouvelle approbation.
+- **Webhook** `/api/whatsapp/webhook` : signature vérifiée sur le corps brut, écritures refaisables (Meta renvoie les
+  notifications), réponse de l'IA dans `after()`, une à la fois par conversation (verrou AO_STATE). Un message est
+  enregistré avant son envoi et jamais renvoyé.
+- **Données** : `outreach_conversations`, `outreach_messages` ; supprimées avec la candidature, l'offre, le compte et
+  l'organisation, et 90 jours après le dernier message (`/api/cron/assistant-purge`).
+- **Pas fait** : appel téléphonique par une IA (opérateur et accord à choisir), avatar aux lèvres animées.
+- Tests : `src/lib/candidate-outreach/*.test.ts`.
+
+---
+
 # MBC Search (recherche de profils via Apollo.io)
 
 - **`/recruiter/mbc-search`** (ADR 0018, demande du 2026-10-30) : brief du recruteur → critères proposés par l'IA (ligne « Matching IA » de Config IA, Claude par défaut comme la notation depuis le 2026-11-16 — `SCORING_AI` —, repli sur les autres modèles configurés si Claude échoue, crédits épuisés compris ; 30 s par modèle) et corrigés par lui → recherche de personnes d'Apollo (`POST https://api.apollo.io/api/v1/mixed_people/api_search`, 15 s au plus, sans crédit, ni e-mail ni téléphone, nom de famille masqué) → profils classés par score sur 100 avec leurs raisons. Première rubrique du menu latéral recruteur (`recruiter-nav.ts`) et page d'arrivée du recruteur depuis le 2026-11-13 (`dashboard-routes.ts`). **Écran en conversation** (ADR 0032, demande du 2026-11-13, remplace l'espace de travail en trois colonnes et le bandeau sombre ; parcours à la manière des outils de recherche par conversation, sans reprise de la marque ni des écrans d'un autre produit) : accueil (`mbc-search-home.tsx`) avec salutation, grand champ (Entrée envoie, Maj + Entrée va à la ligne), « Précisez » (Intitulé, Lieu… : une ligne à compléter), « Recherche directe » (sans questions), filtres, recherches précédentes (briefs d'exemple fictifs tant qu'il n'y en a pas), « Renseigner les critères vous-même » ; puis le fil (`mbc-search-client.tsx`, `mbc-search-thread.tsx`) : l'IA pose au plus 3 questions à choix (`askMbcQuestions` ; réponses numérotées, touches 1 à 4, réponse libre, « Passer »), tire les critères du brief et des réponses (`analyseMbcBrief(brief, answers)`), cherche et affiche les profils dans le fil (`mbc-search-results.tsx` : seule la dernière recherche garde sa liste, les précédentes deviennent un rappel ; critères en puces et « Modifier les critères ») ; le champ collé en bas ajuste la recherche (`refineMbcSearch` : l'IA rend les critères complets et une phrase, la recherche est relancée). Chaque appel à l'IA prend une place du quota de MBC Search. La conversation n'est enregistrée que pour une recherche enregistrée (marque-page, ADR 0041, ci-dessous). Règles pures `conversation.ts` (testées). Onglets « Recherche » / « Sélection » (personnes enregistrées). **Fil, résultats et sélection en pleine largeur** à côté du menu (demande du 2026-12-10, jusqu'à 1920 px ; avant : colonne de 896 px), textes de la discussion et mentions à une largeur de lecture (768 / 896 px), accueil gardé en colonne centrée ; panneau du profil collé sous la hauteur réelle de la barre (`--site-navbar-h`). Grille des critères remplis par chaque profil (intitulé, compétences, joignable, récent : `match` de `scoreProfile`) et « Pourquoi ce score ? » dans le panneau du profil. Titres de la page : taille écrite en style (la règle globale `h1`/`h2` de `packages/ui/src/globals.css` l'emporte sur les classes).

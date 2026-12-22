@@ -88,6 +88,8 @@ const COUNTER_PREFIX = {
   cvProfileUser: 'cx',
   // Enregistrements d'entretien commencés (recording-upload.ts) : par organisation, pour toute la plateforme.
   recordingOrg: 'rk', recordingAll: 'rl',
+  // Agent de contact (ADR 0084) : candidats contactés, puis réponses rédigées par l'IA, par organisation et pour toutes.
+  outreachOrg: 'wa', outreachAll: 'wb', outreachAiOrg: 'wc', outreachAiAll: 'wd',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 
