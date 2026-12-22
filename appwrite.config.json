@@ -5828,6 +5828,316 @@
                 }
             ],
             "indexes": []
+        },
+        {
+            "$id": "outreach_conversations",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "outreach conversations",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "tenantId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "jobId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "applicationId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "candidateId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "mode",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 12,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 12,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "phone",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 20,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "avatarId",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 32,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "interviewId",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "createdBy",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "lastInboundAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                },
+                {
+                    "key": "lastMessageAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "tenantId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "tenantId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "jobId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "jobId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "applicationId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "applicationId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "candidateId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "candidateId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "phone_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "phone"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "lastMessageAt_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "lastMessageAt"
+                    ],
+                    "orders": []
+                }
+            ]
+        },
+        {
+            "$id": "outreach_messages",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "outreach messages",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "conversationId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "tenantId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "author",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 12,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "text",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 4000,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "sentAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                },
+                {
+                    "key": "waId",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 200,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "delivery",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 12,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "replyTo",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 36,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "errorCode",
+                    "type": "integer",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 9223372036854775807,
+                    "default": null
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "tenantId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "tenantId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "conversationId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "conversationId"
+                    ],
+                    "orders": []
+                },
+                {
+                    "key": "waId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "waId"
+                    ],
+                    "orders": []
+                }
+            ]
+        },
+        {
+            "$id": "outreach_stops",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "outreach stops",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "stoppedAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                }
+            ],
+            "indexes": []
         }
     ],
     "buckets": [

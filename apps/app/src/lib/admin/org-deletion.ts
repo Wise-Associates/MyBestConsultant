@@ -13,6 +13,7 @@ import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
 import { deleteCvExportsForCandidate, isCvExportStorageConfigured } from '@/lib/cv-export/store'
 import { vivierExportKey } from '@/lib/cv-export/stored'
 import { isCvTemplateStorageConfigured } from '@/lib/cv-export/templates'
+import { deleteMessagesOf } from '@/lib/candidate-outreach/store'
 import { getStripe, stripeStatusOf } from '@/lib/stripe'
 import { deleteAccountCascade } from './account-deletion'
 import { closeAudit, isAdminAuditConfigured, pendingOrgDeletion, writeAudit } from './audit-store'
@@ -317,6 +318,8 @@ const STEPS: Step[] = [
   byTenant('Entretiens IA (et enregistrements)', COLLECTIONS.INTERVIEWS, beforeInterview, PARENT_PAGE),
   byTenant('Screenings', COLLECTIONS.SCREENINGS),
   byTenant('E-mails aux candidats', COLLECTIONS.APPLICATION_EMAILS),
+  byTenant('Conversations de l’agent de contact', COLLECTIONS.OUTREACH_CONVERSATIONS, doc => deleteMessagesOf(doc.$id), PARENT_PAGE),
+  byTenant('Messages de l’agent de contact restés sans conversation', COLLECTIONS.OUTREACH_MESSAGES),
   byTenant('Candidatures (funnel, pièces jointes, CV propres)', COLLECTIONS.APPLICATIONS, beforeApplication, PARENT_PAGE),
   byTenant('Correspondances IA (base candidats)', COLLECTIONS.JOB_MATCHES),
   byTenant('Correspondances du vivier général', COLLECTIONS.VIVIER_OFFER_MATCHES),

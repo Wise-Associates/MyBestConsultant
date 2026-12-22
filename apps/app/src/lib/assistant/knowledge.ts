@@ -39,7 +39,7 @@ CV
 - « Uploader le CV » / « Changer le CV » dans l'espace candidat : PDF, DOC ou DOCX, 10 Mo au plus. L'IA tente ensuite de pré-remplir les compétences et l'expérience du profil ; si elle n'y arrive pas, le CV est quand même enregistré.
 
 PROFIL
-- « Modifier mon profil » : biographie, photo (ou récupérée depuis LinkedIn ou le CV), « En recherche de mission » activé ou non, téléphone, WhatsApp (facultatif : le renseigner autorise les recruteurs à vous contacter par WhatsApp), URL LinkedIn, ville, mobilité en km, secteur et missions recherchés, compétences. Puis « Enregistrer ».
+- « Modifier mon profil » : biographie, photo (ou récupérée depuis LinkedIn ou le CV), « En recherche de mission » activé ou non, téléphone, WhatsApp (facultatif : le renseigner autorise les recruteurs et leur assistant IA à vous contacter par WhatsApp ; répondre STOP arrête ces messages), URL LinkedIn, ville, mobilité en km, secteur et missions recherchés, compétences. Puis « Enregistrer ».
 
 TROUVER UNE OFFRE ET POSTULER
 - Page « Offres » (/jobs) : postes, compétences ou mots-clés (combinables en ET / OU), mots à exclure, localisation, séniorité, type de contrat (Mission, Freelance, CDI, CDD), télétravail (Full remote, Hybride, Présentiel). « Rechercher les offres », « Effacer tous les filtres ».

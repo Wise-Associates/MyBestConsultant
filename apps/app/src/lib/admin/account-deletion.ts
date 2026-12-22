@@ -10,6 +10,7 @@ import { deleteAlertsAboutCandidate } from '@/lib/recruiter-alerts-store'
 import { deleteAssistantTurnsForUser, isAssistantStorageConfigured } from '@/lib/assistant/host'
 import { deleteMbcSearchesForUser } from '@/lib/mbc-search/history-store'
 import { deleteSavedPeopleForUser } from '@/lib/mbc-search/saved-store'
+import { deleteOutreachOfCandidate } from '@/lib/candidate-outreach/store'
 import { deleteVivierCopiesOfCandidate } from '@/lib/candidate-vivier-store'
 import { deleteWeightsOfUser } from '@/lib/scoring-weights-store'
 import { cvExportErrorName, deleteCvExportsForCandidate, isCvExportStorageConfigured, isCvExportStorageMissing } from '@/lib/cv-export/store'
@@ -82,6 +83,15 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
       return { leftovers, error: 'Compte non supprimé : la suppression de son CV dans les viviers a échoué. Réessayez.' }
     }
   }
+  // Conversations avec l'agent de contact (ADR 0084 : son numéro et ses messages), même règle.
+  if (profileId) {
+    try {
+      await deleteOutreachOfCandidate(profileId)
+    } catch (e) {
+      console.error('[agent de contact] suppression des conversations en échec', profileId, e instanceof Error ? e.message : String(e))
+      return { leftovers, error: 'Compte non supprimé : la suppression de ses conversations avec l’agent de contact a échoué. Réessayez.' }
+    }
+  }
   // CV au format ESN enregistrés pour ce candidat (RGPD), même règle : avant le compte.
   const hasCvExports = isCvExportStorageConfigured()
   if (profileId && hasCvExports) {
@@ -142,6 +152,7 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
     await deleteJobMatchesOfCandidate(profileId).catch(e => { leftovers.push('job_matches'); console.error('[correspondances IA] second passage de suppression en échec, lignes job_matches de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)) })
     await deleteAlertsAboutCandidate(profileId).catch(e => { leftovers.push('recruiter_alerts'); console.error('[alertes] second passage de suppression en échec, alertes de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)) })
     await deleteVivierCopiesOfCandidate(profileId).catch(e => { leftovers.push('vivier_cvs'); console.error('[vivier] second passage de suppression en échec, fichiers « candidat-<profileId> » du bucket et leurs CV à supprimer à la main', profileId, e instanceof Error ? e.message : String(e)) })
+    await deleteOutreachOfCandidate(profileId).catch(e => { leftovers.push('outreach_conversations'); console.error('[agent de contact] second passage de suppression en échec, conversations de ce candidat à supprimer à la main', profileId, e instanceof Error ? e.message : String(e)) })
     // Second passage : un export terminé pendant la suppression a pu être enregistré entre-temps (saveCvExports
     // revérifie l'existence du candidat après avoir écrit). Un échec ici est journalisé : fichiers
     // « <profileId>_*.docx » du bucket et documents de ce candidat dans cv_exports, à supprimer à la main.

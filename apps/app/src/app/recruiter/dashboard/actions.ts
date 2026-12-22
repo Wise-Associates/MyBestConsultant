@@ -16,6 +16,7 @@ import { activeJobsLimitDenial } from '@/lib/tenant-access'
 import { readOrganisationName } from '@/lib/appwrite/organisation-name'
 import { deleteJobClients } from '@/lib/appwrite/job-clients'
 import { deleteWeightsOfJob } from '@/lib/scoring-weights-store'
+import { deleteOutreachOfJob } from '@/lib/candidate-outreach/store'
 import type { Job } from '@mbc/core/types'
 
 export async function createJobAction(formData: FormData): Promise<{ error?: string; jobId?: string }> {
@@ -161,6 +162,7 @@ export async function deleteJobAction(jobId: string): Promise<{ error?: string }
     await deleteJob(own.jobId)
     await deleteJobClients(own.jobId) // contact du client effacé avec l'offre (ne lève jamais)
     await deleteWeightsOfJob(own.jobId) // poids du matching réglés pour l'offre (ne lève jamais)
+    await deleteOutreachOfJob(own.jobId) // conversations de l'agent de contact (ne lève jamais)
     await deleteJudgementsOfJob(own.jobId) // jugements des critères propres des recruteurs, ADR 0061 (ne lève jamais)
   } catch (e) {
     console.error('[dashboard] offre non supprimée', own.jobId, e instanceof Error ? e.message : e)

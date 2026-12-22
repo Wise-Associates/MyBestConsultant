@@ -22,6 +22,7 @@ import { isJobWeightsConfigured, loadWeightsForJob } from '@/lib/scoring-weights
 import { candidateWeightsKey, displayedScreening, withOverride } from '@/lib/scoring-weights'
 import { parseClientSubmission } from '@mbc/core/client-response'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
+import { isOutreachOpenFor } from '@/lib/candidate-outreach/store'
 import { candidatesInVivier } from '@/lib/candidate-vivier-store'
 
 // Every interview per application (a recruiter can launch as many as they want for the
@@ -150,5 +151,5 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
 
   // Remonté quand le recruteur change ses poids (router.refresh) : les cartes, gardées dans l'état du client, reprennent leurs scores.
   return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} clientSide={clientSide} found={input.found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
-    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} />
+    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} outreachOpen={isOutreachOpenFor(user.tenantId)} />
 }

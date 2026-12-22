@@ -10,6 +10,7 @@ const FEATURE_LABELS: Record<string, string> = {
   'ao-publication-rewrite': 'AO : version publique',
   'ao-vision': 'AO : lecture des scans',
   assistant: 'Assistant IA',
+  'candidate-outreach': 'Agent de contact des candidats',
   'criteria-assistant': 'Assistant des critères',
   'cv-classify': 'Classification des CV',
   'cv-export-extract': 'Export CV : lecture',

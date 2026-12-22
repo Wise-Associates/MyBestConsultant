@@ -10,7 +10,7 @@ import {
   Brain, Video, Pencil, Trash2, Loader2, Tag as TagIcon,
   StickyNote, CheckCircle2, ChevronDown, ChevronUp, Sparkles, AlertCircle,
   ThumbsUp, Mail, Copy, ExternalLink, Send, ChevronRight, GitBranch, Search,
-  SlidersHorizontal, PenLine,
+  SlidersHorizontal, PenLine, Bot,
 } from 'lucide-react'
 import {
   moveApplicationStage, saveFunnelStagesAction, updateApplicationCardAction,
@@ -36,6 +36,7 @@ import { KO_SHARED, KoDialog, KoList, type KoResult } from './ko-section'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
 import { getRecruiterCvExportVersions } from '@/app/recruiter/cvtheque/actions'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
+import { OutreachPanel } from './outreach-panel'
 import { ScoringWeightsButton } from './scoring-weights-dialog'
 import { candidateWeightsKey, displayedScreening, mergeOverride, withOverride, type RecruiterWeights, type ScaleWeights, type WeightsOverride } from '@/lib/scoring-weights'
 import type { ActiveScale } from '@/lib/match-scoring'
@@ -918,7 +919,7 @@ function EmailCard({ candidate, emails, onReplied }: {
 }
 
 export function PipelineClient({
-  jobId, offer, initialCandidates, initialStages, initialEmails, clientSide, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier,
+  jobId, offer, initialCandidates, initialStages, initialEmails, clientSide, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier, outreachOpen,
 }: {
   jobId: string; tenantId: string
   offer: OfferHeader
@@ -935,6 +936,8 @@ export function PipelineClient({
   cvExport: CvExportAccess | null
   /** Candidatures mises au vivier dont le CV est dans les viviers de l'organisation ; null : viviers illisibles. */
   initialInVivier: string[] | null
+  /** Agent de contact ouvert pour l'organisation (ADR 0084). */
+  outreachOpen: boolean
 }) {
   const jobTitle = offer.title
   const [candidates, setCandidates] = useState(initialCandidates)
@@ -962,6 +965,7 @@ export function PipelineClient({
   }
   const [exportFor, setExportFor] = useState<PipelineCandidate | null>(null)
   const [emails, setEmails] = useState(initialEmails)
+  const [outreachPanel, setOutreachPanel] = useState(false)
   const [stages, setStages] = useState(initialStages)
   const [minScore, setMinScore] = useState(0)
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
@@ -1284,6 +1288,9 @@ export function PipelineClient({
               <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher un candidat…"
                 className="h-10 w-full pl-9 pr-3 rounded-[10px] text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-text)" style={plain} />
             </label>
+            {outreachOpen && (
+              <button type="button" onClick={() => setOutreachPanel(true)} aria-haspopup="dialog" className={`${toolButton} h-10!`} style={plain}><Bot className="h-4 w-4" aria-hidden />Agent de contact</button>
+            )}
             {emails.length > 0 && (
               <button type="button" onClick={() => setEmailsOpen(true)} aria-haspopup="dialog" className={`${toolButton} h-10!`} style={plain}>
                 <Mail className="h-4 w-4" aria-hidden />E-mails envoyés
@@ -1365,6 +1372,13 @@ export function PipelineClient({
         <StepFooter jobId={jobId} current="funnel" />
       </div>
 
+      {outreachOpen && (
+        <Sheet open={outreachPanel} onOpenChange={setOutreachPanel}>
+          <SheetContent className="sm:w-[520px]" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>
+            <OutreachPanel jobId={jobId} />
+          </SheetContent>
+        </Sheet>
+      )}
       <Sheet open={emailsOpen} onOpenChange={setEmailsOpen}>
         <SheetContent className="sm:w-[480px]" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>
           <EmailsPanel candidates={candidates} emails={emails} onReplied={handleEmailReplied} />

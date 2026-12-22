@@ -67,6 +67,11 @@ export const COLLECTIONS = {
   VEILLE_RUNS: process.env.APPWRITE_COLLECTION_VEILLE_RUNS!,
   // État de session des sites du scraper d'appels d'offres (ADR 0048) ; vide : pas de bandeau, la route répond 503.
   SCRAPER_STATUS: process.env.APPWRITE_COLLECTION_SCRAPER_STATUS ?? '',
+  // Agent de contact des candidats (ADR 0084) : conversations et messages ; vides : fonction absente.
+  OUTREACH_CONVERSATIONS: process.env.APPWRITE_COLLECTION_OUTREACH_CONVERSATIONS ?? '',
+  OUTREACH_MESSAGES: process.env.APPWRITE_COLLECTION_OUTREACH_MESSAGES ?? '',
+  /** Empreintes des numéros qui ont écrit STOP. */
+  OUTREACH_STOPS: process.env.APPWRITE_COLLECTION_OUTREACH_STOPS ?? '',
 } as const
 
 export const BUCKETS = {
