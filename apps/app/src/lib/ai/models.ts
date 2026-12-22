@@ -44,7 +44,7 @@ export const AI_MODULES: { id: AIModule; label: string; description: string; mod
   // ADR 0044 : Claude Haiku et GPT-4o mini plutôt que les modèles de leur ligne (CLASSIFIER_MODELS, cv-classify.ts).
   { id: 'classification', label: 'Classification des CV', description: 'Métiers, compétences, séniorité… de chaque CV déposé, pour le préfiltre du matching et les statistiques — Claude (Haiku) si « Modèle par défaut », puis le repli habituel (GPT : GPT-4o mini) ; aucun modèle disponible : classement par règles, refait par l’IA ensuite', moduleDefault: CLASSIFICATION_AI.moduleDefault },
   // ADR 0060 : Claude Sonnet 5.5 plutôt que le modèle Claude de la ligne (PUBLICATION_AI), choisi par la mesure.
-  { id: 'aoPublication', label: 'Publication des AO', description: 'Version anonymisée d’un appel d’offres à relire avant publication (« Préparer la publication ») — Claude (Sonnet 5.5) si « Modèle par défaut », puis le repli habituel ; aucun modèle disponible : version préparée par les règles', moduleDefault: PUBLICATION_AI.moduleDefault },
+  { id: 'aoPublication', label: 'Publication des AO', description: 'Version anonymisée d’un appel d’offres à relire avant publication (« Préparer la publication ») et e-mail au client de l’AO — Claude (Sonnet 5.5) si « Modèle par défaut », puis le repli habituel ; aucun modèle disponible : version préparée par les règles', moduleDefault: PUBLICATION_AI.moduleDefault },
 ]
 
 export const BUILTIN_MODEL_IDS = ['claude', 'gpt4o', 'teckia'] as const

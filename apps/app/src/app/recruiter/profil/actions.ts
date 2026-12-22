@@ -4,7 +4,10 @@ import { AppwriteException } from 'node-appwrite'
 import { getCurrentUser, getSessionToken, setSessionCookies } from '@mbc/core/appwrite/auth'
 import { createAdminClient, createSessionClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { translateAuthError } from '@/lib/appwrite/auth-errors'
+import { deleteEmailSender, isEmailSenderConfigured, saveEmailSender, type EmailSenderView } from '@/lib/ao/email-sender'
+import { parseSenderInput } from '@/lib/ao/email-sender-input'
 import {
   PasswordChangeSchema, firstIssue, profileInputSchema, rotateSessions, type ProfileInput, type SessionRotation,
 } from '@/lib/recruiter-profile'
@@ -72,4 +75,38 @@ export async function changePasswordAction(input: unknown): Promise<{ outcome?: 
       errorTag(err)),
   })
   return { outcome }
+}
+
+/**
+ * Boîte d'envoi des e-mails aux clients des AO (ADR 0080, complément du 2026-12-22) : enregistrée seulement si l'envoi
+ * (SMTP) et la réception (IMAP, copie dans « Envoyés ») répondent. Recruteur de la session, adresse vérifiée, organisation
+ * à qui l'admin a ouvert la fiche du client ; boîte rangée sous SON compte, jamais un compte désigné par le navigateur.
+ */
+export async function saveEmailSenderAction(input: unknown): Promise<{ sender?: EmailSenderView; warning?: string; error?: string }> {
+  const user = await getCurrentUser()
+  if (!user || user.role !== 'recruiter' || !user.tenantId) return { error: SESSION_EXPIRED }
+  if (!isEmailSenderConfigured()) return { error: 'L’envoi depuis MBC n’est pas activé sur la plateforme.' }
+  if (!user.emailVerification) return { error: 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour enregistrer une boîte d’envoi.' }
+  const parsed = parseSenderInput(input)
+  if (!parsed.success) return { error: parsed.error }
+  try {
+    if (!(await readTenantDetails(user.tenantId)).aoClientLookup) return { error: 'L’e-mail aux clients des AO n’est pas activé pour votre organisation.' }
+    return await saveEmailSender({ userId: user.userId, tenantId: user.tenantId }, parsed.data)
+  } catch (err) {
+    console.error('[profil] enregistrement de la boîte d’envoi impossible', errorTag(err))
+    return { error: SERVER_DOWN }
+  }
+}
+
+/** Retire la boîte d'envoi du recruteur et son mot de passe ; toujours permis, même fonction fermée depuis. */
+export async function deleteEmailSenderAction(): Promise<{ ok?: boolean; error?: string }> {
+  const user = await getCurrentUser()
+  if (!user || user.role !== 'recruiter') return { error: SESSION_EXPIRED }
+  try {
+    await deleteEmailSender(user.userId)
+    return { ok: true }
+  } catch (err) {
+    console.error('[profil] suppression de la boîte d’envoi impossible', errorTag(err))
+    return { error: 'Suppression impossible pour le moment : réessayez dans quelques instants.' }
+  }
 }

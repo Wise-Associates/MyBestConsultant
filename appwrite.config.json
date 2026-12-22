@@ -5484,6 +5484,108 @@
             ]
         },
         {
+            "$id": "ao_email_senders",
+            "$permissions": [],
+            "databaseId": "bestconsultant-dev",
+            "name": "ao email senders",
+            "enabled": true,
+            "documentSecurity": false,
+            "attributes": [
+                {
+                    "key": "tenantId",
+                    "type": "string",
+                    "required": true,
+                    "array": false,
+                    "size": 100,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "address",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 254,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "username",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 320,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "smtpHost",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 253,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "smtpPort",
+                    "type": "integer",
+                    "required": false,
+                    "array": false,
+                    "min": 1,
+                    "max": 65535,
+                    "default": null
+                },
+                {
+                    "key": "imapHost",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 253,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "passwordSealed",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 2000,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "signature",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 1000,
+                    "default": null,
+                    "encrypt": false
+                },
+                {
+                    "key": "sentFolder",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 300,
+                    "default": null,
+                    "encrypt": false
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "tenantId_idx",
+                    "type": "key",
+                    "status": "available",
+                    "attributes": [
+                        "tenantId"
+                    ],
+                    "orders": []
+                }
+            ]
+        },
+        {
             "$id": "criteria_judgements",
             "$permissions": [],
             "databaseId": "bestconsultant-dev",

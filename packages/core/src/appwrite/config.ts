@@ -34,6 +34,8 @@ export const COLLECTIONS = {
   AO_COMMENTS: process.env.APPWRITE_COLLECTION_AO_COMMENTS!,
   // Fiches des clients d'AO trouvées chez Apollo (ADR 0080) ; vide : la section « Client » n'est pas affichée.
   AO_CLIENT_PROFILES: process.env.APPWRITE_COLLECTION_AO_CLIENT_PROFILES ?? '',
+  // Boîte d'envoi de chaque recruteur pour l'e-mail au client d'un AO (ADR 0080, complément du 2026-12-22) : vide, MBC n'envoie pas (IONOS seulement).
+  AO_EMAIL_SENDERS: process.env.APPWRITE_COLLECTION_AO_EMAIL_SENDERS ?? '',
   ASSISTANT_TURNS: process.env.APPWRITE_COLLECTION_ASSISTANT_TURNS!,
   MBC_SEARCHES: process.env.APPWRITE_COLLECTION_MBC_SEARCHES!,
   MBC_REVEALS: process.env.APPWRITE_COLLECTION_MBC_REVEALS!,

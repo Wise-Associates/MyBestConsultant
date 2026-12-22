@@ -17,3 +17,17 @@ export function clientLookupDenial(requester: {
   if (denial) return denial
   return requester.emailVerified ? null : 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour faire chercher le client.'
 }
+
+/**
+ * Qui peut faire rédiger par l'IA ou envoyer l'e-mail proposé au client d'un AO (complément du 2026-12-22) : même
+ * ouverture par l'admin, abonnement actif (l'IA est aux frais de la plateforme) et adresse vérifiée ; sans condition de
+ * MBC Search (aucun crédit Apollo). Raison du refus, ou null.
+ */
+export function clientEmailDenial(requester: {
+  tenantId: string; subscriptionStatus: string | null | undefined; entitlements: Entitlements; emailVerified: boolean
+}): string | null {
+  const refusal = aoRefusal(requester.tenantId, requester.subscriptionStatus, requester.entitlements)
+  if (refusal === 'inactive') return 'L’e-mail au client est réservé aux organisations dont l’abonnement est actif (période d’essai comprise).'
+  if (refusal === 'not_included') return featureDenial(requester.entitlements, 'aoSourcing')
+  return requester.emailVerified ? null : 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour écrire aux clients depuis MBC.'
+}

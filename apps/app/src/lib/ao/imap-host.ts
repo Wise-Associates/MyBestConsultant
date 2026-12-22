@@ -1,10 +1,14 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
+import { HOSTNAME } from './hostname'
 
-// Une organisation choisit le serveur IMAP auquel NOTRE serveur se connecte : sans contrôle, elle pourrait lui faire
-// sonder le réseau interne (Appwrite, métadonnées du cloud…). Seul un nom d'hôte dont toutes les adresses sont
-// publiques est admis, sur le port 993 (IMAP sur TLS, certificat vérifié). La connexion se fait à l'adresse vérifiée,
-// le nom ne servant qu'au certificat (SNI) : un DNS qui répondrait autre chose au moment de se connecter n'y change rien.
+export { HOSTNAME }
+
+// Une organisation choisit le serveur IMAP auquel NOTRE serveur se connecte (et un recruteur, le serveur SMTP et IMAP de
+// sa boîte d'envoi : email-sender.ts) : sans contrôle, elle pourrait lui faire sonder le réseau interne (Appwrite,
+// métadonnées du cloud…). Seul un nom d'hôte dont toutes les adresses sont publiques est admis, sur le port 993 (IMAP sur
+// TLS, certificat vérifié). La connexion se fait à l'adresse vérifiée, le nom ne servant qu'au certificat (SNI) : un DNS
+// qui répondrait autre chose au moment de se connecter n'y change rien.
 
 export const IMAP_TLS_PORT = 993
 const DNS_TIMEOUT_MS = 10_000
@@ -34,7 +38,7 @@ export function isPublicAddress(ip: string): boolean {
   return family === 4 ? !RESERVED_IPV4.check(ip, 'ipv4') : !RESERVED_IPV6.check(ip, 'ipv6')
 }
 
-/** Erreur affichable telle quelle à l'organisation (paramètres de sa boîte). */
+/** Erreur affichable telle quelle à l'organisation (paramètres de sa boîte), serveur IMAP ou SMTP. */
 export class ImapHostError extends Error {}
 
 export interface ImapEndpoint {
@@ -47,13 +51,15 @@ export interface ImapEndpoint {
 type Lookup = (host: string) => Promise<{ address: string; family: number }[]>
 const systemLookup: Lookup = host => dnsLookup(host, { all: true, verbatim: true })
 
-/** Nom d'hôte DNS (ni adresse IP, ni port) : aussi exigé des liens d'annonce lus par le serveur (source-page/rules.ts). */
-export const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
 /** Adresse à laquelle se connecter pour `host` ; ImapHostError si le nom est invalide, inconnu ou non public. */
-export async function resolveImapHost(host: string, lookup: Lookup = systemLookup, timeoutMs = DNS_TIMEOUT_MS): Promise<ImapEndpoint> {
+export const resolveImapHost = (host: string, lookup: Lookup = systemLookup, timeoutMs = DNS_TIMEOUT_MS): Promise<ImapEndpoint> =>
+  resolvePublicHost(host, 'IMAP', lookup, timeoutMs)
+
+/** Même règle pour un serveur IMAP ou SMTP ; `kind` ne sert qu'aux messages. */
+export async function resolvePublicHost(host: string, kind: 'IMAP' | 'SMTP', lookup: Lookup = systemLookup, timeoutMs = DNS_TIMEOUT_MS): Promise<ImapEndpoint> {
   const name = host.trim().toLowerCase().replace(/\.$/, '')
-  if (!HOSTNAME.test(name)) throw new ImapHostError('Serveur IMAP invalide : indiquez un nom d\'hôte, par exemple imap.ionos.fr (sans port ni adresse IP).')
+  if (!HOSTNAME.test(name)) throw new ImapHostError(`Serveur ${kind} invalide : indiquez un nom d'hôte, par exemple ${kind === 'IMAP' ? 'imap' : 'smtp'}.ionos.fr (sans port ni adresse IP).`)
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new ImapHostError(`Le serveur DNS ne répond pas pour ${name} : réessayez plus tard.`)), timeoutMs)
@@ -63,7 +69,7 @@ export async function resolveImapHost(host: string, lookup: Lookup = systemLooku
     addresses = await Promise.race([lookup(name), timeout])
   } catch (err) {
     if (err instanceof ImapHostError) throw err
-    throw new ImapHostError(`Serveur IMAP introuvable : ${name}.`, { cause: err })
+    throw new ImapHostError(`Serveur ${kind} introuvable : ${name}.`, { cause: err })
   } finally {
     clearTimeout(timer)
   }
