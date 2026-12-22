@@ -329,6 +329,7 @@ const STEPS: Step[] = [
   cvTemplateStep,
   byTenant('Commentaires des appels d’offres', COLLECTIONS.AO_COMMENTS),
   byTenant('Fiches client des appels d’offres (Apollo)', COLLECTIONS.AO_CLIENT_PROFILES),
+  byTenant('Boîtes d’envoi des e-mails aux clients des AO', COLLECTIONS.AO_EMAIL_SENDERS),
   aoEmailsStep,
   byTenant('Index des appels d’offres', COLLECTIONS.AO_OFFER_INDEX),
   byTenant('Boîtes d’appels d’offres', COLLECTIONS.AO_SOURCES),

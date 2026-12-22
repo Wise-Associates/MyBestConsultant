@@ -6,7 +6,6 @@ import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import { useEffect, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, Ban, Check, CircleStop, Copy, Download, ExternalLink, Eye, Loader2, Mail, Paperclip, Phone, RotateCcw, Send, ShieldAlert, Sparkles, Users, X } from 'lucide-react'
 import { AO_CHANNEL_LABEL, type AoOfferRow } from '@/lib/ao/filters'
-import type { ClientEmailSender } from '@/lib/ao/client-email'
 import { findIdentifiers, findNames } from '@/lib/ao/name-match'
 import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import { pageFillText } from '@/lib/ao/source-page/page-fill'
@@ -22,7 +21,7 @@ import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
 import { AoClientProfile } from './ao-client-profile'
 import { AoDescription } from './ao-description'
 import { AoOfferEssentials, AoOfferStepper } from './ao-offer-stepper'
-import { ClientEmailLink, type ClientEmailProposal } from './client-email'
+import { ClientEmailLink, type ClientEmailProposal, type ClientEmailSetup } from './client-email'
 import { CriteriaDrawer } from './criteria-editor'
 import { criteriaSetProblem } from '@/lib/offer-criteria'
 import { WorkBadge, type OfferPublication } from './offer-publications'
@@ -36,8 +35,8 @@ interface Props {
   row: AoOfferRow
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
   paths: Pick<AoDashboardPaths, 'originalApi' | 'clientApi' | 'jobs'>
-  /** Recruteur qui signe l'e-mail proposé au client (client-email.tsx) ; absent : adresses en liens « mailto: ». */
-  clientEmailSender?: ClientEmailSender
+  /** E-mail au client rédigé par l'IA et envoyé depuis MBC (client-email.tsx) ; absent : adresses en liens « mailto: ». */
+  clientEmail?: ClientEmailSetup
   /** Sous le formulaire de publication : ce que la publication déclenche dans cet espace. */
   publishNote: string
   /** Suivi de l'offre (validation, offre en ligne, LinkedIn, sourcing) et page où relancer une diffusion. */
@@ -91,10 +90,10 @@ function isTyping(target: EventTarget | null): boolean {
  * (ADR 0083, règles : src/lib/ao/offer-steps.ts) : lire l'AO, décider, rédiger la version à publier, la vérifier, la
  * publier et suivre la publication. Une étape à la fois ; « L'essentiel » à droite.
  */
-export function AoOfferDetail({ row, actions, paths, clientEmailSender, publishNote, tracking, social, publication, draftsRestored, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
+export function AoOfferDetail({ row, actions, paths, clientEmail, publishNote, tracking, social, publication, draftsRestored, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
   const router = useRouter()
   const { preview, draft, skillsText, running, rubrics } = publication
-  const proposal: ClientEmailProposal | undefined = clientEmailSender && { offer: row, sender: clientEmailSender }
+  const proposal: ClientEmailProposal | undefined = clientEmail && { ...clientEmail, offerId: row.$id }
   // Rubrique 1 : présentation manquante signalée, sans bloquer la publication (décision du 2026-12-18 : elle n'est pas
   // encore affichée sur l'offre publique).
   const presentationWarning = presentation ? presentationProblem(presentation) : null

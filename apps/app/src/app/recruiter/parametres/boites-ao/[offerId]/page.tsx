@@ -4,8 +4,8 @@ import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import type { AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import { filtersFromSearchParams, listSizeFromSearchParams, listToSearchParams, type AoOfferRow } from '@/lib/ao/filters'
-import { WISE_PRESENTATION } from '@/lib/ao/client-email-presentation'
 import { isClientLookupConfigured } from '@/lib/ao/client-lookup/service'
+import { isEmailSenderConfigured, readEmailSender } from '@/lib/ao/email-sender'
 import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platform-view'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import { loadAoTracking } from '@/lib/ao/tracking-store'
@@ -82,6 +82,15 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
   } catch (err) {
     console.error('AO: réglages de l\'organisation illisibles, fiche du client masquée', user.tenantId, err instanceof Error ? err.message : err)
   }
+  // Boîte d'envoi du recruteur (e-mail au client envoyé depuis MBC) : illisible, la fenêtre propose IONOS seulement.
+  let mailbox: string | null = null
+  if (clientLookup && isEmailSenderConfigured()) {
+    try {
+      mailbox = (await readEmailSender(user.userId, user.tenantId))?.address ?? null
+    } catch (err) {
+      console.error('AO: boîte d\'envoi du recruteur illisible, envoi depuis MBC masqué', user.tenantId, err instanceof Error ? err.message : err)
+    }
+  }
   // Rubrique 1 (ADR 0083) : présentation de l'organisation (marque employeur), au nom de laquelle elle publie.
   let presentation: OfferPresentation | null = null
   try {
@@ -116,7 +125,7 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
         // ?offre=<id> : le tableau de bord fait défiler « Mes offres » jusqu'à cette offre (jobs-list-client.tsx).
         social: { href: '/recruiter/dashboard', label: 'Republier depuis le tableau de bord', jobParam: 'offre' },
       }}
-      clientEmailSender={clientLookup ? { name: `${user.firstName} ${user.lastName}`.trim(), presentation: WISE_PRESENTATION } : undefined}
+      clientEmail={clientLookup ? { api: '/api/recruiter/ao/client', mailbox, settingsHref: isEmailSenderConfigured() ? '/recruiter/profil#envoi-ao' : null } : undefined}
       stickyTop={RECRUITER_NAVBAR_HEIGHT}
     />
   )

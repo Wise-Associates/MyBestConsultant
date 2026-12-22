@@ -3,6 +3,7 @@
 
 const FEATURE_LABELS: Record<string, string> = {
   'admin-job-import': 'Import d’offres (admin)',
+  'ao-client-email': 'AO : e-mail au client',
   'ao-client-lookup': 'AO : fiche du client',
   'ao-criteria-proposal': 'AO : critères proposés',
   'ao-extract': 'AO : lecture des e-mails',

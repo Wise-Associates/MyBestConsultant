@@ -100,3 +100,69 @@ Demandes de l'utilisateur. Ce complément remplace les quotas et l'ouverture à 
 AO » pour Wise Associates. `APPWRITE_COLLECTION_TENANT_DETAILS` doit être définie. Code déployé avant l'attribut : la
 fonction est fermée pour tous et l'interrupteur répond par une erreur, rien d'autre ne casse. **Retour arrière** : fermer
 l'interrupteur ; revenir au code d'avant rouvre la fonction à toutes les organisations, avec ses quotas.
+
+## Complément du 2026-12-22 : texte rédigé par l'IA et envoi depuis la boîte du recruteur
+
+Demandes de l'utilisateur : un e-mail « assisté », dont la valeur par défaut est rédigée, et une boîte d'envoi à régler
+pour ne plus copier le texte dans une messagerie. Choix faits avec lui : boîte **de chaque recruteur** (pas une adresse
+commune), **copie dans ses « Envoyés »**, **champ de consigne** pour faire réécrire, e-mail proposé **au même endroit**
+(contacts de l'étape 1). Ce complément remplace « MBC n'envoie rien » et l'envoi par SMTP « écarté » plus haut : les deux
+raisons de l'écart (pas de signature, pas de trace dans les messages envoyés) sont traitées.
+
+- **Texte rédigé par l'IA à l'ouverture** de la fenêtre, d'après l'offre (intitulé, référence, client, lieu, démarrage,
+  durée, compétences, 4 000 caractères de l'AO entre délimiteurs) et le texte de Wise comme modèle (présentation du cabinet
+  gardée, rien d'inventé). Ligne « Publication des AO » de Config IA (`PUBLICATION_AI`), journal `ao-client-email`.
+  **L'IA n'écrit que le corps** : l'appel (« Bonjour <nom> », nom seulement pour une personne) et la formule finale
+  (« Cordialement » puis la signature de la boîte, sinon le nom du recruteur) sont ajoutés par le code ; le nom et
+  l'adresse du contact ne sont pas envoyés à l'IA. **Consigne** (500 caractères) : le texte actuel est réécrit, appel et
+  formule finale gardés tels que le recruteur les a laissés ou retouchés (`splitBody`) ; « Revenir au texte précédent »
+  annule la dernière réécriture. IA indisponible, réponse illisible ou plafond atteint : premier texte = texte type
+  d'avant, signalé ; réécriture = message, le texte reste. Règles : `client-email.ts`, `client-email-ai.ts` (testés).
+- **Boîte d'envoi** dans « Mon profil » (`/recruiter/profil#envoi-ao`, même ouverture par l'admin ; retrait toujours
+  permis) : adresse, mot de passe (chiffré avec `AO_CREDENTIALS_KEY`, lié au compte, aux deux serveurs et à l'identifiant,
+  jamais renvoyé au navigateur), signature facultative, et **messagerie** à choisir (demande du même jour) : **IONOS
+  (ionos.fr)** par défaut (`smtp.ionos.fr` 465, `imap.ionos.fr` 993), **Gmail / Google Workspace** (`smtp.gmail.com` 465,
+  `imap.gmail.com` ; mot de passe d'application obligatoire, expliqué dans le formulaire) ou **autre messagerie**
+  (serveurs et identifiant saisis ; SMTP 465 ou 587 seulement, TLS exigé). Messageries proposées : `SENDER_PRESETS`,
+  reconnues sur une boîte enregistrée par `presetOf`. **Gmail range lui-même chaque message envoyé par son SMTP dans
+  « Messages envoyés »** : pour lui (`serverKeepsSentCopy`), MBC ne dépose pas de copie (elle apparaîtrait en double) et ne
+  teste pas l'IMAP (il peut être désactivé dans le compte). « Tester et enregistrer » vérifie l'envoi (SMTP) puis la
+  réception (IMAP) et cherche le dossier des messages envoyés (`\Sent`, sinon un nom usuel) ; rien n'est enregistré si un
+  test échoue. Serveurs vérifiés comme ceux des boîtes AO : nom d'hôte exigé dès la saisie, puis `resolvePublicHost`
+  (adresses publiques, connexion à l'adresse vérifiée, certificat vérifié). Collection `ao_email_senders` (document = compte), supprimée avec le compte,
+  le membre retiré et l'organisation. Code : `email-sender-input.ts` (testé), `email-sender.ts`.
+- **Envoi** : message construit une fois (texte brut, `From` = nom du recruteur et adresse de sa boîte), envoyé par sa
+  boîte, puis déposé dans ses « Envoyés » (IMAP APPEND ; dossier enregistré disparu : celui que la boîte désigne
+  maintenant, gardé ensuite, `depositCopy`) ; une copie impossible n'annule pas l'envoi et est dite. **Le serveur n'écrit
+  qu'aux adresses que la page montre pour l'offre** (interlocuteur lu, sinon expéditeur hors veille, contacts Apollo de la
+  fiche : `clientRecipients`), adresses simples seulement : la route ne peut pas servir de relais. Objet sur une ligne,
+  200 caractères ; message de 5 000. **Pas de double envoi** : le même message (objet et texte) au même contact est refusé
+  tant que sa marque existe (document « slot » de `ao_sync_state`, `takeOnceMark`, purgé après 7 jours ; retirée si
+  l'envoi échoue) — une réponse perdue après l'envoi ne fait pas renvoyer l'e-mail au client par « Réessayer », et la
+  fenêtre dit alors de vérifier les messages envoyés. Échange SMTP par la connexion de bas niveau de nodemailer
+  (`SMTPConnection`), fermée par le code au-delà de 45 s (ses délais ne bornent que l'attente entre deux réponses ; couper
+  le socket d'origine laissait la session TLS ouverte : vérifié contre un serveur de test, comme l'arrêt du processus
+  qu'aurait causé un événement `error` sans écouteur, d'où les écouteurs sur la connexion SMTP et IMAP). IONOS reste
+  proposé (sans boîte, seul moyen).
+- **Texte de l'IA et injection** : l'AO est une donnée venue de l'extérieur. Ses délimiteurs sont retirés de son texte (il
+  ne peut pas en « sortir » pour écrire une consigne) et ses coordonnées personnelles aussi (`removePersonalContacts`).
+  Un texte de l'IA qui contient un lien (`http`, `www`) ou une adresse e-mail absents du modèle, du texte actuel et de la
+  consigne est écarté (`foreignLinks`) : texte type pour un premier texte, message pour une réécriture. Ni les numéros ni
+  les noms de domaine sans `http` / `www` ne sont cherchés (dates, références, « ASP.NET/C# » en auraient l'air) : le
+  recruteur relit avant d'envoyer, l'envoi n'est jamais automatique.
+- **Routes** (et non Server Actions, qui retiendraient « Publier ») : `POST /api/recruiter/ao/client/<offre>/email`
+  (rédaction) et `…/envoi`, cœur `client-email-server.ts` : demande venue d'une page du site, recruteur, organisation
+  ouverte par l'admin, offre qu'il peut voir, abonnement actif et adresse vérifiée (`clientEmailDenial`).
+- **Plafonds du jour** (garde-fous, pas des quotas de formule : `CLIENT_EMAIL_DAILY_LIMITS`) : 300 textes de l'IA et
+  200 envois par organisation ; tests de boîte : 20 par recruteur, 30 par organisation, et, communs avec les boîtes AO,
+  10 par boîte visée (serveur SMTP et serveur IMAP, chacun avec l'identifiant : le test SMTP dit à lui seul si un mot de
+  passe est le bon) et 500 pour la plateforme.
+
+**Mise en place, dans cet ordre** (production par un humain) : 1. `npm run schema:push -- dev|prod` (collection
+`ao_email_senders`, puis `schema:check`) ; 2. `APPWRITE_COLLECTION_AO_EMAIL_SENDERS=ao_email_senders` (fichier local,
+Preview de Vercel, `/etc/mybestconsultant/app.env`), seulement une fois la collection créée ; 3. déployer. Sans la
+variable : texte rédigé par l'IA, ouverture dans IONOS seulement. `AO_CREDENTIALS_KEY` doit être définie (déjà exigée par
+les boîtes AO). **Retour arrière** : retirer la variable masque l'envoi ; ne pas la retirer tant que la collection
+contient des boîtes (la suppression des comptes en dépend) : supprimer la collection dans la même opération.
+**Non vérifié** à la livraison : envoi réel par IONOS et dépôt de la copie (mot de passe d'une vraie boîte nécessaire),
+nom du dossier des messages envoyés chez IONOS.

@@ -88,6 +88,9 @@ const COUNTER_PREFIX = {
   cvProfileUser: 'cx',
   // Enregistrements d'entretien commencés (recording-upload.ts) : par organisation, pour toute la plateforme.
   recordingOrg: 'rk', recordingAll: 'rl',
+  // E-mail au client d'un AO (email-sender-input.ts, CLIENT_EMAIL_DAILY_LIMITS) : textes rédigés par l'IA et envois, par
+  // organisation ; tests de la boîte d'envoi, par recruteur et par organisation.
+  clientEmailDraftOrg: 'ce', clientEmailSendOrg: 'cs', clientEmailTestUser: 'ct', clientEmailTestOrg: 'cu',
 } as const
 export type DailyCounter = keyof typeof COUNTER_PREFIX
 

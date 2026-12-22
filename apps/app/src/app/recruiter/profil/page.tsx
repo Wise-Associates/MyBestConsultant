@@ -2,8 +2,11 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { UserRound } from 'lucide-react'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
+import { isEmailSenderConfigured, readEmailSender, type EmailSenderView } from '@/lib/ao/email-sender'
 import { ProfileForm } from './profile-form'
 import { PasswordForm } from './password-form'
+import { EmailSenderForm } from './email-sender-form'
 
 export const metadata = { title: 'Mon profil' }
 
@@ -16,6 +19,18 @@ const sectionTitle = { color: 'var(--color-text)', fontSize: '1rem', fontWeight:
 export default async function ProfilePage() {
   const user = await getCurrentUser()
   if (!user || user.role !== 'recruiter') redirect('/login')
+  // Boîte d'envoi des e-mails aux clients des AO (ADR 0080) : pour une organisation à qui l'admin a ouvert la fiche du
+  // client, ou pour retirer une boîte enregistrée avant sa fermeture. Lue à part : son échec n'empêche pas le reste.
+  let emailSender: { enabled: boolean; sender: EmailSenderView | null } | 'error' | null = null
+  if (isEmailSenderConfigured() && user.tenantId) {
+    try {
+      const [details, sender] = await Promise.all([readTenantDetails(user.tenantId), readEmailSender(user.userId, user.tenantId)])
+      if (details.aoClientLookup || sender) emailSender = { enabled: details.aoClientLookup, sender }
+    } catch (err) {
+      console.error('[profil] boîte d’envoi illisible', err instanceof Error ? err.message : String(err))
+      emailSender = 'error'
+    }
+  }
 
   return (
     <div className="min-h-[calc(100vh-68px)]" style={{ background: 'var(--color-surface)' }}>
@@ -42,6 +57,19 @@ export default async function ProfilePage() {
           </p>
           <PasswordForm />
         </section>
+
+        {emailSender && (
+          <section id="envoi-ao" className="rounded-2xl p-5 sm:p-6 lg:col-span-2 scroll-mt-24" style={surface} aria-labelledby="profil-envoi-ao">
+            <h2 id="profil-envoi-ao" className="mb-1" style={sectionTitle}>Envoi des e-mails aux clients des appels d’offres</h2>
+            <p className="text-sm mb-4 max-w-3xl" style={{ color: 'var(--color-text-muted)' }}>
+              Depuis la page d’un appel d’offres, l’e-mail proposé au client part de votre boîte, à votre nom, sans passer par votre
+              messagerie ; une copie est déposée dans vos messages envoyés. Les réponses du client vous arrivent directement.
+            </p>
+            {emailSender === 'error'
+              ? <p role="alert" className="text-sm" style={{ color: '#b91c1c' }}>Boîte d’envoi illisible pour le moment : rechargez la page dans quelques instants.</p>
+              : <EmailSenderForm initial={emailSender.sender} defaultAddress={user.email} enabled={emailSender.enabled} />}
+          </section>
+        )}
       </div>
     </div>
   )

@@ -6,7 +6,7 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
-import type { ClientEmailSender } from '@/lib/ao/client-email'
+import type { ClientEmailSetup } from './client-email'
 import type { AoDashboardActions, AoDashboardCopy, AoDashboardPaths, AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import type { AoOfferRow } from '@/lib/ao/filters'
 import type { OfferPresentation, TermKey } from '@/lib/ao/offer-rubrics'
@@ -31,8 +31,8 @@ interface Props {
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
   paths: Pick<AoDashboardPaths, 'list' | 'originalApi' | 'clientApi' | 'jobs'>
   copy: Pick<AoDashboardCopy, 'title' | 'publishNote' | 'social'>
-  /** Recruteur qui signe l'e-mail proposé au client ; absent : fonction non ouverte à son organisation (ADR 0080), ou espace admin. */
-  clientEmailSender?: ClientEmailSender
+  /** E-mail au client d'un AO (client-email.tsx) ; absent : liens « mailto: ». */
+  clientEmail?: ClientEmailSetup
   /** Hauteur des barres fixes de l'espace au-dessus du contenu, où se colle la barre du haut de l'offre. */
   stickyTop: number
   /** Espace admin : titre dans la barre du haut du layout (AdminPageHeader). */
@@ -50,7 +50,7 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 }
 
-export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmailSender, stickyTop, titleInAdminBar, assignment, presentation }: Props) {
+export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmail, stickyTop, titleInAdminBar, assignment, presentation }: Props) {
   const router = useRouter()
   const publications = useAoPublications()
   const { setOpenOffer } = publications
@@ -114,7 +114,7 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
         {publications.notice && <div className="pt-4"><Banner tone={publications.notice.tone} text={publications.notice.text} onClose={publications.clearNotice} /></div>}
         {trackingError && <div className="pt-4"><Banner tone="error" text={trackingError} /></div>}
         {/* Clé de l'offre : l'étape affichée repart de là où en est la nouvelle offre. */}
-        <AoOfferDetail key={row.$id} row={row} actions={actions} paths={paths} clientEmailSender={clientEmailSender} publishNote={copy.publishNote}
+        <AoOfferDetail key={row.$id} row={row} actions={actions} paths={paths} clientEmail={clientEmail} publishNote={copy.publishNote}
           nextHref={nextHref} listHref={listHref} assignment={assignment} presentation={presentation}
           tracking={steps} social={copy.social}
           publication={publications.of(row.$id)} draftsRestored={publications.restored}

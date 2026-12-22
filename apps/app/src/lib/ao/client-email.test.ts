@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { titleWithoutReference } from './anonymize'
-import { CLIENT_EMAIL_LIMITS, clientEmailDraft, ionosComposeUrl, offerReference } from './client-email'
+import { CLIENT_EMAIL_LIMITS, assembleBody, clientEmailDraft, clipText, clientRecipients, closingFor, greetingFor, ionosComposeUrl, offerReference, splitBody } from './client-email'
 
 const sender = { name: 'Alex Martin', presentation: 'Cabinet Exemple est un cabinet de conseil spécialisé dans les secteurs Banque et Assurance.' }
 const offer = { title: 'Directeur de projet / Responsable stream (DH040037)', description: '', subject: '' }
@@ -64,6 +64,66 @@ Alex Martin`)
       ['Contact center manager (H/F) (DH038917)', 'Contact center manager (H/F)'],
       ['Développeur C++ / .NET', 'Développeur C++ / .NET'],
     ]) assert.equal(titleWithoutReference(title), expected)
+  })
+})
+
+describe('appel, formule finale et destinataires de l’e-mail au client', () => {
+  it('signe avec la signature de la boîte d’envoi, sinon le nom du recruteur', () => {
+    assert.equal(closingFor({ name: 'Alex Martin', signature: 'Alex Martin\nDirecteur commercial · 01 23 45 67 89' }), 'Cordialement,\nAlex Martin\nDirecteur commercial · 01 23 45 67 89')
+    assert.equal(closingFor({ name: 'Alex Martin', signature: '  ' }), 'Cordialement,\nAlex Martin')
+    assert.ok(clientEmailDraft(offer, '', { ...sender, signature: 'Signature Exemple' }).body.endsWith('\n\nCordialement,\nSignature Exemple'))
+  })
+
+  it('nomme une personne, jamais une boîte de service', () => {
+    assert.equal(greetingFor(' Camille Exemple '), 'Bonjour Camille Exemple,')
+    assert.equal(greetingFor('Service achats'), 'Bonjour,')
+    assert.equal(greetingFor(''), 'Bonjour,')
+  })
+
+  it('ne confie à l’IA que le corps, et garde l’appel et la formule finale, proposés ou retouchés', () => {
+    const greeting = 'Bonjour Camille Exemple,'
+    const closing = 'Cordialement,\nAlex Martin'
+    const middle = 'Premier paragraphe.\n\nSecond paragraphe.'
+    assert.deepEqual(splitBody(assembleBody(greeting, middle, closing), greeting, closing), { greeting, middle, closing })
+    // Retouchés par le recruteur : gardés tels qu'il les a écrits.
+    assert.deepEqual(splitBody(`Chère Camille,\n\n${middle}\n\nBien cordialement,\nAlex M.\n06 00 00 00 00`, greeting, closing),
+      { greeting: 'Chère Camille,', middle, closing: 'Bien cordialement,\nAlex M.\n06 00 00 00 00' })
+    // Retirés : rien n'est remis.
+    assert.deepEqual(splitBody(middle, greeting, closing), { greeting: '', middle, closing: '' })
+    // Un message qui n'est qu'un appel n'est pas vidé.
+    assert.deepEqual(splitBody('Bonjour Camille,', greeting, closing), { greeting: '', middle: 'Bonjour Camille,', closing: '' })
+  })
+
+  it('ne perd pas une formule finale écrite à la main', () => {
+    const middle = 'Je reviens vers vous au sujet de votre besoin.'
+    for (const tail of ['Merci d’avance,\nHeri', 'Bonne journée,\nAlex Martin\n06 00 00 00 00', 'Best regards,\nAlex']) {
+      assert.deepEqual(splitBody(`Hello Camille,\n\n${middle}\n\n${tail}`, 'Bonjour Camille Exemple,', 'Cordialement,\nAlex Martin'),
+        { greeting: 'Hello Camille,', middle, closing: tail }, tail)
+    }
+  })
+
+  it('garde le message entier dans sa borne, appel et formule finale compris, sans couper un emoji', () => {
+    const body = assembleBody('Bonjour Camille Exemple,', 'x'.repeat(CLIENT_EMAIL_LIMITS.body), 'Cordialement,\nAlex Martin')
+    assert.equal(body.length, CLIENT_EMAIL_LIMITS.body)
+    assert.ok(body.endsWith('\n\nCordialement,\nAlex Martin'))
+    assert.equal(clipText('ab\uD83D\uDE00', 3), 'ab')
+    assert.equal(clipText('abc', 5), 'abc')
+  })
+
+  it('écrit aux adresses que la page montre : interlocuteur lu, sinon expéditeur, et contacts d’Apollo', () => {
+    const row = { contact: { name: 'Camille Exemple', email: 'Camille.Exemple@example.com' }, senderAddress: 'achats@example.com', senderName: 'Achats', channel: 'email' }
+    const apollo = [{ name: 'Dominique Exemple', email: 'dominique@example.com' }, { name: 'Doublon', email: 'camille.exemple@example.com' }, { name: 'Sans adresse', email: '' }]
+    const recipients = clientRecipients(row, apollo)
+    assert.deepEqual([...recipients.keys()], ['camille.exemple@example.com', 'dominique@example.com'])
+    assert.deepEqual(recipients.get('camille.exemple@example.com'), { address: 'Camille.Exemple@example.com', name: 'Camille Exemple' })
+    // Pas d'interlocuteur lu : l'expéditeur du message d'origine, comme la carte de la page.
+    assert.deepEqual([...clientRecipients({ ...row, contact: null }, []).keys()], ['achats@example.com'])
+  })
+
+  it('n’écrit ni au scanner de la veille, ni à une adresse avec un destinataire caché', () => {
+    assert.equal(clientRecipients({ contact: null, senderAddress: 'veille@wise-associates.fr', senderName: '', channel: 'scraping' }, []).size, 0)
+    const tricky = clientRecipients({ contact: { name: 'X', email: 'a@example.com?bcc=b@example.com' }, senderAddress: '', senderName: '', channel: 'email' }, [{ name: 'Y', email: 'a@example.com%0Abcc' }])
+    assert.equal(tricky.size, 0)
   })
 })
 

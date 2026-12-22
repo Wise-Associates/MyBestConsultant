@@ -216,6 +216,22 @@ export async function countDailySlots(counter: DailyCounter, key: string, now: D
 }
 
 /** Rend une place prise par takeDailySlotId (demande abandonnée sans frais). */
+/**
+ * Marque d'une action à ne faire qu'une fois (l'envoi d'un e-mail au client d'un AO) : true si elle est posée, false si
+ * elle existait déjà. Document de genre « slot », purgé avec les places quotidiennes (purgeDailyState) ; releaseDailySlot
+ * la retire (action pas faite, à refaire).
+ */
+export async function takeOnceMark(id: string): Promise<boolean> {
+  const { databases } = createAdminClient()
+  try {
+    await databases.createDocument(DB_ID, COLLECTIONS.AO_STATE, id, { kind: 'slot', holder: id })
+    return true
+  } catch (err) {
+    if (codeOf(err) === 409) return false
+    throw err
+  }
+}
+
 export async function releaseDailySlot(slotId: string): Promise<void> {
   const { databases } = createAdminClient()
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_STATE, slotId).catch(err => { if (codeOf(err) !== 404) throw err })

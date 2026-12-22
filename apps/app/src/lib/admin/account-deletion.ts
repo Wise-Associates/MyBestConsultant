@@ -12,6 +12,7 @@ import { deleteMbcSearchesForUser } from '@/lib/mbc-search/history-store'
 import { deleteSavedPeopleForUser } from '@/lib/mbc-search/saved-store'
 import { deleteVivierCopiesOfCandidate } from '@/lib/candidate-vivier-store'
 import { deleteWeightsOfUser } from '@/lib/scoring-weights-store'
+import { deleteEmailSender } from '@/lib/ao/email-sender'
 import { cvExportErrorName, deleteCvExportsForCandidate, isCvExportStorageConfigured, isCvExportStorageMissing } from '@/lib/cv-export/store'
 import { adminUserIdsOf, withRole } from '@/lib/team-roles'
 
@@ -55,6 +56,13 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
     return { leftovers, error: 'Compte non supprimé : la suppression de ses personnes enregistrées dans MBC Search a échoué. Réessayez.' }
   }
   await deleteWeightsOfUser(authId) // poids du matching par offre (ne lève jamais)
+  // Boîte d'envoi des e-mails aux clients des AO (mot de passe chiffré de sa messagerie), même règle : avant le compte.
+  try {
+    await deleteEmailSender(authId)
+  } catch (e) {
+    console.error('[ao-email] suppression de la boîte d’envoi en échec', e instanceof Error ? e.message : String(e))
+    return { leftovers, error: 'Compte non supprimé : la suppression de sa boîte d’envoi (e-mails aux clients des AO) a échoué. Réessayez.' }
+  }
   // Recherches enregistrées de la CV Thèque (ADR 0045), même règle : avant le compte.
   if (profileId) {
     try {
@@ -119,6 +127,8 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
   }
   // Même raison pour une personne enregistrée dans MBC Search pendant la suppression (gardée sans limite de durée :
   // un échec ici laisse des documents mbc_saved_people de ce compte, à supprimer à la main).
+  // Même raison pour une boîte d'envoi enregistrée pendant la suppression (document ao_email_senders de ce compte, à supprimer à la main).
+  await deleteEmailSender(authId).catch(e => { leftovers.push('ao_email_senders'); console.error('[ao-email] second passage de suppression en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)) })
   await deleteSavedPeopleForUser(authId).catch(e => { leftovers.push('mbc_saved_people'); console.error('[mbc-search] second passage de suppression des personnes enregistrées en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)) })
   // Même raison pour une recherche enregistrée pendant la suppression (un échec laisse des documents saved_searches de ce
   // profil, à supprimer à la main ; sans auteur, elle n'envoie plus rien).
