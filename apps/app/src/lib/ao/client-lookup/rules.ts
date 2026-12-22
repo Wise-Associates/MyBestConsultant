@@ -12,8 +12,15 @@ import type { AoContact } from '../types'
 
 /** Interlocuteur de l'e-mail compris : au plus un contact connu et MAX_CHOSEN décideurs (1 crédit Apollo chacun). */
 export const MAX_CHOSEN = 2
-/** Plus grande dépense d'une recherche : société, client final, interlocuteur et décideurs. */
-export const MAX_CREDITS = 3 + MAX_CHOSEN
+/**
+ * Recherches du client proposées par l'IA (prompts.ts) : chacune est une demande à Apollo par domaine, payée seulement si
+ * une société est trouvée (1 crédit, même si elle n'est pas la bonne et est écartée).
+ */
+export const MAX_COMPANY_SEARCHES = 3
+/** Demandes de société à Apollo par recherche du client : les deux premières recherches qui ont un domaine. */
+export const MAX_COMPANY_TRIES = 2
+/** Plus grande dépense d'une recherche : société (essais), client final, interlocuteur et décideurs. */
+export const MAX_CREDITS = MAX_COMPANY_TRIES + 2 + MAX_CHOSEN
 /** Une offre reçue depuis plus longtemps ne lance plus la recherche d'elle-même : le bouton reste. Durée de conservation d'une fiche. */
 export const AUTO_LOOKUP_DAYS = 90
 
@@ -94,6 +101,9 @@ const REFRESH_AFTER_MS = 24 * 3_600_000
 /** « Rechercher à nouveau » : fiche de plus d'un jour, ou à laquelle il manque quelque chose. */
 export const canRefresh = (lookup: Pick<ClientLookup, 'at' | 'status' | 'notes'>, nowMs: number): boolean =>
   nowMs - Date.parse(lookup.at) > REFRESH_AFTER_MS || (lookup.status === 'found' && lookup.notes.length > 0)
+  // Société introuvable : une nouvelle recherche ne coûte rien tant qu'Apollo ne trouve rien, et peut aboutir (recherche
+  // mise en forme autrement par l'IA, fiche créée chez Apollo depuis).
+  || lookup.status === 'not_found'
 
 // ── Société : lecture d'Apollo et vérification ───────────────────
 

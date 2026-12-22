@@ -1,7 +1,7 @@
 import type { MbcProfile } from '@/lib/mbc-search/rules'
 import type { AoContact } from '../types'
 import type { AoForClient, ClientPlan } from './prompts'
-import { domainWarning, isExpectedCompany, isSamePerson, knownPersonOf, looksLikeKnown, type ClientCompany, type ClientContact, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
+import { MAX_COMPANY_TRIES, domainWarning, isExpectedCompany, isSamePerson, knownPersonOf, looksLikeKnown, type ClientCompany, type ClientContact, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
 
 // Déroulé d'une recherche de client (ADR 0080), appels externes injectés (service.ts) : testé sans Apollo ni IA dans
 // engine.test.ts, surtout pour ce qui coûte (rien de payé pour un client inconnu, une société différente ou déjà lue).
@@ -12,7 +12,10 @@ export interface Dated<T> { value: T; fetchedAt: Date }
 export interface LookupDeps {
   /** Question 1 à l'IA : société et fonctions à chercher ; null : réponse illisible. */
   plan(ao: AoForClient): Promise<ClientPlan | null>
-  /** Société par son domaine, sinon par son nom (1 crédit si elle n'est pas en cache) ; pas forcément celle de l'AO : vérifiée ici. */
+  /**
+   * Société par son domaine (1 crédit si elle est trouvée et n'est pas en cache) ; pas forcément celle de l'AO : vérifiée ici.
+   * Apollo ne cherche une société que par son domaine (organizations/enrich) : une recherche sans domaine n'est pas demandée.
+   */
   company(query: { domain: string; name: string }): Promise<Dated<ClientCompany> | null>
   /** Employés de la société (sans crédit). */
   employees(companyId: string, titles: string[], inFrance: boolean): Promise<MbcProfile[]>
@@ -48,23 +51,32 @@ export async function lookUpClient(ao: AoForClient, contact: AoContact | null, d
 
   const plan = await deps.plan(ao)
   if (!plan) throw new ClientLookupError('L’IA n’a pas su lire cet appel d’offres pour la recherche du client : réessayez dans quelques instants.')
-  if (!plan.client) return result('no_client')
+  if (plan.clients.length === 0) return result('no_client')
 
   const find = async (wanted: { name: string; domain: string }, senderDomain: string): Promise<ClientCompany | null> => {
+    if (!wanted.domain) return null
     const found = await deps.company(wanted)
-    // Sans domaine, Apollo a cherché par le nom seul : il doit être le même, pas seulement commencer pareil.
-    return found && isExpectedCompany(found.value, { name: wanted.name, senderDomain, exactName: !wanted.domain }) ? keep(found) : null
+    return found && isExpectedCompany(found.value, { name: wanted.name, senderDomain, exactName: false }) ? keep(found) : null
   }
   const senderDomain = plan.senderIsClient ? ao.senderDomain : ''
+  /** Recherches proposées par l'IA, l'une après l'autre (la plus probable d'abord) : la première société reconnue l'emporte. */
+  const findClient = async (): Promise<ClientCompany | null> => {
+    for (const wanted of plan.clients.filter(c => c.domain).slice(0, MAX_COMPANY_TRIES)) {
+      const found = await find(wanted, senderDomain)
+      if (found) return found
+    }
+    return null
+  }
   const [company, endClient] = await Promise.all([
-    find(plan.client, senderDomain),
+    findClient(),
     plan.endClient ? find(plan.endClient, '') : null,
   ])
+  if (!company && !plan.clients.some(c => c.domain)) notes.push(`Site de « ${plan.clients[0].name} » inconnu : Apollo ne trouve une société que par son domaine.`.slice(0, 300))
   if (plan.endClient && !endClient) notes.push(`Client final « ${plan.endClient.name} » introuvable chez Apollo.`.slice(0, 300))
 
   // Domaine vérifié seulement (société reconnue, ou adresse qui a envoyé l'AO) : avec un domaine supposé par l'IA, un nom
   // courant ferait payer et montrer un homonyme d'une autre société.
-  const known = knownPersonOf(contact, plan.client.name, company?.domain || senderDomain)
+  const known = knownPersonOf(contact, company?.name ?? plan.clients[0].name, company?.domain || senderDomain)
   const chosen = company ? await chooseEmployees(company, plan.titles, known, deps, notes) : []
   const warning = domainWarning(company, ao.senderDomain, contact?.email ?? '')
   if (!known && chosen.length === 0) return result(company ? 'found' : 'not_found', { company, endClient, warning })

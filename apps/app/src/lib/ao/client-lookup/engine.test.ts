@@ -17,7 +17,7 @@ const company = (id: string, name: string, domain: string): ClientCompany =>
 const employee = (id: string, firstName: string, lastNameMasked: string): MbcProfile =>
   ({ id, firstName, lastNameMasked, title: 'DSI', company: '', hasEmail: true, hasPhone: false, refreshedAt: '' })
 const person = (id: string, name: string, email = ''): ClientPerson => ({ id, name, title: 'DSI', company: 'Client Test', location: '', linkedinUrl: '', email, emailStatus: email ? 'verified' : '' })
-const basePlan: ClientPlan = { client: { name: 'Client Test', domain: 'client-test.fr' }, senderIsClient: true, endClient: null, titles: ['DSI'] }
+const basePlan: ClientPlan = { clients: [{ name: 'Client Test', domain: 'client-test.fr' }], senderIsClient: true, endClient: null, titles: ['DSI'] }
 
 function fake(over: Partial<LookupDeps> = {}) {
   const calls: string[] = []
@@ -57,7 +57,7 @@ describe('recherche du client d’un AO', () => {
   })
 
   it('ne paie rien quand l’AO ne dit pas qui est le client', async () => {
-    const { deps, called } = fake({ plan: async () => ({ client: null, senderIsClient: false, endClient: null, titles: ['DSI'] }) })
+    const { deps, called } = fake({ plan: async () => ({ clients: [], senderIsClient: false, endClient: null, titles: ['DSI'] }) })
     const { lookup } = await lookUpClient(ao, contact, deps)
     assert.equal(lookup.status, 'no_client')
     assert.deepEqual([...called('company'), ...called('employees'), ...called('people')], [])
@@ -65,7 +65,7 @@ describe('recherche du client d’un AO', () => {
 
   it('ne montre jamais une autre société, ni ses employés', async () => {
     const { deps, called } = fake({
-      plan: async () => ({ ...basePlan, senderIsClient: false, client: { name: 'Client Test', domain: 'ailleurs.com' } }),
+      plan: async () => ({ ...basePlan, senderIsClient: false, clients: [{ name: 'Client Test', domain: 'ailleurs.com' }] }),
       company: async () => ({ value: company('o9', 'Tout Autre', 'ailleurs.com'), fetchedAt: now }),
     })
     const { lookup } = await lookUpClient({ ...ao, senderDomain: '' }, { ...contact, email: '' }, deps)
@@ -75,19 +75,41 @@ describe('recherche du client d’un AO', () => {
 
   it('ne prend pas un portail d’annonces, expéditeur de l’AO, pour le client', async () => {
     const { deps, called } = fake({
-      plan: async () => ({ ...basePlan, senderIsClient: false, client: { name: 'Société X', domain: '' } }),
+      plan: async () => ({ ...basePlan, senderIsClient: false, clients: [{ name: 'Société X', domain: 'portail-annonces.com' }] }),
       company: async () => ({ value: company('o7', 'Portail Annonces', 'portail-annonces.com'), fetchedAt: now }),
     })
     const { lookup } = await lookUpClient({ ...ao, senderDomain: 'portail-annonces.com' }, { ...contact, email: '' }, deps)
     assert.deepEqual([lookup.status, lookup.company, called('people')], ['not_found', null, []])
   })
 
-  it('cherchée par son nom seul, une société au nom plus long est refusée', async () => {
-    const { deps } = fake({
-      plan: async () => ({ ...basePlan, senderIsClient: false, client: { name: 'Orange', domain: '' } }),
-      company: async () => ({ value: company('o8', 'Orange County Services', 'ocs.com'), fetchedAt: now }),
+  it('« Client » composé : essaie les recherches de l’IA dans l’ordre, la première société reconnue l’emporte', async () => {
+    // « COVEA TRANSVERSE — MAAF » : rien sous le domaine supposé de l'entité interne, MAAF Assurances sous maaf.fr.
+    const byDomain: Record<string, ClientCompany> = { 'maaf.fr': company('o5', 'MAAF Assurances', 'maaf.fr'), 'covea.fr': company('o6', 'Covéa', 'covea.fr') }
+    const { deps, called } = fake({
+      plan: async () => ({ ...basePlan, senderIsClient: false, clients: [{ name: 'Covea Transverse', domain: 'covea-transverse.fr' }, { name: 'MAAF Assurances', domain: 'maaf.fr' }, { name: 'Covéa', domain: 'covea.fr' }] }),
+      company: async q => (byDomain[q.domain] ? { value: byDomain[q.domain], fetchedAt: now } : null),
     })
-    assert.equal((await lookUpClient({ ...ao, senderDomain: '' }, null, deps)).lookup.status, 'not_found')
+    const { lookup } = await lookUpClient({ ...ao, senderDomain: '' }, null, deps)
+    assert.equal(lookup.company?.name, 'MAAF Assurances')
+    assert.deepEqual(called('company').map(c => JSON.parse(c.slice('company:'.length))[0].domain), ['covea-transverse.fr', 'maaf.fr'])
+    assert.equal(called('employees').every(c => c.includes('"o5"')), true)
+  })
+
+  it('ne paie pas plus de deux demandes de société, et passe à la suivante quand l’une donne une autre société', async () => {
+    const { deps, called } = fake({
+      plan: async () => ({ ...basePlan, senderIsClient: false, clients: [{ name: 'Client Test', domain: 'a.com' }, { name: 'Client Test', domain: 'b.com' }, { name: 'Client Test', domain: 'client-test.fr' }] }),
+      company: async () => ({ value: company('o9', 'Tout Autre', 'ailleurs.com'), fetchedAt: now }),
+    })
+    const { lookup } = await lookUpClient({ ...ao, senderDomain: '' }, null, deps)
+    assert.equal(lookup.status, 'not_found')
+    assert.equal(called('company').length, 2)
+  })
+
+  it('sans domaine, ne demande rien à Apollo (il ne cherche une société que par son domaine) et le dit', async () => {
+    const { deps, called } = fake({ plan: async () => ({ ...basePlan, senderIsClient: false, clients: [{ name: 'Client Test', domain: '' }] }) })
+    const { lookup } = await lookUpClient({ ...ao, senderDomain: '' }, null, deps)
+    assert.deepEqual([lookup.status, called('company')], ['not_found', []])
+    assert.match(lookup.notes.join(), /Site de « Client Test » inconnu/)
   })
 
   it('un fraudeur qui signe du nom d’un vrai acheteur : avertissement, et jamais son adresse sur la fiche', async () => {
@@ -107,7 +129,7 @@ describe('recherche du client d’un AO', () => {
   })
 
   it('donne la société du client final, sans y chercher de contact', async () => {
-    const { deps, called } = fake({ plan: async () => ({ ...basePlan, endClient: { name: 'Banque Fictive', domain: '' } }) })
+    const { deps, called } = fake({ plan: async () => ({ ...basePlan, endClient: { name: 'Banque Fictive', domain: 'bf.com' } }) })
     const { lookup } = await lookUpClient(ao, contact, deps)
     assert.equal(lookup.endClient?.name, 'Banque Fictive')
     assert.equal(called('employees').every(c => c.includes('"o1"')), true)

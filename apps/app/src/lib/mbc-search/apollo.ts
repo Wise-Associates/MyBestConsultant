@@ -114,11 +114,13 @@ function readMatches(json: unknown): MbcRevealed[] {
 }
 
 /**
- * Société par son domaine, sinon par son nom (fiche client d'un AO, ADR 0080) ; null si Apollo ne la connaît pas. La
- * société rendue n'est pas forcément celle demandée : l'appelant la vérifie (isExpectedCompany).
+ * Société par son domaine (fiche client d'un AO, ADR 0080) ; null si Apollo ne la connaît pas, ou sans domaine. La société
+ * rendue n'est pas forcément celle demandée : l'appelant la vérifie (isExpectedCompany). `name` : clé du cache seulement.
  */
 export async function findApolloCompany(query: { domain: string; name: string }): Promise<ClientCompany | null> {
-  const params = new URLSearchParams(query.domain ? { domain: query.domain } : { name: query.name })
+  // organizations/enrich ne cherche une société que par son domaine : sans lui, rien à demander (rien n'est payé).
+  if (!query.domain) return null
+  const params = new URLSearchParams({ domain: query.domain })
   try {
     const json = await callApollo(`${APOLLO_COMPANY_URL}?${params}`, undefined, 'société')
     if (json === null) throw new ApolloSearchError('Réponse d\'Apollo illisible : réessayez dans quelques instants.')

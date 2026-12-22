@@ -29,6 +29,8 @@ describe('« Rechercher à nouveau »', () => {
     assert.equal(canRefresh({ at, status: 'found', notes: ['choix non abouti'] }, after(1)), true)
     // Sans client, la même réponse reviendrait : pas de quoi vider les places du jour.
     assert.equal(canRefresh({ at, status: 'no_client', notes: ['x'] }, after(1)), false)
+    // Société introuvable : rien n'est payé tant qu'Apollo ne trouve rien, la recherche peut être refaite tout de suite.
+    assert.equal(canRefresh({ at, status: 'not_found', notes: [] }, after(1)), true)
   })
 })
 
