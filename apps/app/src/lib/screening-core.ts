@@ -5,7 +5,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { notificationUserId } from '@/lib/candidate-identity'
 import { wrapEmailHtml } from '@mbc/core/email-template'
-import { aiInterviewDenial } from '@/lib/interview-access'
+import { aiScreeningDenial } from '@/lib/interview-access'
 import { viewerCanSeeApplication, type OfferViewer } from '@mbc/core/job-ownership'
 import { recommendationFor, type Judgement } from '@/lib/match-scoring'
 import { withRecommendationBonus } from '@/lib/recommendation-boost'
@@ -201,7 +201,7 @@ export async function autoScreenApplication(applicationId: string, { notify = tr
     // demande du candidat. Offre partagée par la plateforme : celle qui a ajouté le candidat, sinon toujours analysée.
     const planTenantId = (typeof jobDoc.tenantId === 'string' && jobDoc.tenantId) || (typeof appDoc.tenantId === 'string' ? appDoc.tenantId : '')
     if (planTenantId) {
-      const denial = await aiInterviewDenial(planTenantId)
+      const denial = await aiScreeningDenial(planTenantId)
       if (denial) return { error: denial }
     }
 

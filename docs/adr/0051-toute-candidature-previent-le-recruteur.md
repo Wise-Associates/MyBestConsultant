@@ -15,7 +15,8 @@ puis « the recruiter don't need to configure alert, always he will be notified 
 ## Décision
 
 - **Une alerte par candidature reçue, quel que soit son score**, et même sans score : analyse non aboutie (IA
-  indisponible, CV illisible) ou screening hors de la formule de l'organisation (`aiInterviews`).
+  indisponible, CV illisible) ou screening hors de la formule de l'organisation (`aiScreening` depuis le 2026-12-22,
+  `aiInterviews` avant : ADR 0034, addendum).
   - Règle pure : `meetsAlertRule` (`src/lib/recruiter-alerts.ts`, testée). Le seuil du recruteur (« Score minimal »)
     ne s'applique plus qu'à la base candidats et aux nouveaux candidats proposés par l'IA.
 - **Déclenchée à la réception, et seulement là** : `screenReceivedApplication` (`src/lib/screening-core.ts`) lance

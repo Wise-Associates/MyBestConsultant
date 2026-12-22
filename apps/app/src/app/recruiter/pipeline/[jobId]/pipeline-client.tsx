@@ -238,7 +238,7 @@ const cardButton = 'inline-flex items-center justify-center gap-1.5 min-h-9 px-2
 const toolButton = 'h-9 px-3 rounded-[10px] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold no-underline whitespace-nowrap cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-text)'
 
 function CandidateCard({
-  candidate, jobId, jobTitle, stages, targets, stageColor, suggestedAction, autoOpenInterview, onAutoOpened, interviewTargetStage,
+  candidate, jobId, jobTitle, stages, targets, stageColor, suggestedAction, autoOpenInterview, onAutoOpened, interviewTargetStage, interviewDenied,
   busyLabel, onRunScreening, onInterviewSent, onRenameInterview, onEmailSent, onQuickMove,
   onMove, onDragStart, onOpenEdit, onDelete, onOpenProcess, onNextStep, onKo, cabinetCv, ownWeights = false, weightsEnabled = false,
 }: {
@@ -256,6 +256,8 @@ function CandidateCard({
   autoOpenInterview?: boolean
   onAutoOpened: () => void
   interviewTargetStage: string
+  /** Formule de l'organisation sans entretiens IA : le message du refus, montré par la fenêtre à la place du formulaire. */
+  interviewDenied: string | null
   busyLabel?: string
   onRunScreening: (appId: string) => void
   onInterviewSent: (appId: string, targetStage: string, info: SentInterviewInfo) => void
@@ -479,7 +481,8 @@ function CandidateCard({
     </Sheet>
 
       {interviewModalOpen && createPortal(
-        <InterviewModal jobId={jobId} candidate={candidate} targetStage={interviewTargetStage}
+        // `key` : la fenêtre repart de zéro si la formule relue (router.refresh) change pendant qu'elle est ouverte.
+        <InterviewModal key={interviewDenied ?? ''} jobId={jobId} candidate={candidate} targetStage={interviewTargetStage} notIncluded={interviewDenied}
           onClose={() => setInterviewModalOpen(false)}
           onSent={info => onInterviewSent(candidate.appId, interviewTargetStage, info)} />,
         document.body
@@ -522,10 +525,12 @@ const EMPTY_INTERVIEW_CONFIG: InterviewConfig = {
   candidateName: '', candidateEmail: '', jobTitle: '', jobDescription: '', jobSkills: '', cvSummary: '', questionCount: 8,
 }
 
-function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
-  jobId: string; candidate: PipelineCandidate; targetStage: string; onClose: () => void; onSent: (info: SentInterviewInfo) => void
+function InterviewModal({ jobId, candidate, targetStage, notIncluded, onClose, onSent }: {
+  jobId: string; candidate: PipelineCandidate; targetStage: string; notIncluded: string | null; onClose: () => void; onSent: (info: SentInterviewInfo) => void
 }) {
-  const [step, setStep] = useState<'loading' | 'config' | 'questions' | 'sent' | 'error'>('loading')
+  // Formule sans entretiens IA (Essentiel, décision du 2026-12-22) : la fenêtre, ouverte aussi d'elle-même à la validation
+  // d'une étape, le dit tout de suite au lieu d'un formulaire que le serveur refuserait à l'envoi.
+  const [step, setStep] = useState<'loading' | 'config' | 'questions' | 'sent' | 'error' | 'notIncluded'>(notIncluded ? 'notIncluded' : 'loading')
   const [error, setError] = useState('')
   const [form, setForm] = useState<InterviewConfig>(EMPTY_INTERVIEW_CONFIG)
   const [questions, setQuestions] = useState<InterviewQuestion[]>([])
@@ -536,6 +541,7 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
   const [isPending, startTransition] = useTransition()
 
   useEffect(() => {
+    if (notIncluded) return
     let ignore = false
     getInterviewPrefillData(candidate.appId).then(
       res => {
@@ -552,7 +558,7 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
       },
     )
     return () => { ignore = true }
-  }, [candidate.appId])
+  }, [candidate.appId, notIncluded])
 
   const kept = questions.filter(q => q.text.trim())
   // Entretien du pipeline : toujours en vidéo (demande du 2026-11-21), dans la salle /v2.
@@ -644,6 +650,13 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
 
           {step === 'error' && (
             <p role="alert" className="text-sm px-3 py-2 rounded-lg" style={{ background: 'rgba(239,68,68,0.08)', color: '#b91c1c' }}>{error}</p>
+          )}
+
+          {step === 'notIncluded' && (
+            <div className="space-y-3 text-sm px-4 py-3 rounded-xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+              <p>{notIncluded}</p>
+              <Link href="/recruiter/abonnement#formules" className="inline-flex font-semibold no-underline hover:underline" style={{ color: '#7c3aed' }}>Voir les formules</Link>
+            </div>
           )}
 
           {step === 'config' && (
@@ -738,7 +751,7 @@ function InterviewModal({ jobId, candidate, targetStage, onClose, onSent }: {
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Envoyer l&apos;invitation
               </button>
             </>
-          ) : step === 'sent' || step === 'error' ? (
+          ) : step === 'sent' || step === 'error' || step === 'notIncluded' ? (
             <button onClick={onClose} className="w-full py-3 rounded-2xl text-sm font-semibold transition-opacity hover:opacity-90"
               style={{ background: '#7c3aed', color: 'white' }}>Fermer</button>
           ) : null}
@@ -919,6 +932,7 @@ function EmailCard({ candidate, emails, onReplied }: {
 
 export function PipelineClient({
   jobId, offer, initialCandidates, initialStages, initialEmails, clientSide, found, pipeline = null, weights, weightsUnreadable, candidateWeights, savedWeightsUnreadable = false, cvExport, initialInVivier,
+  interviewDenied,
 }: {
   jobId: string; tenantId: string
   offer: OfferHeader
@@ -935,6 +949,8 @@ export function PipelineClient({
   cvExport: CvExportAccess | null
   /** Candidatures mises au vivier dont le CV est dans les viviers de l'organisation ; null : viviers illisibles. */
   initialInVivier: string[] | null
+  /** Refus des entretiens IA par la formule de l'organisation ; null : compris (ou formule illisible, le serveur revérifie). */
+  interviewDenied: string | null
 }) {
   const jobTitle = offer.title
   const [candidates, setCandidates] = useState(initialCandidates)
@@ -1342,7 +1358,7 @@ export function PipelineClient({
                         suggestedAction={getStageAutoAction(stage)}
                         autoOpenInterview={autoOpenInterviewFor === c.appId}
                         onAutoOpened={() => setAutoOpenInterviewFor(null)}
-                        interviewTargetStage={interviewTargetStage}
+                        interviewTargetStage={interviewTargetStage} interviewDenied={interviewDenied}
                         busyLabel={busy[c.appId]} onRunScreening={appId => triggerScreening(appId)} onInterviewSent={handleInterviewSent} onRenameInterview={handleRenameInterview} onEmailSent={handleEmailSent}
                         onQuickMove={moveCard} onMove={slug => moveFromDetail(c.appId, slug)} onKo={() => setKoFor({ appId: c.appId })} onDragStart={setDragging}
                         onOpenEdit={() => setEditingId(c.appId)}

@@ -6,24 +6,37 @@ import { featureDenial, type Entitlements } from '@mbc/core/plans'
 import { loadTenantAccess } from '@/lib/tenant-access'
 import type { UserProfile } from '@mbc/core/types'
 
-// Entretiens IA et screening des CV : fonction que la formule de l'organisation ouvre ou non (plans.ts, ADR 0034), et
-// quota du jour de leurs appels à l'IA (interview-rules.ts). Hors des fichiers « use server » : tout export d'un tel
-// fichier devient un point d'entrée public.
+// Screening des CV et entretiens IA : deux fonctions que la formule de l'organisation ouvre ou non (plans.ts, ADR 0034 ;
+// séparées le 2026-12-22 : Essentiel a le screening sans les entretiens), et quota du jour de leurs appels à l'IA, commun
+// aux deux (interview-rules.ts). Hors des fichiers « use server » : tout export d'un tel fichier devient un point
+// d'entrée public.
 
-/** Refus pour une organisation dont la formule ne comprend pas les entretiens IA ni le screening ; null sinon. */
-export async function aiInterviewDenial(tenantId: string): Promise<string | null> {
-  return featureDenial((await loadTenantAccess(tenantId)).entitlements, 'aiInterviews')
+type AiFeature = 'aiScreening' | 'aiInterviews'
+
+/** Refus du screening des CV par IA pour une organisation dont la formule ne le comprend pas ; null sinon. */
+export async function aiScreeningDenial(tenantId: string): Promise<string | null> {
+  return featureDenial((await loadTenantAccess(tenantId)).entitlements, 'aiScreening')
 }
 
+/** Recruteur de la session dont la formule comprend une fonction d'IA (screening ou entretiens). */
 export interface AiInterviewRecruiter { user: UserProfile; tenantId: string; entitlements: Entitlements }
 
-/** Recruteur de la session dont la formule comprend les entretiens IA et le screening des CV ; sinon le message du refus. */
-export async function aiInterviewRecruiter(): Promise<AiInterviewRecruiter | { error: string }> {
+async function aiFeatureRecruiter(feature: AiFeature): Promise<AiInterviewRecruiter | { error: string }> {
   const user = await getCurrentUser()
   if (!user || user.role !== 'recruiter' || !user.tenantId) return { error: 'Non autorisé' }
   const { entitlements } = await loadTenantAccess(user.tenantId)
-  const denial = featureDenial(entitlements, 'aiInterviews')
+  const denial = featureDenial(entitlements, feature)
   return denial ? { error: denial } : { user, tenantId: user.tenantId, entitlements }
+}
+
+/** Recruteur de la session dont la formule comprend les entretiens IA ; sinon le message du refus. */
+export function aiInterviewRecruiter(): Promise<AiInterviewRecruiter | { error: string }> {
+  return aiFeatureRecruiter('aiInterviews')
+}
+
+/** Recruteur de la session dont la formule comprend le screening des CV par IA ; sinon le message du refus. */
+export function aiScreeningRecruiter(): Promise<AiInterviewRecruiter | { error: string }> {
+  return aiFeatureRecruiter('aiScreening')
 }
 
 /**

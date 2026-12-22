@@ -121,6 +121,9 @@ export async function confirmImport(jobs: ExtractedJob[]): Promise<{ imported: n
   try {
     const user = await getCurrentUser()
     if (!user || user.role !== 'recruiter') return { imported: 0, error: 'Non autorisé' }
+    // Une liste seulement : une Server Action décode aussi un Set ou un itérateur, que la limite d'offres actives aurait
+    // compté pour 0 offre tout en les créant toutes (revue de sécurité du 2026-12-22).
+    if (!Array.isArray(jobs) || jobs.length === 0) return { imported: 0, error: 'Demande invalide.' }
 
     const { databases } = createAdminClient()
     const { tryAutoPublishJob, deliveryDeadline } = await import('@/lib/social')
@@ -129,7 +132,7 @@ export async function confirmImport(jobs: ExtractedJob[]): Promise<{ imported: n
     const tenantId = user.tenantId ?? ''
     // Limite d'offres actives de la formule (plans.ts), pour toutes les offres de l'import.
     if (tenantId) {
-      const limited = await activeJobsLimitDenial(tenantId, Array.isArray(jobs) ? jobs.length : 0)
+      const limited = await activeJobsLimitDenial(tenantId, jobs.length)
       if (limited) return { imported: 0, error: limited }
     }
 

@@ -13,7 +13,7 @@ import { viewerCanOpenJob } from '@mbc/core/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { revalidatePath } from 'next/cache'
 import { requireRecruiter } from './actions'
-import { aiInterviewRecruiter, takeInterviewAiSlot } from '@/lib/interview-access'
+import { aiScreeningRecruiter, takeInterviewAiSlot } from '@/lib/interview-access'
 import { autoScreenApplication } from '@/lib/screening-core'
 import { MAX_WEIGHTED_CANDIDATES, isJobWeightsConfigured, loadWeightsForJob, saveCandidateWeights, saveJobWeights } from '@/lib/scoring-weights-store'
 import { ScaleWeightsSchemas, isCandidateWeightsKey } from '@/lib/scoring-weights'
@@ -73,7 +73,7 @@ export async function runApplicationMatchingAction(jobId: string, applicationId:
     const app = await databases.getDocument(DB_ID, COLLECTIONS.APPLICATIONS, applicationId)
     if (app.jobId !== jobId || (app.tenantId !== tenantId && app.tenantId !== '')) return { error: 'Non autorisé' }
     // Relance à la demande : comptée comme un screening manuel (formule, adresse vérifiée, quota du jour de l'IA).
-    const me = await aiInterviewRecruiter()
+    const me = await aiScreeningRecruiter()
     if ('error' in me) return { error: me.error }
     const refused = await takeInterviewAiSlot(me)
     if (refused) return { error: refused }
@@ -294,12 +294,12 @@ const FINAL_SCORING_CONCURRENCY = 5
 
 /**
  * Score final des candidats ajoutés au funnel (ADR 0036) : un appel d'IA chacun, compté comme un screening manuel
- * (formule avec entretiens IA, adresse vérifiée, place du jour), sans e-mail au candidat (il n'a pas postulé). Candidat
+ * (formule avec le screening des CV, adresse vérifiée, place du jour), sans e-mail au candidat (il n'a pas postulé). Candidat
  * noté : carte en phase « screening », score final et score du Matching IA dans l'historique. Sinon il reste sans
  * score dans la 1re colonne ; le message dit pourquoi (« Relancer » sur le Matching IA). Messages sans doublon.
  */
 async function scoreAddedCandidates(added: AddedCandidate[], stage: string | undefined): Promise<string[]> {
-  const me = await aiInterviewRecruiter()
+  const me = await aiScreeningRecruiter()
   if ('error' in me) return [`Score final non calculé : ${me.error}`]
   const errors = new Set<string>()
   await mapLimit(added, FINAL_SCORING_CONCURRENCY, async ({ applicationId, matchingScore }) => {

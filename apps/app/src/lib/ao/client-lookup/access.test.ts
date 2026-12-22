@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { STANDARD_ENTITLEMENTS, UNPAID_ENTITLEMENTS } from '@mbc/core/plans'
+import { FULL_ENTITLEMENTS, UNPAID_ENTITLEMENTS } from '@mbc/core/plans'
 import { clientLookupDenial } from './access'
 
-const allowed = { tenantId: 't1', subscriptionStatus: 'active', entitlements: STANDARD_ENTITLEMENTS, emailVerified: true }
-const without = (feature: 'mbcSearch' | 'aoSourcing') => ({ ...STANDARD_ENTITLEMENTS, features: { ...STANDARD_ENTITLEMENTS.features, [feature]: false } })
+const allowed = { tenantId: 't1', subscriptionStatus: 'active', entitlements: FULL_ENTITLEMENTS, emailVerified: true }
+const without = (feature: 'mbcSearch' | 'aoSourcing') => ({ ...FULL_ENTITLEMENTS, features: { ...FULL_ENTITLEMENTS.features, [feature]: false } })
 
 describe('qui peut faire chercher le client d’un AO', () => {
   it('ouvre à un abonnement actif, essai compris', () => {

@@ -1,6 +1,6 @@
 // Contenu d'aide de l'assistant IA : la seule source de ses réponses (src/assistant/core/rules.ts, buildSystemPrompt).
 // Rédigé d'après le code au 2026-10-22. À tenir à jour quand une page, un libellé ou une règle change : l'assistant
-// répète ce qui est écrit ici. Ne rien promettre que le code n'applique pas (ex. limites d'annonces des formules).
+// répète ce qui est écrit ici. Ne rien promettre que le code n'applique pas (ex. droits des formules : ceux de packages/core/src/plans.ts).
 
 /**
  * Conversations supprimées après 30 jours (décision du 2026-10-23, ADR 0007) par la purge quotidienne
@@ -112,7 +112,9 @@ BOÎTES D'APPELS D'OFFRES
 - /recruiter/parametres/boites-ao/boites (bouton « Boîtes de réception ») : boîtes e-mail lues pour récupérer les appels d'offres reçus. Tous les recruteurs de l'organisation ajoutent, modifient, désactivent ou suppriment une boîte ; adresse e-mail vérifiée exigée. Serveur IMAP, identifiant, mot de passe, dossier lu, domaines de votre organisation. « Enregistrer » teste d'abord la connexion. 10 boîtes au plus, 30 tests de connexion par jour. Les boîtes ne sont lues que si l'abonnement est actif.
 
 ABONNEMENT
-- Page /abonnement : formules affichées Essai (gratuit), Essentiel (99 € par mois) et Pro (199 € par mois) ; paiement par carte. Pour le détail des formules, la résiliation, un changement de formule ou une facture : demande au support, catégorie « Facturation & abonnement ».`
+- Page /abonnement : Essai (gratuit pendant 6 mois : annonces actives sans limite, toutes les fonctions sauf le téléphone des profils MBC Search), Essentiel (99 € par mois : 3 annonces actives à la fois, matching et screening des CV par IA, MBC Search avec téléphones, suivi des appels d'offres, CV format cabinet ; sans entretiens virtuels par IA ni e-mail automatique aux meilleurs candidats quand une offre est publiée) et Pro (199 € par mois : 5 annonces actives à la fois et toutes les fonctions) ; 15 utilisateurs par organisation ; offre « Sur mesure » sur devis. Paiement par carte.
+- Annonces actives au-delà de la limite de la formule : celles déjà en ligne le restent ; pour en publier ou en réactiver une autre, désactivez-en une ou changez de formule.
+- Votre formule et ce qu'elle comprend : menu de l'organisation (en bas du menu) → Abonnement (/recruiter/abonnement). Le propriétaire et les administrateurs de l'organisation y changent de formule (« Changer de formule »). Pour la résiliation, une facture ou une question : demande au support, catégorie « Facturation & abonnement ».`
 
 /** Contenu d'aide pour un rôle : celles de son espace, puis les règles communes. */
 export function assistantKnowledge(role: 'candidate' | 'recruiter', retentionDays: number): string {

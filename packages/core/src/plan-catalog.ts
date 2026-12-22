@@ -1,8 +1,9 @@
-import { PLAN_PRICE_CENTS, type PaidPlanId } from './plans'
+import { PAID_PLAN_ENTITLEMENTS, PLAN_PRICE_CENTS, UNPAID_ENTITLEMENTS, type Entitlements, type Feature, type PaidPlanId } from './plans'
 
 // Formules présentées sur la page publique /abonnement (maquettes du 2026-11-13, bureau et mobile) et sur la page
-// « Abonnement » de l'espace recruteur : textes des cartes, tableau de comparaison, questions fréquentes. Les prix viennent
-// de plans.ts (ceux que Stripe facture, TTC), jamais écrits ici.
+// « Abonnement » de l'espace recruteur : textes des cartes, tableau de comparaison, questions fréquentes. Les prix et les
+// droits (offres actives, utilisateurs, fonctions) viennent de plans.ts — ceux que Stripe facture et que le serveur
+// applique —, jamais écrits ici : la page ne peut pas promettre ce que le serveur refuse.
 
 export interface PlanCard {
   /** `essai` : la formule de départ (enregistrée `free`), présentée sur la page publique seulement. */
@@ -51,9 +52,10 @@ export const PLAN_CARDS: PlanCard[] = [
     cta: 'Choisir Essentiel',
     highlight: true,
     features: [
-      'Jusqu’à 3 annonces actives simultanément',
+      `Jusqu’à ${PAID_PLAN_ENTITLEMENTS.essentiel.maxActiveJobs} annonces actives simultanément`,
       'Matching automatique des candidats par IA',
       'Screening CV par intelligence artificielle',
+      'MBC Search, suivi de vos appels d’offres et export des CV au format cabinet',
     ],
   },
   {
@@ -67,7 +69,7 @@ export const PLAN_CARDS: PlanCard[] = [
     highlight: false,
     featuresIntro: 'Tout Essentiel, et :',
     features: [
-      'Jusqu’à 5 annonces actives simultanément',
+      `Jusqu’à ${PAID_PLAN_ENTITLEMENTS.pro.maxActiveJobs} annonces actives simultanément`,
       'Recrutement complet piloté par IA : screening et entretien virtuel',
       'Sélection automatique des meilleurs profils',
     ],
@@ -111,14 +113,32 @@ export const COMPARISON_COLUMNS = [
   { id: 'custom', name: 'Sur mesure', sub: 'Sur devis', highlight: false },
 ] as const
 
+type ComparisonCells = [ComparisonCell, ComparisonCell, ComparisonCell, ComparisonCell]
+
+/** Droits de l'essai (formule gratuite), d'Essentiel et de Pro, dans l'ordre des colonnes. */
+const COLUMN_RIGHTS = [UNPAID_ENTITLEMENTS, PAID_PLAN_ENTITLEMENTS.essentiel, PAID_PLAN_ENTITLEMENTS.pro] as const
+
+/** Cases d'une ligne : une par formule standard (lue dans ses droits), puis celle de l'offre sur mesure. */
+function cellsOf(cell: (rights: Entitlements) => ComparisonCell, customCell: ComparisonCell): ComparisonCells {
+  const [essai, essentiel, pro] = COLUMN_RIGHTS
+  return [cell(essai), cell(essentiel), cell(pro), customCell]
+}
+
+const featureCells = (feature: Feature) => cellsOf(rights => rights.features[feature], 'Au choix')
+
 /** Une ligne par fonction, une case par colonne (dans l'ordre de COMPARISON_COLUMNS). */
-export const COMPARISON_ROWS: { label: string; cells: [ComparisonCell, ComparisonCell, ComparisonCell, ComparisonCell] }[] = [
-  // Essai « Sans limite » : décision du 2026-11-13, comme aujourd'hui (aucune limite d'annonces sur les formules standard).
-  { label: 'Annonces actives simultanément', cells: ['Sans limite', '3', '5', 'Selon vos besoins'] },
-  { label: 'Matching automatique des candidats par IA', cells: [true, true, true, 'Au choix'] },
-  { label: 'Screening CV par IA', cells: [true, true, true, 'Au choix'] },
-  { label: 'Entretien virtuel par IA', cells: [true, false, true, 'Au choix'] },
-  { label: 'Sélection automatique des meilleurs profils', cells: [true, false, true, 'Au choix'] },
+export const COMPARISON_ROWS: { label: string; cells: ComparisonCells }[] = [
+  { label: 'Annonces actives simultanément', cells: cellsOf(r => (r.maxActiveJobs === null ? 'Sans limite' : String(r.maxActiveJobs)), 'Selon vos besoins') },
+  { label: 'Utilisateurs', cells: cellsOf(r => String(r.maxUsers), 'Selon vos besoins') },
+  // Aucune formule ne le ferme (pas une fonction de plans.ts) : compris partout, offre sur mesure comprise.
+  { label: 'Matching automatique des candidats par IA', cells: [true, true, true, true] },
+  { label: 'Screening CV par IA', cells: featureCells('aiScreening') },
+  { label: 'Entretien virtuel par IA', cells: featureCells('aiInterviews') },
+  { label: 'Sélection automatique des meilleurs profils', cells: featureCells('autoSelection') },
+  { label: 'MBC Search, recherche de profils', cells: featureCells('mbcSearch') },
+  { label: 'Téléphone des profils MBC Search', cells: featureCells('mbcPhone') },
+  { label: 'Suivi de vos appels d’offres reçus par e-mail', cells: featureCells('aoSourcing') },
+  { label: 'Export des CV au format cabinet', cells: featureCells('cvExport') },
   { label: 'Facturation', cells: ['Gratuit pendant 6 mois', 'Mensuelle', 'Mensuelle', 'Mensuelle ou annuelle'] },
   { label: 'Moyen de paiement', cells: ['Aucune carte bancaire', 'Carte bancaire', 'Carte bancaire', 'Carte ou virement'] },
 ]
@@ -143,6 +163,11 @@ export const PRICING_FAQ: { question: string; answer: string }[] = [
     // Changement de formule : sur l'abonnement en cours, prorata sur la facture suivante (billing.ts, ADR 0034).
     question: 'Puis-je changer de formule en cours de mois ?',
     answer: 'Oui, depuis « Gérer mon abonnement ». Le changement s’applique tout de suite ; la différence est calculée au prorata et figure sur votre prochaine facture.',
+  },
+  {
+    // Décision du 2026-12-22 : les annonces en ligne au-delà de la limite restent en ligne (activeJobsDenial, plans.ts).
+    question: 'Que se passe-t-il si j’ai plus d’annonces actives que ma formule n’en permet ?',
+    answer: 'Vos annonces en ligne le restent. Vous pourrez en publier ou en réactiver une autre une fois sous la limite de votre formule : désactivez une annonce, ou passez à une formule supérieure.',
   },
   {
     question: 'Quels moyens de paiement acceptez-vous ?',

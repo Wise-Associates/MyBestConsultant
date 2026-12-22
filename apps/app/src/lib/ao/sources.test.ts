@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { ImapHostError, isPublicAddress, resolveImapHost } from './imap-host'
-import { STANDARD_ENTITLEMENTS } from '@mbc/core/plans'
+import { FULL_ENTITLEMENTS } from '@mbc/core/plans'
 import { aoRefusal, canUseAoSourcing, counterIdFor, lockIdFor, PLATFORM_TENANT_ID } from './tenancy'
 import { offerFingerprint } from './fingerprint'
 import { originalSender, senderCompany } from './origin'
@@ -45,9 +45,9 @@ describe('organisations', () => {
   })
 
   it('ferme aussi le suivi des appels d\'offres quand la formule sur mesure ne le comprend pas', () => {
-    const without = { ...STANDARD_ENTITLEMENTS, features: { ...STANDARD_ENTITLEMENTS.features, aoSourcing: false } }
-    assert.equal(aoRefusal('t1', 'active', STANDARD_ENTITLEMENTS), null)
-    assert.equal(aoRefusal('t1', 'cancelled', STANDARD_ENTITLEMENTS), 'inactive')
+    const without = { ...FULL_ENTITLEMENTS, features: { ...FULL_ENTITLEMENTS.features, aoSourcing: false } }
+    assert.equal(aoRefusal('t1', 'active', FULL_ENTITLEMENTS), null)
+    assert.equal(aoRefusal('t1', 'cancelled', FULL_ENTITLEMENTS), 'inactive')
     assert.equal(aoRefusal('t1', 'active', without), 'not_included')
     assert.equal(aoRefusal(PLATFORM_TENANT_ID, null, without), null)
   })
