@@ -1,22 +1,25 @@
 'use client'
 
 import { reasonWithoutCriteria } from '@/lib/criteria-scoring'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
-  AlertCircle, Brain, CheckCircle2, ExternalLink, FileDown, FileText, FolderOpen, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
+  AlertCircle, Brain, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, FileDown, FileText, FolderOpen, Loader2, Mail, Maximize2, Phone, RefreshCw, Search, Sparkles, Trash2, Upload, Users,
 } from 'lucide-react'
 import { postFormWithProgress } from '@/lib/upload-client'
 import { CandidateAvatar } from '@/components/shared/candidate-avatar'
 import { CandidateProfileModal } from '@/app/recruiter/cvtheque/candidate-profile-modal'
 import type { CvThequeCandidate } from '@/app/recruiter/cvtheque/actions'
-import { VIVIER_MATCH_MIN_SCORE, matchingOffers, newOffersFor } from '@/lib/vivier-matching'
+import { matchingOffers, newOffersFor } from '@/lib/vivier-matching'
+import { DEFAULT_VIVIER_FILTERS, VIVIER_PAGE_SIZE, VIVIER_SEARCH_MAX, isDefaultVivierView, pageWindow, unreadImports, vivierFiltersToParams, type VivierFilters } from '@/lib/vivier-page'
+import type { VivierPageData } from '@/lib/vivier-page-store'
 import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
 import {
   deleteVivierCv, getVivierCvExportVersions, getVivierCvsState, reanalyseVivierCv, registerVivierCv, startVivierProfiles, type VivierCv,
 } from './actions'
 import { UnmatchedCvs } from './unmatched-cvs'
-import { canChangeVivierCv, effectiveImporter, importerOptions, vivierOwnerLabel, type OwnerNames, type VivierViewer } from '@/lib/vivier-access'
+import { canChangeVivierCv, vivierOwnerLabel, type VivierViewer } from '@/lib/vivier-access'
 import { isAwaitingProfile, mergePolledCvs, pollTargets, profileStage } from '@/lib/vivier-profile-queue'
 
 type UploadStatus = 'uploading' | 'error'
@@ -30,6 +33,12 @@ const POLL_MS = 5_000
 // (passage fini avant les derniers CV, preview sans cron ; un passage déjà en cours rend la demande sans effet).
 const STALL_TICKS = 6
 const MAX_SIZE = 10 * 1024 * 1024
+// Profils en attente ailleurs que sur la page affichée (autre page, collègue) : la page est relue toutes les 30 s, pour
+// que leur nombre et la liste avancent (et que la file soit relancée par la page, comme à son ouverture).
+const AWAITING_REFRESH_MS = 30_000
+// Recherche envoyée au serveur 300 ms après la dernière frappe.
+const SEARCH_DELAY_MS = 300
+const NO_CVS: VivierCv[] = []
 
 // Un CV du vivier n'a pas de compte candidat : on le présente comme une fiche de la CVthèque.
 function toCandidate(cv: VivierCv): CvThequeCandidate {
@@ -47,22 +56,26 @@ const scoreColor = (n: number) => (n >= 75 ? '#10b981' : n >= 50 ? '#f59e0b' : '
 type OpenOffer = { $id: string; title: string }
 const NO_OFFERS: OpenOffer[] = []
 
-/** Score et raison affichés : ceux de l'offre du vivier ; au vivier général, ceux de l'offre filtrée, sinon de la meilleure. */
-function displayedMatch(cv: VivierCv, offerFilter: string, openIds: Set<string>): { score: number | null; reason: string } {
+/**
+ * Score et raison affichés : ceux de l'offre du vivier ; au vivier général, ceux de l'offre filtrée, sinon de la meilleure.
+ * `offerScoreOf` : score de l'offre filtrée lu par le serveur (le CV ne garde sur lui que ses 10 meilleurs).
+ */
+function displayedMatch(cv: VivierCv, offerFilter: string, openIds: Set<string>, offerScoreOf: Record<string, number> = {}): { score: number | null; reason: string } {
   if (cv.jobId !== null) return { score: cv.matchScore, reason: cv.matchReason }
   const s = offerFilter ? cv.offerScores.find(x => x.jobId === offerFilter) : matchingOffers(cv.offerScores, openIds)[0]
-  return { score: s?.score ?? null, reason: s?.reason ?? '' }
+  return { score: s?.score ?? (offerFilter ? offerScoreOf[cv.$id] ?? null : null), reason: s?.reason ?? '' }
 }
 
-/** Vivier d'une offre (`jobId`), ou vivier général (`jobId` null) : CV comparés aux `openOffers` de l'organisation. */
-export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
+/**
+ * Vivier d'une offre (`jobId`), ou vivier général (`jobId` null) : CV comparés aux `openOffers` de l'organisation. Une
+ * page de CV lue par le serveur (`data`, ADR 0084) : filtres, tri et page dans l'adresse, appliqués par le serveur.
+ */
+export function VivierClient({ jobId, data, viewer, openOffers = NO_OFFERS, cvExport = null, cvExportError }: {
   jobId: string | null
-  initialCvs: VivierCv[]
-  loadError?: string
+  /** Page lue par le serveur ; null : lecture impossible (message affiché). */
+  data: VivierPageData | null
   /** Recruteur connecté et ses droits sur les CV partagés de l'organisation (ADR 0066) ; revérifiés par le serveur. */
   viewer: VivierViewer
-  /** Noms des recruteurs qui ont importé les CV (« Vivier de Prénom Nom »). */
-  ownerNames: OwnerNames
   /** Vivier général : offres ouvertes de l'organisation, la plus récente d'abord. */
   openOffers?: OpenOffer[]
   /** « Format ESN » dans le modèle de l'organisation, comme dans la CV Thèque (ADR 0016) ; null : pas de bouton. */
@@ -70,12 +83,36 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
   cvExportError?: string
 }) {
   const general = jobId === null
-  const [cvs, setCvs] = useState(initialCvs)
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const filters = data?.filters ?? DEFAULT_VIVIER_FILTERS
+  const ownerNames = data?.ownerNames ?? null
+  const loadError = data ? '' : 'Vivier illisible pour le moment : rechargez la page dans quelques instants.'
+  // CV de la page, tels que le serveur les donne ; remplacés à chaque nouvelle page (changement de page, de filtre,
+  // relecture), modifiés sur place par les actions des cartes.
+  const serverCvs = data?.cvs ?? NO_CVS
+  const [pageCvs, setPageCvs] = useState(serverCvs)
+  const [seenCvs, setSeenCvs] = useState(serverCvs)
+  if (serverCvs !== seenCvs) {
+    setSeenCvs(serverCvs)
+    setPageCvs(serverCvs)
+  }
+  // CV importés depuis cette page : en tête de la vue par défaut avant que le serveur les compte, et suivis par le compte
+  // rendu de l'import.
+  const [imported, setImported] = useState<VivierCv[]>([])
+  const [navigating, startNavigation] = useTransition()
   const [uploads, setUploads] = useState<UploadItem[]>([])
   // CV enregistrés par le dernier import de cette page : son compte rendu (profils créés, échecs).
   const [batchIds, setBatchIds] = useState<string[]>([])
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<'recent' | 'score'>('recent')
+  // Recherche saisie ; envoyée au serveur après SEARCH_DELAY_MS (`typedQuery` non nul : frappe en attente).
+  const [query, setQuery] = useState(filters.q)
+  const [typedQuery, setTypedQuery] = useState<string | null>(null)
+  const [seenQuery, setSeenQuery] = useState(filters.q)
+  if (filters.q !== seenQuery) {
+    setSeenQuery(filters.q)
+    if (typedQuery === null) setQuery(filters.q)
+  }
   const [openCv, setOpenCv] = useState<VivierCv | null>(null)
   const [exportFor, setExportFor] = useState<VivierCv | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -83,10 +120,33 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
   const [notice, setNotice] = useState('')
   // Vivier général : CV importé mais pas comparé aux offres (adresse non vérifiée, quota du jour, IA indisponible).
   const [matchNotice, setMatchNotice] = useState('')
-  const [offerFilter, setOfferFilter] = useState('')
-  // Viviers partagés (ADR 0066) : '' = tous, sinon le profil du recruteur qui a importé les CV.
-  const [importer, setImporter] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  /**
+   * Nouvelle adresse de la page (filtres appliqués par le serveur) ; tout changement de filtre repart de la page 1. Pendant
+   * un chargement, les menus sont bloqués et la recherche attend : chaque demande part des filtres de la page affichée.
+   */
+  function navigate(patch: Partial<VivierFilters>, mode: 'push' | 'replace' = 'push') {
+    const next: VivierFilters = { ...filters, page: 1, ...patch }
+    const search = vivierFiltersToParams(next, searchParams.toString()).toString()
+    startNavigation(() => router[mode](search ? `${pathname}?${search}` : pathname, { scroll: false }))
+  }
+  function goToPage(page: number) {
+    navigate({ page })
+    gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  // Recherche : envoyée au serveur une fois la frappe finie, sans entrée dans l'historique.
+  const sendQuery = useEffectEvent((q: string) => navigate({ q: q.replace(/\s+/g, ' ').trim() }, 'replace'))
+  // Pendant un chargement, la recherche attend : partie des anciens filtres, elle effacerait le filtre demandé entre-temps.
+  useEffect(() => {
+    if (typedQuery === null || navigating) return
+    const timer = window.setTimeout(() => {
+      setTypedQuery(null)
+      sendQuery(typedQuery)
+    }, SEARCH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [typedQuery, navigating])
 
   const patchUpload = (key: string, p: Partial<UploadItem>) => setUploads(u => u.map(x => (x.key === key ? { ...x, ...p } : x)))
 
@@ -112,7 +172,7 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
       const cv = res.cv
       if (!cv) { patchUpload(key, { status: 'error', error: res.error ?? 'Import impossible' }); return res.stop ? 'stop' : null }
       setUploads(u => u.filter(x => x.key !== key))
-      setCvs(prev => [cv, ...prev.filter(c => c.$id !== cv.$id)])
+      setImported(prev => [cv, ...prev.filter(c => c.$id !== cv.$id)])
       return cv.$id
     } catch (e) {
       patchUpload(key, { status: 'error', error: e instanceof Error ? e.message : String(e) })
@@ -127,6 +187,8 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
     if (list.length === 0) return
     // Compte rendu remis à zéro seulement si l'import précédent est fini : sinon le nouveau s'y ajoute.
     setNotice(''); setMatchNotice(''); if (batch.waiting === 0) setBatchIds([])
+    // Les CV importés s'affichent en tête de la vue par défaut (première page, sans filtre, plus récents d'abord).
+    if (!isDefaultVivierView(filters)) navigate(DEFAULT_VIVIER_FILTERS)
     const items = list.map((f, i) => ({ file: f, key: `${Date.now()}-${i}-${f.name}` }))
     setUploads(u => [...u, ...items.map(({ file, key }) => ({ key, name: file.name, pct: 0, status: 'uploading' as const }))])
     const registered: string[] = []
@@ -161,7 +223,12 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
     setBusyId(cv.$id)
     const res = await deleteVivierCv(jobId, cv.$id)
     setBusyId(null)
-    if (res.error) setNotice(res.error); else setCvs(prev => prev.filter(c => c.$id !== cv.$id))
+    if (res.error) { setNotice(res.error); return }
+    const others = (list: VivierCv[]) => list.filter(c => c.$id !== cv.$id)
+    setPageCvs(others)
+    setImported(others)
+    // Chiffres du vivier et page complétée par le CV suivant.
+    router.refresh()
   }
 
   async function reanalyse(cv: VivierCv) {
@@ -170,44 +237,36 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
     setBusyId(null)
     if (res.error || !res.cv) { setNotice(res.error ?? 'Analyse impossible'); return }
     const updated = res.cv
-    setCvs(prev => prev.map(c => (c.$id === cv.$id ? updated : c)))
+    replaceCv(updated)
     if (res.notice) setMatchNotice(res.notice)
   }
 
-  const replaceCv = (updated: VivierCv) => setCvs(prev => prev.map(c => (c.$id === updated.$id ? updated : c)))
+  function replaceCv(updated: VivierCv) {
+    const swap = (list: VivierCv[]) => list.map(c => (c.$id === updated.$id ? updated : c))
+    setPageCvs(swap)
+    setImported(swap)
+  }
 
   const openIds = useMemo(() => new Set(openOffers.map(o => o.$id)), [openOffers])
   const offerTitles = useMemo(() => new Map(openOffers.map(o => [o.$id, o.title])), [openOffers])
-  // Nombre de CV du vivier général correspondant à chaque offre (filtre par offre).
-  const matchCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const cv of cvs) for (const m of matchingOffers(cv.offerScores, openIds)) counts.set(m.jobId, (counts.get(m.jobId) ?? 0) + 1)
-    return counts
-  }, [cvs, openIds])
-  const unmatched = useMemo(
-    () => (general ? cvs.filter(cv => cv.profileReady && matchingOffers(cv.offerScores, openIds).length === 0) : []),
-    [general, cvs, openIds],
-  )
-
-  const importers = useMemo(() => importerOptions(cvs, viewer.profileId, ownerNames), [cvs, viewer.profileId, ownerNames])
-  // Choix disparu des options (ses CV supprimés depuis) : tous les CV, jamais une liste vide sans menu pour en sortir.
-  const importerShown = effectiveImporter(importer, importers)
-
+  // CV affichés : ceux de la page ; à la vue par défaut, ceux importés depuis la page d'abord (le serveur ne les compte
+  // qu'à la relecture suivante).
+  // Seuls ceux que le serveur n'avait pas encore lus s'ajoutent (les autres sont déjà comptés, et rangés à leur page).
+  const unread = useMemo(() => unreadImports(imported, data ? data.newestAt : null), [imported, data])
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    let list = q ? cvs.filter(c => `${c.candidateName} ${c.title} ${c.candidateEmail} ${c.skills.join(' ')} ${c.experienceSummary}`.toLowerCase().includes(q)) : cvs
-    if (offerFilter) list = list.filter(c => c.offerScores.some(s => s.jobId === offerFilter && s.score >= VIVIER_MATCH_MIN_SCORE))
-    if (importerShown) list = list.filter(c => c.recruiterId === importerShown)
-    const score = (c: VivierCv) => displayedMatch(c, offerFilter, openIds).score ?? -1
-    return sort === 'score' || offerFilter ? [...list].sort((a, b) => score(b) - score(a)) : list
-  }, [cvs, query, sort, offerFilter, importerShown, openIds])
+    if (!isDefaultVivierView(filters)) return pageCvs
+    const onPage = new Set(pageCvs.map(cv => cv.$id))
+    return [...unread.filter(cv => !onPage.has(cv.$id)), ...pageCvs]
+  }, [filters, pageCvs, unread])
+  const hasFilters = !!(filters.q || filters.offer || filters.importer)
 
   const busyUploads = uploads.filter(u => u.status !== 'error').length
 
   // CV dont le profil est en file ou en cours (ADR 0067) : leur état est relu tant qu'il en reste, la page ouverte ; les
   // plus anciens d'abord (ordre de la file), CV supprimés ailleurs retirés (pollTargets, mergePolledCvs).
-  const awaitingIds = useMemo(() => cvs.filter(cv => isAwaitingProfile(profileStage(cv.profileStatus, cv.profileReady))).map(cv => cv.$id), [cvs])
-  const pollKey = useMemo(() => pollTargets(cvs).join(','), [cvs])
+  const watched = useMemo(() => [...shown, ...imported.filter(cv => !shown.some(s => s.$id === cv.$id))], [shown, imported])
+  const awaitingHere = useMemo(() => watched.filter(cv => isAwaitingProfile(profileStage(cv.profileStatus, cv.profileReady))).length, [watched])
+  const pollKey = useMemo(() => pollTargets(watched).join(','), [watched])
   const stall = useRef({ key: '', ticks: 0 })
   useEffect(() => {
     if (!pollKey) return
@@ -225,7 +284,8 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
           stall.current.ticks = 0
           startVivierProfiles().catch(e => console.warn('[vivier] relance de la file impossible :', e instanceof Error ? e.message : String(e)))
         }
-        setCvs(prev => mergePolledCvs(prev, polled, ids))
+        setPageCvs(prev => mergePolledCvs(prev, polled, ids))
+        setImported(prev => mergePolledCvs(prev, polled, ids))
       } catch (e) {
         console.warn('[vivier] état des profils non relu :', e instanceof Error ? e.message : String(e))
       }
@@ -235,13 +295,27 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
 
   // Compte rendu du dernier import de la page : profils créés, en cours, en échec (calcul léger, refait à chaque rendu :
   // handleFiles le lit aussi).
-  const batchStages = batchIds.map(id => cvs.find(cv => cv.$id === id)).filter((cv): cv is VivierCv => !!cv).map(cv => profileStage(cv.profileStatus, cv.profileReady))
+  const batchStages = batchIds.map(id => imported.find(cv => cv.$id === id)).filter((cv): cv is VivierCv => !!cv).map(cv => profileStage(cv.profileStatus, cv.profileReady))
   const batch = {
     total: batchStages.length,
     waiting: batchStages.filter(isAwaitingProfile).length,
     ready: batchStages.filter(st => st === 'ready').length,
     failed: batchStages.filter(st => st === 'failed').length,
   }
+
+  // Chiffres du vivier (tous les CV, en attente, sans offre…) relus par le serveur : quand les profils suivis par la page
+  // sont tous créés, et toutes les 30 s tant que d'autres attendent ailleurs (autre page, collègue).
+  const previousAwaiting = useRef(awaitingHere)
+  useEffect(() => {
+    if (awaitingHere === 0 && previousAwaiting.current > 0) router.refresh()
+    previousAwaiting.current = awaitingHere
+  }, [awaitingHere, router])
+  const awaitingElsewhere = (data?.awaiting ?? 0) > 0 && awaitingHere === 0
+  useEffect(() => {
+    if (!awaitingElsewhere) return
+    const timer = window.setInterval(() => router.refresh(), AWAITING_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [awaitingElsewhere, router])
 
   // Compte rendu du dernier import : dans la zone d'import du vivier d'une offre, sur la page au vivier général (sa fenêtre
   // d'import se ferme une fois les CV envoyés).
@@ -315,6 +389,9 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
   // n'est pas elle-même un bouton (elle en contient) : au clavier, « Importer des CV » ouvre le choix des fichiers.
   // Une seule couleur d'accent, la couleur principale du thème (règle « trop de couleurs ») : bouton, icône et zone.
   const openCount = openOffers.length
+  // Tous les CV du vivier (lus par le serveur), plus ceux importés depuis la page qu'il ne compte pas encore.
+  const allCount = (data?.all ?? 0) + unread.length
+  const unmatchedCount = data?.unmatched ?? 0
   const importCard = general ? (
     <section aria-labelledby="vivier-import-title" className="rounded-2xl p-2 flex flex-col xl:flex-row gap-2"
       style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
@@ -351,8 +428,8 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
       </div>
       <dl className="grid grid-cols-3 gap-2 xl:w-80 shrink-0">
         {[
-          { label: `profil${cvs.length > 1 ? 's' : ''} dans le vivier`, value: cvs.length, accent: false },
-          { label: 'sans offre correspondante', value: unmatched.length, accent: unmatched.length > 0 },
+          { label: `profil${allCount > 1 ? 's' : ''} dans le vivier`, value: allCount, accent: false },
+          { label: 'sans offre correspondante', value: unmatchedCount, accent: unmatchedCount > 0 },
           { label: `offre${openCount > 1 ? 's' : ''} ouverte${openCount > 1 ? 's' : ''}`, value: openCount, accent: false },
         ].map(f => (
           <div key={f.label} className="rounded-xl p-4 flex flex-col-reverse justify-center gap-1" style={{ background: 'var(--color-background)' }}>
@@ -384,10 +461,10 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
       {general && batchSummary}
 
       {/* CV en attente qui ne viennent pas d'un import en cours sur cette page (collègue, page rouverte). */}
-      {awaitingIds.length > 0 && batch.waiting === 0 && (
+      {Math.max(data?.awaiting ?? 0, awaitingHere) > 0 && batch.waiting === 0 && (
         <div role="status" className="flex items-center gap-2.5 p-3.5 rounded-2xl text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
           <Loader2 className="h-4 w-4 animate-spin shrink-0" style={{ color: '#E8A33D' }} aria-hidden />
-          <span>Création des profils en cours : {awaitingIds.length} CV en attente. Elle continue sur le serveur si vous quittez la page.</span>
+          <span>Création des profils en cours : {Math.max(data?.awaiting ?? 0, awaitingHere)} CV en attente. Elle continue sur le serveur si vous quittez la page.</span>
         </div>
       )}
 
@@ -403,39 +480,43 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
         </div>
       )}
 
-      {/* Barre d'outils */}
-      {cvs.length > 0 && (
+      {/* Barre d'outils : filtres appliqués par le serveur, sur tout le vivier (ADR 0084). */}
+      {allCount > 0 && (
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Users className="h-4 w-4" style={{ color: '#E8A33D' }} />{cvs.length} profil{cvs.length > 1 ? 's' : ''} dans le vivier</p>
+          <p role="status" aria-live="polite" className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+            {navigating ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" style={{ color: '#E8A33D' }} aria-hidden /> : <Users className="h-4 w-4" style={{ color: '#E8A33D' }} aria-hidden />}
+            {hasFilters
+              ? `${data?.total ?? 0} profil${(data?.total ?? 0) > 1 ? 's' : ''} sur ${allCount}`
+              : `${allCount} profil${allCount > 1 ? 's' : ''} dans le vivier`}
+          </p>
           <div className="flex items-center gap-2 flex-wrap">
-            {general && cvs.length > 0 && <UnmatchedCvs cvs={unmatched} openOffers={openOffers} onUpdated={replaceCv} />}
-            {general && cvs.length > 0 && openOffers.length > 0 && (
-              <select value={offerFilter} onChange={e => setOfferFilter(e.target.value)} aria-label="Filtrer par offre" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[240px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+            {general && <UnmatchedCvs count={unmatchedCount} openOffers={openOffers} onUpdated={replaceCv} onFinished={() => router.refresh()} />}
+            {general && openOffers.length > 0 && (
+              <select value={filters.offer} onChange={e => navigate({ offer: e.target.value })} disabled={navigating} aria-label="Filtrer par offre" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[240px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
                 <option value="">Toutes les offres</option>
-                {openOffers.map(o => <option key={o.$id} value={o.$id}>{o.title} ({matchCounts.get(o.$id) ?? 0})</option>)}
+                {openOffers.map(o => <option key={o.$id} value={o.$id}>{o.title} ({data?.offerCounts[o.$id] ?? 0})</option>)}
               </select>
             )}
             {/* Plusieurs recruteurs ont importé des CV : filtre par vivier d'origine. */}
-            {importers.length > 2 && (
-              <select value={importerShown} onChange={e => setImporter(e.target.value)} aria-label="Importé par" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[220px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
-                {importers.map(o => <option key={o.value || 'tous'} value={o.value}>{o.value ? `Importé par : ${o.label}` : 'Tous les viviers'} ({o.count})</option>)}
+            {(data?.importers.length ?? 0) > 2 && (
+              <select value={filters.importer} onChange={e => navigate({ importer: e.target.value })} disabled={navigating} aria-label="Importé par" className="rounded-xl px-3 py-2 text-sm outline-none max-w-[220px]" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+                {data?.importers.map(o => <option key={o.value || 'tous'} value={o.value}>{o.value ? `Importé par : ${o.label}` : 'Tous les viviers'} ({o.count})</option>)}
               </select>
             )}
-            {cvs.length > 0 && (<>
             <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-              <Search className="h-4 w-4" style={{ color: 'var(--color-text-muted)' }} />
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nom, compétence, poste…" className="bg-transparent outline-none text-sm w-44" style={{ color: 'var(--color-text)' }} />
+              <Search className="h-4 w-4" style={{ color: 'var(--color-text-muted)' }} aria-hidden />
+              <input value={query} onChange={e => { setQuery(e.target.value); setTypedQuery(e.target.value) }} maxLength={VIVIER_SEARCH_MAX} aria-label="Rechercher dans le vivier"
+                placeholder="Nom, compétence, poste…" className="bg-transparent outline-none text-sm w-44" style={{ color: 'var(--color-text)' }} />
             </div>
-            <select value={sort} onChange={e => setSort(e.target.value as 'recent' | 'score')} className="rounded-xl px-3 py-2 text-sm outline-none" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+            <select value={filters.sort} onChange={e => navigate({ sort: e.target.value === 'score' ? 'score' : 'recent' })} disabled={navigating} aria-label="Trier" className="rounded-xl px-3 py-2 text-sm outline-none" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
               <option value="recent">Plus récents</option><option value="score">Meilleur matching</option>
             </select>
-            </>)}
           </div>
         </div>
       )}
 
       {/* Cartes de profils */}
-      {cvs.length === 0 && uploads.length === 0 ? (
+      {allCount === 0 && uploads.length === 0 && !loadError ? (
         <div className="text-center py-16">
           <FileText className="h-10 w-10 mx-auto mb-3 opacity-30" style={{ color: 'var(--color-text)' }} />
           <p style={{ color: 'var(--color-text-muted)' }}>
@@ -444,12 +525,13 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
         </div>
       ) : (
         // Vivier général en pleine largeur : 3 colonnes dès 1 024 px disponibles ; vivier d'une offre inchangé (2 colonnes).
-        <div className={`grid gap-4 ${general ? '@2xl:grid-cols-2 @5xl:grid-cols-3' : 'md:grid-cols-2'}`}>
+        <div ref={gridRef} aria-busy={navigating}
+          className={`grid gap-4 scroll-mt-28 transition-opacity ${navigating ? 'opacity-60' : ''} ${general ? '@2xl:grid-cols-2 @5xl:grid-cols-3' : 'md:grid-cols-2'}`}>
           {shown.map(cv => {
             const working = busyId === cv.$id
             const changeable = canChangeVivierCv(viewer, cv)
             const stage = profileStage(cv.profileStatus, cv.profileReady)
-            const match = displayedMatch(cv, offerFilter, openIds)
+            const match = displayedMatch(cv, filters.offer, openIds, data?.offerScoreOf)
             const matches = general ? matchingOffers(cv.offerScores, openIds) : []
             const notCompared = general ? newOffersFor(cv.offerScores, openOffers).length : 0
             return (
@@ -563,13 +645,15 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
               </div>
             )
           })}
-          {shown.length === 0 && (
+          {shown.length === 0 && !loadError && (
             <p className="text-sm py-8 text-center col-span-full" style={{ color: 'var(--color-text-muted)' }}>
-              {query.trim() ? `Aucun profil ne correspond à « ${query} ».` : offerFilter ? 'Aucun CV du vivier ne correspond à cette offre.' : 'Aucun CV de ce vivier.'}
+              {filters.q ? `Aucun profil ne correspond à « ${filters.q} ».` : filters.offer ? 'Aucun CV du vivier ne correspond à cette offre.' : 'Aucun CV de ce vivier.'}
             </p>
           )}
         </div>
       )}
+
+      {data && data.pageCount > 1 && <VivierPagination page={data.page} pageCount={data.pageCount} total={data.total} disabled={navigating} onPage={goToPage} />}
 
       {cvExport?.template && (
         // key : choix et compte rendu remis à zéro pour chaque CV
@@ -578,7 +662,48 @@ export function VivierClient({ jobId, initialCvs, loadError, viewer, ownerNames,
           esn={cvExport.template.esn} generationDenied={cvExport.generationDenied} quotaLimited />
       )}
 
-      {openCv && <CandidateProfileModal candidate={toCandidate(openCv)} vivier matchScore={displayedMatch(openCv, offerFilter, openIds).score} onClose={() => setOpenCv(null)} />}
+      {openCv && <CandidateProfileModal candidate={toCandidate(openCv)} vivier matchScore={displayedMatch(openCv, filters.offer, openIds, data?.offerScoreOf).score} onClose={() => setOpenCv(null)} />}
     </div>
+  )
+}
+
+/** Pages du vivier : « Précédente », numéros (première, dernière, voisines de l'actuelle), « Suivante ». */
+function VivierPagination({ page, pageCount, total, disabled, onPage }: {
+  page: number; pageCount: number; total: number; disabled: boolean; onPage: (page: number) => void
+}) {
+  const button = 'inline-flex items-center justify-center gap-1 min-w-10 h-10 px-3 rounded-xl text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2'
+  const idle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }
+  const first = (page - 1) * VIVIER_PAGE_SIZE + 1
+  return (
+    <nav aria-label="Pages du vivier" className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+      <p className="text-xs tabular-nums" style={{ color: 'var(--color-text-muted)' }}>
+        Profils {first} à {Math.min(page * VIVIER_PAGE_SIZE, total)} sur {total}
+      </p>
+      <ul className="flex items-center gap-1.5 flex-wrap justify-center m-0 p-0 list-none">
+        <li>
+          <button type="button" onClick={() => onPage(page - 1)} disabled={disabled || page <= 1} className={button} style={idle}>
+            <ChevronLeft className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">Précédente</span><span className="sr-only sm:hidden">Page précédente</span>
+          </button>
+        </li>
+        {pageWindow(page, pageCount).map((p, i) => (
+          <li key={p === 'gap' ? `gap-${i}` : p}>
+            {p === 'gap'
+              ? <span aria-hidden className="px-1 text-sm" style={{ color: 'var(--color-text-muted)' }}>…</span>
+              : (
+                <button type="button" onClick={() => onPage(p)} disabled={disabled} aria-current={p === page ? 'page' : undefined} aria-label={`Page ${p}`}
+                  className={`${button} tabular-nums`}
+                  style={p === page ? { background: 'var(--color-primary)', border: '1px solid var(--color-primary)', color: 'var(--color-primary-fg)' } : idle}>
+                  {p}
+                </button>
+              )}
+          </li>
+        ))}
+        <li>
+          <button type="button" onClick={() => onPage(page + 1)} disabled={disabled || page >= pageCount} className={button} style={idle}>
+            <span className="hidden sm:inline">Suivante</span><span className="sr-only sm:hidden">Page suivante</span><ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+        </li>
+      </ul>
+    </nav>
   )
 }

@@ -5,29 +5,41 @@ import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getJobById } from '@mbc/core/appwrite/jobs'
 import { viewerCanOpenJob } from '@mbc/core/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
-import { getVivierForJob } from '../actions'
 import { FolderOpen, Brain } from 'lucide-react'
 import { VivierClient } from '../vivier-client'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
-import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
+import { loadVivierViewer } from '@/lib/vivier-owners'
+import { paramsOf, vivierFiltersFrom } from '@/lib/vivier-page'
+import { loadVivierPage, type VivierPageData } from '@/lib/vivier-page-store'
 import { after } from 'next/server'
 import { resumeVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
 
 // File des profils lancée après la réponse (import, ouverture de la page) : 300 s comme la page des viviers (ADR 0067).
 export const maxDuration = 300
 
-export default async function VivierPage({ params }: { params: Promise<{ jobId: string }> }) {
+// Paginé par le serveur comme le vivier général (ADR 0084) : filtres et page dans l'adresse.
+export default async function VivierPage({ params, searchParams }: {
+  params: Promise<{ jobId: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { jobId } = await params
   const user = await getCurrentUser()
   if (!user || (user.role !== 'recruiter' && user.role !== 'admin') || !user.tenantId) redirect('/login')
+  const tenantId = user.tenantId
+  const filters = vivierFiltersFrom(paramsOf(await searchParams), false)
 
   const job = await getJobById(jobId)
   // Offre de l'organisation ; un recruteur membre, les siennes seulement (ADR 0043).
-  if (!job || job.tenantId !== user.tenantId || (user.role === 'recruiter' && !viewerCanOpenJob(job, await loadOfferViewer(user)))) notFound()
+  if (!job || job.tenantId !== tenantId || (user.role === 'recruiter' && !viewerCanOpenJob(job, await loadOfferViewer(user)))) notFound()
 
-  const [{ cvs, total, error }, cvExport, viewer] = await Promise.all([getVivierForJob(jobId), recruiterCvExportAccess(user), loadVivierViewer(user)])
-  const ownerNames = await loadOwnerNames(cvs.map(cv => cv.recruiterId))
-  await resumeVivierProfileQueue(user.tenantId, after)
+  const [cvExport, viewer] = await Promise.all([recruiterCvExportAccess(user), loadVivierViewer(user)])
+  let data: VivierPageData | null = null
+  try {
+    data = await loadVivierPage({ tenantId, jobId, filters, openOfferIds: [], viewerProfileId: viewer.profileId })
+  } catch (err) {
+    console.error('[vivier] vivier de l’offre illisible', jobId, err instanceof Error ? err.message : String(err))
+  }
+  await resumeVivierProfileQueue(tenantId, after)
 
   return (
     <div className="relative" style={{
@@ -57,11 +69,7 @@ export default async function VivierPage({ params }: { params: Promise<{ jobId: 
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-10">
-        <VivierClient jobId={jobId} initialCvs={cvs} loadError={error} viewer={viewer} ownerNames={ownerNames}
-          cvExport={cvExport.access} cvExportError={cvExport.error} />
-        {total > cvs.length && (
-          <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>Les {cvs.length} CV les plus récents sont affichés, sur {total}.</p>
-        )}
+        <VivierClient jobId={jobId} data={data} viewer={viewer} cvExport={cvExport.access} cvExportError={cvExport.error} />
       </div>
 
       <style>{`

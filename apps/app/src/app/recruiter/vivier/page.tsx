@@ -10,10 +10,11 @@ import { resumeVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
 import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { MapPin, Users } from 'lucide-react'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
-import { getGeneralVivier } from './actions'
 import { VivierClient } from './vivier-client'
 import { VivierTabs } from './vivier-tabs'
-import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
+import { loadVivierViewer } from '@/lib/vivier-owners'
+import { paramsOf, vivierFiltersFrom } from '@/lib/vivier-page'
+import { loadVivierPage, type VivierPageData } from '@/lib/vivier-page-store'
 
 // Import d'un CV dans le vivier général (Server Action de cette page) : profil créé par l'IA, puis comparaison aux
 // offres ouvertes par lots en parallèle, avec repli sur un autre modèle en cas d'échec ; « Synchroniser » de même.
@@ -24,39 +25,47 @@ export const maxDuration = 300
 // comparés automatiquement aux offres ouvertes, import en tête de page) et la liste des offres, chacune avec son propre
 // vivier (CV importés pour cette offre précise).
 // Viviers partagés par les recruteurs de l'organisation (ADR 0066, 2026-12-08) : chaque CV dit de quel vivier il vient.
-export default async function VivierIndexPage() {
+// Vivier général paginé par le serveur (ADR 0084) : filtres et page dans l'adresse, CV complets de la page seulement.
+export default async function VivierIndexPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser()
   if (!user || (user.role !== 'recruiter' && user.role !== 'admin') || !user.tenantId) redirect('/login')
+  const tenantId = user.tenantId
+  const filters = vivierFiltersFrom(paramsOf(await searchParams), true)
 
-  const [jobs, openJobs, general, cvExport, viewer] = await Promise.all([
-    getJobsByTenant(user.tenantId), getOpenJobsOfTenant(user.tenantId), getGeneralVivier(), recruiterCvExportAccess(user), loadVivierViewer(user),
+  const [jobs, openJobs, cvExport, viewer] = await Promise.all([
+    getJobsByTenant(tenantId), getOpenJobsOfTenant(tenantId), recruiterCvExportAccess(user), loadVivierViewer(user),
   ])
-  const ownerNames = await loadOwnerNames(general.cvs.map(cv => cv.recruiterId))
-  // CV dont le profil attend (passage interrompu, preview sans cron) : la file repart après la réponse (ADR 0067).
-  await resumeVivierProfileQueue(user.tenantId, after)
-
-  // Nombre de profils du vivier par offre, tous recruteurs de l'organisation confondus.
-  const counts = new Map<string, number>()
-  try {
-    const { databases } = createAdminClient()
-    // Viviers d'offres seulement, offre de chaque CV seule, lus en entier : viviers de toute l'organisation (ADR 0066),
-    // une limite fixe aurait faussé les nombres sans le dire.
-    const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [Query.equal('tenantId', user.tenantId), Query.isNotNull('jobId'), Query.select(['jobId'])])
-    for (const d of docs) counts.set(d.jobId as string, (counts.get(d.jobId as string) ?? 0) + 1)
-  } catch (err) {
-    // Les compteurs sont un plus : la liste s'affiche sans.
-    console.error('[vivier] nombre de CV par offre illisible', err instanceof Error ? err.message : String(err))
+  // Vivier général et nombre de CV par vivier d'offre, lus en même temps.
+  const loadGeneral = async (): Promise<VivierPageData | null> => {
+    try {
+      return await loadVivierPage({ tenantId, jobId: null, filters, openOfferIds: openJobs.map(j => j.$id), viewerProfileId: viewer.profileId })
+    } catch (err) {
+      console.error('[vivier] vivier général illisible', err instanceof Error ? err.message : String(err))
+      return null
+    }
   }
+  // Nombre de profils du vivier par offre, tous recruteurs de l'organisation confondus.
+  const loadCounts = async (): Promise<Map<string, number>> => {
+    const counts = new Map<string, number>()
+    try {
+      const { databases } = createAdminClient()
+      // Viviers d'offres seulement, offre de chaque CV seule, lus en entier : viviers de toute l'organisation (ADR 0066),
+      // une limite fixe aurait faussé les nombres sans le dire.
+      const docs = await listAllDocuments(databases, DB_ID, COLLECTIONS.VIVIER_CVS, [Query.equal('tenantId', tenantId), Query.isNotNull('jobId'), Query.select(['$id', 'jobId'])])
+      for (const d of docs) counts.set(d.jobId as string, (counts.get(d.jobId as string) ?? 0) + 1)
+    } catch (err) {
+      // Les compteurs sont un plus : la liste s'affiche sans.
+      console.error('[vivier] nombre de CV par offre illisible', err instanceof Error ? err.message : String(err))
+    }
+    return counts
+  }
+  const [general, counts] = await Promise.all([loadGeneral(), loadCounts()])
+  // CV dont le profil attend (passage interrompu, preview sans cron) : la file repart après la réponse (ADR 0067).
+  await resumeVivierProfileQueue(tenantId, after)
 
   const generalView = (
-    <div className="space-y-4">
-      <VivierClient jobId={null} initialCvs={general.cvs} loadError={general.error}
-        viewer={viewer} ownerNames={ownerNames} openOffers={openJobs.map(j => ({ $id: j.$id, title: j.title }))}
-        cvExport={cvExport.access} cvExportError={cvExport.error} />
-      {general.total > general.cvs.length && (
-        <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Les {general.cvs.length} CV les plus récents sont affichés, sur {general.total}.</p>
-      )}
-    </div>
+    <VivierClient jobId={null} data={general} viewer={viewer} openOffers={openJobs.map(j => ({ $id: j.$id, title: j.title }))}
+      cvExport={cvExport.access} cvExportError={cvExport.error} />
   )
 
   const offersView = (
@@ -100,7 +109,7 @@ export default async function VivierIndexPage() {
       {/* Toute la largeur à côté du menu (demande du 2026-12-10), jusqu'à 1920 px comme le tableau de bord. */}
       <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Vue lue dans l'adresse par les onglets (?vue=offres : liste des offres ; sinon le vivier général). */}
-        <VivierTabs heading={heading} counts={{ general: general.total, offres: jobs.length }}
+        <VivierTabs heading={heading} counts={{ general: general?.all ?? 0, offres: jobs.length }}
           general={generalView} offers={offersView} />
       </div>
     </div>
