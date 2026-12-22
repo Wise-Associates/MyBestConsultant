@@ -57,6 +57,30 @@ export const offerInputSchema = z.object({
 })
 export type OfferInput = z.input<typeof offerInputSchema>
 
+/**
+ * Fonctions d'une offre telles qu'enregistrées (attribut `features`) : chacune nommée, `clé` si elle est comprise,
+ * `!clé` sinon (depuis le 2026-12-22). Une fonction que le document ne nomme sous aucune forme a été ajoutée après son
+ * enregistrement : elle prend LEGACY_FEATURE_DEFAULT, sans changer le schéma ni réécrire les offres déjà acceptées.
+ */
+function storedFeatures(features: Record<Feature, boolean>): string[] {
+  return FEATURES.map(f => (features[f] ? f : `!${f}`))
+}
+
+/** Valeur d'une fonction absente d'une offre enregistrée avant elle ; non listée ici : fermée. */
+const LEGACY_FEATURE_DEFAULT: Partial<Record<Feature, (stored: readonly string[]) => boolean>> = {
+  // Un seul interrupteur « entretiens IA et screening des CV » (`aiInterviews`) jusqu'au 2026-12-22.
+  aiScreening: stored => stored.includes('aiInterviews'),
+  // Avant le 2026-12-22, toute organisation avait l'e-mail automatique aux meilleurs candidats.
+  autoSelection: () => true,
+}
+
+function featuresOf(stored: readonly string[]): Record<Feature, boolean> {
+  return Object.fromEntries(FEATURES.map(f => [
+    f,
+    stored.includes(f) ? true : stored.includes(`!${f}`) ? false : LEGACY_FEATURE_DEFAULT[f]?.(stored) ?? false,
+  ])) as Record<Feature, boolean>
+}
+
 /** Champs du document `plan_offers` d'une nouvelle proposition ; erreur lisible si les conditions sont invalides. */
 export function offerDocument(raw: unknown, now: Date): { data: Record<string, unknown> } | { error: string } {
   const parsed = offerInputSchema.safeParse(raw)
@@ -78,7 +102,7 @@ export function offerDocument(raw: unknown, now: Date): { data: Record<string, u
       daysUntilDue: input.daysUntilDue,
       maxUsers: input.maxUsers,
       maxActiveJobs: input.maxActiveJobs,
-      features: [...new Set(input.features)],
+      features: storedFeatures(Object.fromEntries(FEATURES.map(f => [f, input.features.includes(f)])) as Record<Feature, boolean>),
       quotasJson: JSON.stringify(input.dailyQuotas),
       validUntil,
       proposedAt: now.toISOString(),
@@ -123,7 +147,6 @@ export function offerOf(doc: Record<string, unknown>): PlanOffer | null {
   if (!stored.success) return null
   const dailyQuotas = Object.fromEntries(DAILY_QUOTAS.map(q => [q, stored.data[q] ?? STANDARD_DAILY_QUOTAS[q]])) as Record<DailyQuota, number>
   const d = parsed.data
-  const features = d.features ?? []
   return {
     name: d.name,
     status: d.status,
@@ -134,7 +157,7 @@ export function offerOf(doc: Record<string, unknown>): PlanOffer | null {
     terms: {
       maxUsers: d.maxUsers,
       maxActiveJobs: d.maxActiveJobs ?? null,
-      features: Object.fromEntries(FEATURES.map(f => [f, features.includes(f)])) as Record<Feature, boolean>,
+      features: featuresOf(d.features ?? []),
       dailyQuotas,
     },
     validUntil: d.validUntil,
@@ -202,7 +225,7 @@ export function acceptedDocument(offer: PlanOffer, acceptance: { acceptedAt: str
     daysUntilDue: offer.daysUntilDue,
     maxUsers: terms.maxUsers,
     maxActiveJobs: terms.maxActiveJobs,
-    features: FEATURES.filter(f => terms.features[f]),
+    features: storedFeatures(terms.features),
     quotasJson: JSON.stringify(terms.dailyQuotas),
     validUntil: offer.validUntil,
     proposedAt: offer.proposedAt,

@@ -20,7 +20,8 @@ describe('offre sur mesure saisie par l\'admin', () => {
     const data = stored()
     assert.equal(data.status, 'proposed')
     assert.equal(data.validUntil, '2026-12-31T23:59:59.000Z')
-    assert.deepEqual(data.features, ['mbcSearch', 'cvExport'])
+    // Chaque fonction nommée, comprise ou non (« ! ») : une fonction ajoutée plus tard se reconnaît à son absence.
+    assert.deepEqual(data.features, ['mbcSearch', '!mbcPhone', '!aiScreening', '!aiInterviews', '!autoSelection', '!aoSourcing', 'cvExport'])
     assert.equal(data.acceptedAt, null)
   })
 
@@ -41,7 +42,9 @@ describe('offre lue et appliquée', () => {
     assert.ok(offer)
     assert.equal(offer.terms.maxUsers, 40)
     assert.equal(offer.terms.maxActiveJobs, 12)
-    assert.deepEqual(offer.terms.features, { mbcSearch: true, mbcPhone: false, aiInterviews: false, aoSourcing: false, cvExport: true })
+    assert.deepEqual(offer.terms.features, {
+      mbcSearch: true, mbcPhone: false, aiScreening: false, aiInterviews: false, autoSelection: false, aoSourcing: false, cvExport: true,
+    })
     assert.equal(offer.terms.dailyQuotas.mbcSearch, 200)
   })
 
@@ -58,6 +61,22 @@ describe('offre lue et appliquée', () => {
     assert.equal(offer.terms.dailyQuotas.cvExport, 50000)
     assert.equal(offer.terms.dailyQuotas.interviewAi, STANDARD_DAILY_QUOTAS.interviewAi)
     assert.equal(offer.terms.features.mbcSearch, false)
+  })
+
+  it('relit une offre enregistrée avant la séparation du screening et des entretiens (2026-12-22) avec ses droits d\'alors', () => {
+    const both = offerOf({ ...stored(), features: ['mbcSearch', 'aiInterviews'] })
+    assert.equal(both?.terms.features.aiInterviews, true)
+    assert.equal(both?.terms.features.aiScreening, true)
+    assert.equal(both?.terms.features.autoSelection, true)
+    assert.equal(both?.terms.features.cvExport, false)
+    const neither = offerOf({ ...stored(), features: ['mbcSearch'] })
+    assert.equal(neither?.terms.features.aiInterviews, false)
+    assert.equal(neither?.terms.features.aiScreening, false)
+    assert.equal(neither?.terms.features.autoSelection, true)
+    // Une offre d'aujourd'hui qui ferme le screening le garde fermé, même avec les entretiens.
+    const explicit = offerOf({ ...stored(), features: ['aiInterviews', '!aiScreening', '!autoSelection'] })
+    assert.equal(explicit?.terms.features.aiScreening, false)
+    assert.equal(explicit?.terms.features.autoSelection, false)
   })
 
   it('relit une offre enregistrée avec un quota retiré depuis (recherches du client d\'un AO, 2026-12-16), ignoré', () => {

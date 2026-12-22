@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { BackLink } from '@/components/recruiter/back-link'
 import { ArrowLeft, Brain, Loader2, ChevronRight, Sparkles, Mail, Copy, Check, PenLine } from 'lucide-react'
 import { generateInterviewQuestions, createInterviewSession, type InterviewQuestion, type InterviewPrefill } from '../actions'
@@ -11,7 +12,10 @@ import { InterviewQuestionsEditor } from '@/components/interviews/interview-ques
 import { interviewPath } from '@/lib/interview-room'
 import { DEFAULT_AVATAR_ID, type AvatarId } from '@/lib/interview-avatars'
 
-export function NewInterviewClient({ initialForm, prefilled, appId, jobId }: { initialForm: InterviewPrefill; prefilled: boolean; appId: string; jobId: string }) {
+/** `notIncluded` : refus des entretiens IA par la formule de l'organisation (Essentiel), montré à la place du formulaire. */
+export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIncluded = null }: {
+  initialForm: InterviewPrefill; prefilled: boolean; appId: string; jobId: string; notIncluded?: string | null
+}) {
   const [step, setStep] = useState<'config' | 'questions' | 'sent'>('config')
   const [form, setForm] = useState({ ...initialForm, questionCount: 8 })
   const [mediaMode, setMediaMode] = useState<'audio' | 'video'>('audio')
@@ -76,6 +80,22 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId }: { i
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  if (notIncluded) return (
+    <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
+      <StepHeader title="Nouvel entretien IA" subtitle="Compris dans la formule Pro" action={
+        <BackLink fallbackHref="/recruiter/interviews" iconOnly
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg no-underline transition-opacity hover:opacity-80"
+          style={{ color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }} />
+      } />
+      <div className="max-w-xl mx-auto px-4 sm:px-6 py-6">
+        <div className="space-y-3 text-sm px-4 py-3 rounded-xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+          <p>{notIncluded}</p>
+          <Link href="/recruiter/abonnement#formules" className="inline-flex font-semibold no-underline hover:underline" style={{ color: '#7c3aed' }}>Voir les formules</Link>
+        </div>
+      </div>
+    </div>
+  )
 
   if (step === 'sent') return (
     <div style={{

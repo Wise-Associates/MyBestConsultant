@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { AlertCircle, FileSignature, Loader2, X } from 'lucide-react'
-import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL, STANDARD_ENTITLEMENTS, type DailyQuota, type Feature } from '@mbc/core/plans'
+import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL, FULL_ENTITLEMENTS, type DailyQuota, type Feature } from '@mbc/core/plans'
 import { saveCustomOfferAction, withdrawCustomOfferAction, type AdminOffer, type Subscriber } from './actions'
 import { fieldLabel, inputStyle } from './form-styles'
 
@@ -25,11 +25,11 @@ export function CustomOfferModal({ sub, onClose, onChanged }: { sub: Subscriber;
   const [period, setPeriod] = useState<'monthly' | 'annual'>(initial?.period ?? 'monthly')
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'invoice'>(initial?.paymentMethod ?? 'invoice')
   const [daysUntilDue, setDaysUntilDue] = useState(String(initial?.daysUntilDue ?? 30))
-  const [maxUsers, setMaxUsers] = useState(String(initial?.maxUsers ?? STANDARD_ENTITLEMENTS.maxUsers))
+  const [maxUsers, setMaxUsers] = useState(String(initial?.maxUsers ?? FULL_ENTITLEMENTS.maxUsers))
   const [maxActiveJobs, setMaxActiveJobs] = useState(initial?.maxActiveJobs != null ? String(initial.maxActiveJobs) : '')
   const [features, setFeatures] = useState<Set<Feature>>(new Set(initial?.features ?? FEATURES))
   const [quotas, setQuotas] = useState<Record<DailyQuota, string>>(
-    Object.fromEntries(DAILY_QUOTAS.map(q => [q, String(initial?.dailyQuotas[q] ?? STANDARD_ENTITLEMENTS.dailyQuotas[q])])) as Record<DailyQuota, string>,
+    Object.fromEntries(DAILY_QUOTAS.map(q => [q, String(initial?.dailyQuotas[q] ?? FULL_ENTITLEMENTS.dailyQuotas[q])])) as Record<DailyQuota, string>,
   )
   const [validUntil, setValidUntil] = useState(initial?.validUntil ?? inDays(30))
   const [error, setError] = useState('')

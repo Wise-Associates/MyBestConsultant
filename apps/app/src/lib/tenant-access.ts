@@ -5,7 +5,7 @@ import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { countActiveJobs } from '@mbc/core/appwrite/jobs'
 import { acceptedTerms } from '@/lib/plan-offers'
 import { loadOffer } from '@/lib/plan-offers-store'
-import { STANDARD_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@mbc/core/plans'
+import { FULL_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@mbc/core/plans'
 
 // Abonnement et droits d'une organisation, relus côté serveur au moment d'agir (ADR 0034) : par chaque Server Action,
 // route ou passage planifié qui ouvre une fonction réservée, prend une place de quota, invite ou publie. L'organisation
@@ -18,7 +18,7 @@ export interface TenantAccess {
 }
 
 /** Organisation « plateforme » (offres et boîtes de l'admin) : pas de document `tenants`, tous les droits. */
-const PLATFORM_ACCESS: TenantAccess = { subscriptionStatus: 'active', entitlements: STANDARD_ENTITLEMENTS }
+const PLATFORM_ACCESS: TenantAccess = { subscriptionStatus: 'active', entitlements: FULL_ENTITLEMENTS }
 
 /** Accès d'une organisation déjà lue (document `tenants`) ; `customTerms` : droits de son offre sur mesure acceptée. */
 function tenantAccessOf(tenant: Record<string, unknown>, customTerms: Entitlements | null): TenantAccess {

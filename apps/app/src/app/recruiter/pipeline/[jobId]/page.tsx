@@ -23,6 +23,8 @@ import { candidateWeightsKey, displayedScreening, withOverride } from '@/lib/sco
 import { parseClientSubmission } from '@mbc/core/client-response'
 import { recruiterCvExportAccess } from '@/lib/cv-export/recruiter'
 import { candidatesInVivier } from '@/lib/candidate-vivier-store'
+import { loadTenantAccess } from '@/lib/tenant-access'
+import { featureDenial } from '@mbc/core/plans'
 
 // Every interview per application (a recruiter can launch as many as they want for the
 // same candidate) — shown as sub-card results on the Kanban card, most recent first. Carries
@@ -88,8 +90,13 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
   const userMap = await resolveCandidateIdentities(apps.map(a => a.candidateId))
 
   const appIds = apps.map(a => a.$id)
-  const [interviewResults, emails, cvExport, matches] = await Promise.all([
+  const [interviewResults, emails, cvExport, matches, interviewDenied] = await Promise.all([
     getInterviewResultsByApplication(appIds), getEmailsForApplications(appIds), recruiterCvExportAccess(user), countMatchesByJob(user.tenantId, jobId),
+    // Formule illisible : la fenêtre « Entretien IA » s'ouvre comme avant, le serveur revérifie à chaque action.
+    loadTenantAccess(user.tenantId).then(a => featureDenial(a.entitlements, 'aiInterviews')).catch((err: unknown) => {
+      console.error('[pipeline] formule de l\'organisation illisible', err instanceof Error ? err.message : err)
+      return null
+    }),
   ])
   // Barre des étapes : ce que les cartes ne disent pas (envoi au client, CV prêt) ; leur phase et leur funnel changent à l'écran.
   const input = await stepsInput(user.tenantId, jobId, apps, stages, matches[jobId] ?? 0)
@@ -150,5 +157,5 @@ export default async function PipelinePage({ params }: { params: Promise<{ jobId
 
   // Remonté quand le recruteur change ses poids (router.refresh) : les cartes, gardées dans l'état du client, reprennent leurs scores.
   return <PipelineClient key={JSON.stringify(weights)} jobId={jobId} tenantId={user.tenantId} offer={offerHeader(job)} initialCandidates={candidates} initialStages={boardStages} initialEmails={emails} clientSide={clientSide} found={input.found} pipeline={pipeline} weights={weights} weightsUnreadable={unreadable}
-    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} />
+    candidateWeights={isJobWeightsConfigured() ? candidateWeights : undefined} savedWeightsUnreadable={jobUnreadable || candidatesUnreadable} cvExport={cvExport.access} initialInVivier={inVivier} interviewDenied={interviewDenied} />
 }

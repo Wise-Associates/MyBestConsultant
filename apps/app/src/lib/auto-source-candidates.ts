@@ -2,6 +2,8 @@ import type { Job } from '@mbc/core/types'
 import type { MatchResult } from '@/lib/sourcing-core'
 import { bestMatches } from '@/lib/sourcing-rules'
 import { smtpConfigured } from '@/lib/smtp'
+import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
+import { loadTenantAccess } from '@/lib/tenant-access'
 
 // Only contact candidates the AI is genuinely confident about, and cap the volume per
 // job so a single job posting can't blast the entire candidate base at once.
@@ -24,7 +26,9 @@ export async function tryAutoSourceCandidates(job: Job & { $id: string }, { emai
     // Sans SMTP (ADR 0050), aucun e-mail ne partirait : on ne fait pas écrire les messages par l'IA pour rien.
     const canEmail = smtpConfigured()
     if (!canEmail) console.error('[sourcing] SMTP non configuré (SMTP_*) : aucun e-mail aux candidats pour l\'offre', job.$id)
-    const top = canEmail ? bestMatches(ranking.matches) : []
+    // « Sélection automatique des meilleurs profils » de la page des formules (Pro, essai ; pas Essentiel, décision du
+    // 2026-12-22) : sans elle, le classement est enregistré (Matching IA) mais aucun e-mail ne part.
+    const top = canEmail && await autoSelectionIncluded(job) ? bestMatches(ranking.matches) : []
 
     for (const match of top) {
       // « Tout arrêter » du panneau de l'offre AO (publication-stop.ts) : plus aucun e-mail, le classement reste enregistré.
@@ -59,6 +63,21 @@ export async function tryAutoSourceCandidates(job: Job & { $id: string }, { emai
     console.error('[sourcing] matching de la base candidats échoué', job.$id, e instanceof Error ? e.message : e)
   }
   await viviers
+}
+
+/**
+ * Formule de l'organisation de l'offre avec la sélection automatique (offre sans organisation : la plateforme). Formule
+ * illisible : journalisé, aucun e-mail — un e-mail parti ne se rappelle pas, et le classement reste enregistré.
+ */
+async function autoSelectionIncluded(job: Job & { $id: string }): Promise<boolean> {
+  try {
+    const { entitlements } = await loadTenantAccess(job.tenantId || PLATFORM_TENANT_ID)
+    if (!entitlements.features.autoSelection) console.info('[sourcing] sélection automatique non comprise dans la formule : aucun e-mail aux candidats', job.$id)
+    return entitlements.features.autoSelection
+  } catch (e) {
+    console.error('[sourcing] formule de l\'organisation illisible : aucun e-mail aux candidats', job.$id, e instanceof Error ? e.message : e)
+    return false
+  }
 }
 
 /** Arrêt demandé pour l'offre `jobId` ; illisible : journalisé, les e-mails partent comme sans arrêt (comportement d'avant). */
