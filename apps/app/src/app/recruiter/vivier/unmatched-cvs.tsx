@@ -5,24 +5,50 @@ import { CheckCircle2, AlertCircle, Loader2, RefreshCw, SearchX } from 'lucide-r
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { primaryButton, secondaryButton } from '@/app/admin/candidats/labels'
 import { VIVIER_MATCH_MIN_SCORE, matchingOffers, newOffersFor } from '@/lib/vivier-matching'
-import { syncVivierCvMatching, type VivierCv } from './actions'
+import { getUnmatchedVivierCvs, syncVivierCvMatching, type VivierCv } from './actions'
 
 // Vivier général : bouton et fenêtre des CV qui ne correspondent à aucune offre ouverte. « Synchroniser » les compare,
 // un par un, aux offres ouvertes publiées depuis leur dernière comparaison. La boucle appartient à ce composant, monté
 // tant que le vivier a des CV : elle continue si la fenêtre est fermée, et le bouton affiche alors la progression.
-export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
-  /** CV au profil créé et sans offre correspondante. */
-  cvs: VivierCv[]
+// La page est paginée (ADR 0084) : le nombre vient du serveur, la liste est lue à l'ouverture de la fenêtre.
+export function UnmatchedCvs({ count, openOffers, onUpdated, onFinished }: {
+  /** CV au profil créé et sans offre correspondante, comptés par le serveur sur tout le vivier. */
+  count: number
   openOffers: { $id: string; title: string }[]
+  /** CV comparé de nouveau : la page le met à jour s'il y est affiché. */
   onUpdated: (cv: VivierCv) => void
+  /** Synchronisation finie : la page relit ses chiffres. */
+  onFinished: () => void
 }) {
   const [open, setOpen] = useState(false)
+  // Liste lue à l'ouverture (null : pas encore lue, ou à relire).
+  const [cvs, setCvs] = useState<VivierCv[] | null>(null)
+  // La liste est bornée aux plus récents (UNMATCHED_LIST_MAX) : d'autres restent à comparer ensuite.
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
   const stopRef = useRef(false)
 
-  const rows = cvs.map(cv => ({ cv, fresh: newOffersFor(cv.offerScores, openOffers).length }))
+  async function show() {
+    setOpen(true)
+    if (progress || loading) return
+    setLoading(true)
+    setLoadError('')
+    try {
+      const res = await getUnmatchedVivierCvs()
+      if (res.cvs) { setCvs(res.cvs); setMore(!!res.more) }
+      else setLoadError(res.error ?? 'Liste indisponible pour le moment.')
+    } catch {
+      setLoadError('Le serveur ne répond pas : vérifiez votre connexion puis réessayez.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const rows = (cvs ?? []).map(cv => ({ cv, fresh: newOffersFor(cv.offerScores, openOffers).length }))
   const toSync = rows.filter(r => r.fresh > 0).map(r => r.cv)
 
   async function sync() {
@@ -39,9 +65,13 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
       for (const cv of targets) {
         if (stopRef.current) break
         const res = await syncVivierCvMatching(cv.$id)
-        if (res.cv) {
-          onUpdated(res.cv)
-          if (matchingOffers(res.cv.offerScores, openIds).length > 0) found++
+        const updated = res.cv
+        if (updated) {
+          onUpdated(updated)
+          const matched = matchingOffers(updated.offerScores, openIds).length > 0
+          if (matched) found++
+          // Correspond désormais à une offre : il sort de la liste.
+          setCvs(list => list && (matched ? list.filter(c => c.$id !== updated.$id) : list.map(c => (c.$id === updated.$id ? updated : c))))
         }
         done++
         setProgress({ done, total: targets.length })
@@ -55,6 +85,7 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
     } finally {
       setProgress(null)
       setStopping(false)
+      onFinished()
     }
     const summary = found > 0
       ? `${found} CV correspond${found > 1 ? 'ent' : ''} désormais à une offre.`
@@ -72,11 +103,12 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} disabled={cvs.length === 0 && !progress}
+      <button type="button" onClick={() => void show()} disabled={count === 0 && !progress}
         className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-opacity hover:opacity-85 disabled:opacity-50"
         style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', color: '#92400e' }}>
         {progress ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <SearchX className="h-4 w-4" aria-hidden />}
-        {progress ? `Synchronisation ${progress.done}/${progress.total}` : `Sans offre correspondante (${cvs.length})`}
+        {/* Liste lue : son nombre fait foi (le serveur compte aussi un très vieux CV sans profil). */}
+        {progress ? `Synchronisation ${progress.done}/${progress.total}` : `Sans offre correspondante (${cvs && !more ? cvs.length : count})`}
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -89,7 +121,11 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
             </DialogDescription>
           </DialogHeader>
 
-          {rows.length === 0 ? (
+          {loading ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-admin-fg-muted"><Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden />Lecture des CV…</p>
+          ) : loadError ? (
+            <p role="alert" className="text-sm" style={{ color: '#b91c1c' }}>{loadError}</p>
+          ) : rows.length === 0 ? (
             <p className="text-sm text-admin-fg-muted">Tous vos CV correspondent à au moins une offre ouverte.</p>
           ) : (
             <ul className="divide-y divide-admin-line rounded-lg border border-admin-line">
@@ -105,6 +141,10 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
                 </li>
               ))}
             </ul>
+          )}
+
+          {more && !loading && (
+            <p className="text-xs text-admin-fg-muted">Les {cvs?.length ?? 0} CV les plus récents sont listés : synchronisez-les, puis rouvrez la fenêtre pour les suivants.</p>
           )}
 
           <div aria-live="polite">
@@ -128,8 +168,8 @@ export function UnmatchedCvs({ cvs, openOffers, onUpdated }: {
             ) : (
               <button type="button" onClick={() => setOpen(false)} style={{ ...secondaryButton, justifyContent: 'center' }}>Fermer</button>
             )}
-            <button type="button" onClick={sync} disabled={!!progress || nothingToSync}
-              style={{ ...primaryButton, justifyContent: 'center', opacity: progress || nothingToSync ? 0.6 : 1 }}>
+            <button type="button" onClick={sync} disabled={!!progress || nothingToSync || loading}
+              style={{ ...primaryButton, justifyContent: 'center', opacity: progress || nothingToSync || loading ? 0.6 : 1 }}>
               {progress ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <RefreshCw size={15} aria-hidden />}
               {nothingToSync ? 'Aucune nouvelle offre' : `Synchroniser (${toSync.length} CV)`}
             </button>

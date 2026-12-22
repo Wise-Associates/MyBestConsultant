@@ -6,6 +6,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { getOpenJobsOfTenant } from '@mbc/core/appwrite/jobs'
 import { viewerCanOpenJob } from '@mbc/core/job-ownership'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { deleteVivierOfferMatchesOf } from '@/lib/appwrite/vivier-offer-matches'
@@ -14,10 +15,10 @@ import { after } from 'next/server'
 import { classifySourceInBackground } from '@/lib/cv-classify'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import { z } from 'zod'
-import type { CvProfile, CvExperience, CvEducation, CvLanguage } from '@/lib/cv-profile-extract'
+import type { CvProfile } from '@/lib/cv-profile-extract'
 import { compareVivierCvWithNewOffers, createVivierCvProfile, matchVivierProfile } from '@/lib/vivier-profile'
 import { startVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
-import { parseProfileStatus, vivierImportRefusalText, type ProfileStatus } from '@/lib/vivier-profile-queue'
+import { vivierImportRefusalText, type ProfileStatus } from '@/lib/vivier-profile-queue'
 import { takeVivierImportSlot } from '@/lib/vivier-matching-quota'
 import { CvExportError, loadOrganisationVivierCv } from '@/lib/cv-export/export'
 import {
@@ -30,70 +31,11 @@ import type { UserProfile } from '@mbc/core/types'
 import { canChangeVivierCv } from '@/lib/vivier-access'
 import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { loadOwnerNames, loadVivierViewer } from '@/lib/vivier-owners'
-import { VIVIER_MATCHING_REFUSAL, parseOfferScores, type OfferScore } from '@/lib/vivier-matching'
+import { VIVIER_MATCHING_REFUSAL } from '@/lib/vivier-matching'
+import { docToVivierCv, type VivierCv } from '@/lib/vivier-cv'
+import { loadUnmatchedVivierCvs } from '@/lib/vivier-page-store'
 
-export interface VivierCv {
-  $id: string
-  /** null : vivier général (CV importé sans choisir d'offre, comparé aux offres ouvertes de l'organisation). */
-  jobId: string | null
-  recruiterId: string
-  cvFileId: string
-  fileName: string
-  candidateName: string
-  candidateEmail: string
-  candidatePhone: string
-  /** Intitulé le plus récent trouvé sur le CV (dernière expérience). */
-  title: string
-  skills: string[]
-  experienceSummary: string
-  experiences: CvExperience[]
-  education: CvEducation[]
-  languages: CvLanguage[]
-  yearsOfExperience: number | null
-  /** Score du Matching IA par rapport à l'offre (null tant qu'il n'est pas calculé). */
-  matchScore: number | null
-  matchReason: string
-  /** Vivier général : scores du CV pour les offres déjà comparées ([] pour le vivier d'une offre). */
-  offerScores: OfferScore[]
-  /** false = le profil n'a pas pu être créé à partir du CV (fichier illisible, IA indisponible) : bouton « Analyser à nouveau ». */
-  profileReady: boolean
-  /** File de création des profils (ADR 0067) : en file, en cours, échec ; null hors de la file. */
-  profileStatus: ProfileStatus | null
-  createdAt: string
-}
-
-// Nom d'affichage de secours : le nom du fichier sans extension (« CV_Jean_Dupont.pdf » → « CV Jean Dupont »).
-const nameFromFile = (fileName: string) => fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
-
-function docToVivierCv(d: Record<string, unknown> & { $id: string; $createdAt: string }): VivierCv {
-  let profile: Partial<CvProfile> = {}
-  try { profile = d.cvProfileJson ? JSON.parse(d.cvProfileJson as string) : {} } catch { /* profil illisible : traité comme absent */ }
-  const name = ((d.candidateName as string) || profile.candidateName || '').trim()
-  const skills = profile.skills ?? []
-  return {
-    $id: d.$id,
-    jobId: (d.jobId as string | null) ?? null,
-    recruiterId: d.recruiterId as string,
-    cvFileId: d.cvFileId as string,
-    fileName: (d.fileName as string) ?? '',
-    candidateName: name || nameFromFile((d.fileName as string) ?? ''),
-    candidateEmail: ((d.candidateEmail as string) || profile.candidateEmail) ?? '',
-    candidatePhone: ((d.candidatePhone as string) || profile.candidatePhone) ?? '',
-    title: profile.experiences?.[0]?.title ?? '',
-    skills,
-    experienceSummary: profile.experienceSummary ?? '',
-    experiences: profile.experiences ?? [],
-    education: profile.education ?? [],
-    languages: profile.languages ?? [],
-    yearsOfExperience: profile.yearsOfExperience ?? null,
-    matchScore: typeof d.matchScore === 'number' ? d.matchScore : null,
-    matchReason: (d.matchReason as string) ?? '',
-    offerScores: parseOfferScores(d.offerMatchesJson as string | null),
-    profileReady: !!(name || skills.length || profile.experienceSummary),
-    profileStatus: parseProfileStatus(d.profileStatus),
-    createdAt: d.$createdAt,
-  }
-}
+export type { VivierCv } from '@/lib/vivier-cv'
 
 /** Refus dont le message, en français, est montré tel quel au recruteur (les autres erreurs sont journalisées). */
 class Refusal extends Error {}
@@ -171,33 +113,21 @@ async function assertFreshUpload(fileId: string, authId: string): Promise<void> 
   }
 }
 
-// Vivier d'une offre : tous les CV importés pour elle par les recruteurs de l'organisation (viviers partagés, ADR 0066 ;
-// avant le 2026-12-08, ceux de l'appelant seulement). L'offre elle-même n'est ouverte qu'à qui peut la voir (ADR 0043).
-/** Les 200 plus récents (`total` : tous, la page le signale au-delà). */
-export async function getVivierForJob(jobId: string): Promise<{ cvs: VivierCv[]; total: number; error?: string }> {
-  try {
-    const { tenantId } = await requireVivierAccess(jobId)
-    const { databases } = createAdminClient()
-    const queries = [Query.equal('tenantId', tenantId), Query.equal('jobId', jobId), Query.orderDesc('$createdAt'), Query.limit(200)]
-    const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, queries)
+// Lecture des viviers : paginée par le serveur dans la page elle-même (vivier-page-store.ts, ADR 0084).
 
-    const cvs: VivierCv[] = res.documents.map(d => docToVivierCv(d as never))
-    return { cvs, total: res.total }
-  } catch (e) {
-    return { cvs: [], total: 0, error: e instanceof Error ? e.message : 'Erreur inconnue' }
-  }
-}
-
-/** Vivier général : CV importés sans offre par les recruteurs de l'organisation (ADR 0066) ; les 500 plus récents (`total` : tous). */
-export async function getGeneralVivier(): Promise<{ cvs: VivierCv[]; total: number; error?: string }> {
+/**
+ * « Sans offre correspondante » du vivier général : CV de l'organisation (viviers partagés, ADR 0066) qu'aucune offre
+ * ouverte n'atteint à 65, lus en entier à l'ouverture de la fenêtre (pas avec la page : ils peuvent être nombreux).
+ */
+export async function getUnmatchedVivierCvs(): Promise<{ cvs?: VivierCv[]; more?: boolean; error?: string }> {
   try {
     const { tenantId } = await requireVivierAccess(null)
-    const { databases } = createAdminClient()
-    const queries = [Query.equal('tenantId', tenantId), Query.isNull('jobId'), Query.orderDesc('$createdAt'), Query.limit(500)]
-    const res = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, queries)
-    return { cvs: res.documents.map(d => docToVivierCv(d as never)), total: res.total }
+    const openJobs = await getOpenJobsOfTenant(tenantId)
+    return await loadUnmatchedVivierCvs(tenantId, openJobs.map(j => j.$id))
   } catch (e) {
-    return { cvs: [], total: 0, error: e instanceof Error ? e.message : 'Erreur inconnue' }
+    if (e instanceof Refusal) return { error: e.message }
+    console.error('[vivier] CV sans offre correspondante illisibles', e instanceof Error ? e.message : String(e))
+    return { error: 'Liste indisponible pour le moment : réessayez dans quelques instants.' }
   }
 }
 
