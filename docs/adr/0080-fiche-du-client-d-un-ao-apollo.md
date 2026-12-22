@@ -166,3 +166,32 @@ les boîtes AO). **Retour arrière** : retirer la variable masque l'envoi ; ne p
 contient des boîtes (la suppression des comptes en dépend) : supprimer la collection dans la même opération.
 **Non vérifié** à la livraison : envoi réel par IONOS et dépôt de la copie (mot de passe d'une vraie boîte nécessaire),
 nom du dossier des messages envoyés chez IONOS.
+
+## Complément du 2026-12-22 (2) : recherche du client mise en forme par l'IA
+
+Constat de l'utilisateur : pour un AO dont le client est « COVEA TRANSVERSE — MAAF » (Niort), la fiche disait « Société
+introuvable », alors que l'assistant d'Apollo trouvait MAAF Assurances (maaf.fr, 3 600 personnes). Deux causes :
+
+- `organizations/enrich` ne cherche une société **que par son domaine** (paramètre `domain`, seul accepté) : quand l'IA ne
+  donnait pas de domaine (« vide plutôt que deviné »), la demande par `name` ne pouvait rien trouver.
+- le nom cherché était le « Client » écrit dans l'AO, ici composé d'une entité interne et d'une marque : aucune fiche ne
+  porte ce nom.
+
+Décision (demande « use ai assistant to format the query ») : **l'IA met en forme la recherche**, comme l'assistant
+d'Apollo. Elle propose de 1 à 3 recherches (`recherches` : nom et domaine du site officiel), la plus probable d'abord : un
+« Client » composé se cherche par la marque ou la société (« MAAF Assurances », maaf.fr), puis par le groupe (« Covéa »,
+covea.fr) ; le domaine est le plus probable même sans certitude, puisqu'il est vérifié. **Le code vérifie toujours** :
+
+- chaque nom proposé doit être une partie du « Client » écrit (`clientNameParts` : tirets entourés d'espaces, « / », « | »,
+  « · », virgules, parenthèses) au sens de `sameCompanyName`, ou l'inverse (`belongsToClient`) ; sans client écrit, la
+  société de l'expéditeur. Un autre nom (une autre société de l'AO, une invention) est écarté avec son domaine ;
+- Apollo n'est interrogé que par domaine, sur les **2 premières** recherches qui en ont un (`MAX_COMPANY_TRIES`) ; la
+  première société dont le nom est celui de la recherche (ou le domaine celui de l'expéditeur) l'emporte ; une autre
+  société rendue pour un domaine supposé est écartée (1 crédit perdu au plus par essai : Apollo ne facture que ce qu'il
+  trouve). `MAX_CREDITS` passe de 5 à 6 ;
+- sans aucun domaine, rien n'est demandé à Apollo et la fiche le dit (« Site de … inconnu »).
+
+Une fiche « introuvable » peut être recherchée de nouveau tout de suite (`canRefresh`) : rien n'est payé tant qu'Apollo ne
+trouve rien, et la recherche, mise en forme autrement, peut aboutir. Écarté pour l'instant : la recherche gratuite de
+sociétés par nom approché d'Apollo (non vérifiée avec la clé de la plateforme : à essayer avant de s'en servir, un essai
+mal réglé coûterait un crédit par recherche).

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { choiceRequest, parseChoice, parsePlan, planRequest, type AoForClient } from './prompts'
+import { belongsToClient, choiceRequest, clientNameParts, parseChoice, parsePlan, planRequest, type AoForClient } from './prompts'
 
 // Sociétés et personnes fictives.
 const ao: AoForClient = {
@@ -22,51 +22,69 @@ describe('demande à l’IA : qui chercher', () => {
     assert.doesNotMatch(text, /ana@|06 00|Ana Exemple/)
   })
 
-  it('lit la réponse et garde le nom écrit dans l’AO', () => {
-    assert.deepEqual(plan({ nom_officiel: 'Cabinet Essai SAS', domaine: 'https://www.cabinet-essai.fr', client_final: { nom: 'Banque Fictive', domaine: 'banque-fictive.com' }, fonctions: ['DSI', 'dsi', ' Directeur  monétique ', 3, ''] }), {
-      client: { name: 'Cabinet Essai', domain: 'cabinet-essai.fr' }, senderIsClient: true, endClient: { name: 'Banque Fictive', domain: 'banque-fictive.com' }, titles: ['dsi', 'Directeur monétique'],
+  it('lit les recherches proposées, sans doublon, et le client final', () => {
+    const answer = {
+      recherches: [{ nom: 'Cabinet Essai SAS', domaine: 'https://www.cabinet-essai.fr' }, { nom: 'Cabinet Essai', domaine: 'cabinet-essai.fr' }, 'x', { nom: '' }],
+      client_final: { nom: 'Banque Fictive', domaine: 'banque-fictive.com' }, fonctions: ['DSI', 'dsi', ' Directeur  monétique ', 3, ''],
+    }
+    assert.deepEqual(plan(answer), {
+      clients: [{ name: 'Cabinet Essai SAS', domain: 'cabinet-essai.fr' }], senderIsClient: true,
+      endClient: { name: 'Banque Fictive', domain: 'banque-fictive.com' }, titles: ['dsi', 'Directeur monétique'],
     })
+  })
+
+  it('« Client » composé : garde les sociétés qui en font partie, dans l’ordre, jamais une autre (3 au plus)', () => {
+    const covea = { offer: { ...ao.offer, companyName: 'COVEA TRANSVERSE — MAAF' }, senderDomain: '' }
+    const found = plan({ recherches: [
+      { nom: 'MAAF Assurances', domaine: 'maaf.fr' }, { nom: 'Allianz', domaine: 'allianz.fr' }, { nom: 'Covéa', domaine: 'covea.fr' },
+      { nom: 'Covéa Transverse', domaine: '' }, { nom: 'MAAF', domaine: 'maaf.com' },
+    ] }, covea)?.clients
+    assert.deepEqual(found, [{ name: 'MAAF Assurances', domain: 'maaf.fr' }, { name: 'Covéa', domain: 'covea.fr' }, { name: 'Covéa Transverse', domain: '' }])
   })
 
   it('ne fait confiance au domaine de l’expéditeur que si l’IA le donne pour le client', () => {
     const portal = { senderDomain: 'portail-annonces.com' }
-    const unsure = plan({ nom_officiel: 'Cabinet Essai', domaine: '', client_final: null, fonctions: [] }, portal)
-    assert.deepEqual([unsure?.client?.domain, unsure?.senderIsClient], ['', false])
-    assert.equal(plan({ nom_officiel: 'Cabinet Essai', domaine: 'cabinet-essai.fr', client_final: null, fonctions: [] }, portal)?.senderIsClient, false)
-    assert.equal(plan({ nom_officiel: 'Cabinet Essai', domaine: 'cabinet-essai.fr' }, { senderDomain: 'mail.cabinet-essai.fr' })?.senderIsClient, true)
+    assert.equal(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: '' }] }, portal)?.senderIsClient, false)
+    assert.equal(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: 'cabinet-essai.fr' }] }, portal)?.senderIsClient, false)
+    assert.equal(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: 'cabinet-essai.fr' }] }, { senderDomain: 'mail.cabinet-essai.fr' })?.senderIsClient, true)
   })
 
-  it('garde du nom écrit dans l’AO la société que l’IA y reconnaît, jamais un autre nom', () => {
-    const named = (companyName: string, official: string) => plan({ nom_officiel: official, domaine: '' }, { offer: { ...ao.offer, companyName } })?.client?.name
-    assert.equal(named('Direction des achats – Cabinet Essai', 'Cabinet Essai'), 'Cabinet Essai')
-    assert.equal(named('Cabinet Essai', 'Banque Fictive'), 'Cabinet Essai')
-    assert.equal(named('', 'Cabinet Essai'), 'Cabinet Essai')
+  it('reconnaît une partie d’un « Client » composé, sans client écrit la société de l’expéditeur', () => {
+    assert.deepEqual(clientNameParts('COVEA TRANSVERSE — MAAF'), ['COVEA TRANSVERSE — MAAF', 'COVEA TRANSVERSE', 'MAAF'])
+    assert.deepEqual(clientNameParts('Sopra-Steria'), ['Sopra-Steria'])
+    assert.equal(belongsToClient('Cabinet Essai', 'Direction des achats – Cabinet Essai', ''), true)
+    assert.equal(belongsToClient('Covéa', 'COVEA TRANSVERSE — MAAF', ''), true)
+    assert.equal(belongsToClient('Caisse nationale de l’Assurance Maladie', 'CNAM', ''), true)
+    assert.equal(belongsToClient('Banque Fictive', 'Cabinet Essai', ''), false)
+    assert.equal(belongsToClient('Cabinet Essai', '', 'cabinet-essai.fr'), true)
+    assert.equal(belongsToClient('Banque Fictive', '', 'cabinet-essai.fr'), false)
   })
 
   it('ne garde que des intitulés courts, les seuls qu’Apollo retrouve', () => {
     const fonctions = ['Responsable achats de prestations intellectuelles', 'achats', 'Directeur des systèmes d’information', 'IT manager', ...Array.from({ length: 12 }, (_, i) => `poste ${i}`)]
-    const titles = plan({ nom_officiel: 'Cabinet Essai', domaine: '', client_final: null, fonctions })?.titles ?? []
+    const titles = plan({ recherches: [{ nom: 'Cabinet Essai', domaine: '' }], client_final: null, fonctions })?.titles ?? []
     assert.deepEqual([titles.slice(0, 2), titles.length], [['achats', 'IT manager'], 10])
   })
 
   it('écarte un client final inventé ou qui est le client', () => {
-    assert.equal(plan({ nom_officiel: 'Cabinet Essai', domaine: '', client_final: { nom: 'Société Inventée', domaine: 'inventee.com' }, fonctions: [] })?.endClient, null)
-    assert.equal(plan({ nom_officiel: 'Cabinet Essai', domaine: '', client_final: { nom: 'Cabinet Essai', domaine: '' }, fonctions: [] })?.endClient, null)
-    assert.equal(plan({ nom_officiel: 'Cabinet Essai', domaine: 'banque-fictive.com', client_final: { nom: 'Banque Fictive', domaine: 'banque-fictive.com' }, fonctions: [] })?.endClient, null)
+    const client = [{ nom: 'Cabinet Essai', domaine: '' }]
+    assert.equal(plan({ recherches: client, client_final: { nom: 'Société Inventée', domaine: 'inventee.com' }, fonctions: [] })?.endClient, null)
+    assert.equal(plan({ recherches: client, client_final: { nom: 'Cabinet Essai', domaine: '' }, fonctions: [] })?.endClient, null)
+    assert.equal(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: 'banque-fictive.com' }], client_final: { nom: 'Banque Fictive', domaine: 'banque-fictive.com' }, fonctions: [] })?.endClient, null)
   })
 
   it('ne retient jamais une messagerie ni notre organisation comme client', () => {
-    assert.equal(plan({ nom_officiel: 'X', domaine: 'gmail.com' }, { senderDomain: '' })?.client?.domain, '')
-    assert.equal(plan({ nom_officiel: 'X', domaine: 'notre-cabinet.fr' }, { senderDomain: '' })?.client?.domain, '')
+    assert.deepEqual(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: 'gmail.com' }] }, { senderDomain: '' })?.clients, [{ name: 'Cabinet Essai', domain: '' }])
+    assert.deepEqual(plan({ recherches: [{ nom: 'Cabinet Essai', domaine: 'notre-cabinet.fr' }] }, { senderDomain: '' })?.clients, [{ name: 'Cabinet Essai', domain: '' }])
   })
 
   it('sans client identifiable, ne cherche personne', () => {
     const anonymous = { ...ao.offer, companyName: 'Client confidentiel' }
-    assert.equal(plan({ nom_officiel: '', domaine: '', client_final: null, fonctions: ['DSI'] }, { offer: anonymous, senderDomain: '' })?.client, null)
+    assert.deepEqual(plan({ recherches: [], client_final: null, fonctions: ['DSI'] }, { offer: anonymous, senderDomain: '' })?.clients, [])
   })
 
   it('refuse une réponse illisible', () => {
-    for (const content of ['', 'désolé', '[1]', '{"nom_officiel":']) assert.equal(parsePlan(content, ao), null)
+    for (const content of ['', 'désolé', '[1]', '{"recherches":']) assert.equal(parsePlan(content, ao), null)
   })
 })
 
