@@ -95,11 +95,12 @@ export async function takeRoomSlot(session: Models.Document, ai: boolean, now = 
  * Une transcription d'une réponse orale de l'entretien vocal (/v2, ADR 0035) : une place sur le plafond du jour de la
  * session propre aux transcriptions (roomTranscriptionCap), et sur des quotas propres aux transcriptions, par
  * organisation et pour toutes (TRANSCRIPTION_DAILY_LIMITS) — pas sur le quota d'IA des recruteurs, qu'un candidat ne doit
- * pas pouvoir épuiser. Refusée si la formule de l'organisation ne comprend pas les entretiens IA.
+ * pas pouvoir épuiser. La formule de l'organisation n'est pas revérifiée (décision du 2026-12-22) : un entretien n'est
+ * créé que si elle comprend les entretiens IA (createInterviewSession), et un candidat déjà invité finit le sien même
+ * si l'organisation est passée depuis à une formule qui ne les comprend plus ; les plafonds bornent le coût.
  */
 export async function takeTranscriptionSlot(session: Models.Document, now = new Date()): Promise<boolean> {
   const tenantId = tenantOf(session)
-  if (tenantId && !(await accessOf(tenantId)).entitlements.features.aiInterviews) return false
   return takeSlots([
     ['interviewRoomStt', session.$id, roomTranscriptionCap(session.questions)],
     ...(tenantId ? [['interviewSttOrg', tenantId, TRANSCRIPTION_DAILY_LIMITS.organisation] as const] : []),
@@ -110,12 +111,11 @@ export async function takeTranscriptionSlot(session: Models.Document, now = new 
 /**
  * Une phrase lue à voix haute dans l'entretien vocal (/v2, ADR 0052) : une place sur le plafond du jour de la session
  * propre aux voix (roomSpeechCap), et sur les quotas des voix par organisation et pour toutes (SPEECH_DAILY_LIMITS).
- * Même construction que takeTranscriptionSlot : la voix est payante et la route qui la sert est publique. Refusée si la
- * formule de l'organisation ne comprend pas les entretiens IA.
+ * Même construction que takeTranscriptionSlot : la voix est payante et la route qui la sert est publique ; formule non
+ * revérifiée, pour la même raison (un candidat déjà invité finit son entretien).
  */
 export async function takeSpeechSlot(session: Models.Document, now = new Date()): Promise<boolean> {
   const tenantId = tenantOf(session)
-  if (tenantId && !(await accessOf(tenantId)).entitlements.features.aiInterviews) return false
   return takeSlots([
     ['interviewRoomTts', session.$id, roomSpeechCap(session.questions)],
     ...(tenantId ? [['interviewTtsOrg', tenantId, SPEECH_DAILY_LIMITS.organisation] as const] : []),

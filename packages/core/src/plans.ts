@@ -21,24 +21,34 @@ export function planLabel(plan: string): string {
   return PLAN_LABEL[plan] ?? plan
 }
 
-/** Fonctions réservées qu'une formule ouvre ou non. */
-export const FEATURES = ['mbcSearch', 'mbcPhone', 'aiInterviews', 'aoSourcing', 'cvExport'] as const
+/**
+ * Fonctions réservées qu'une formule ouvre ou non. `aiScreening` et `aiInterviews` sont séparés depuis le 2026-12-22
+ * (Essentiel a le screening sans les entretiens) ; `autoSelection` : e-mail automatique aux meilleurs candidats à la
+ * publication d'une offre (auto-source-candidates.ts). Une fonction ajoutée ici prend, dans une offre sur mesure
+ * enregistrée avant, la valeur de LEGACY_FEATURE_DEFAULT (plan-offers.ts).
+ */
+export const FEATURES = ['mbcSearch', 'mbcPhone', 'aiScreening', 'aiInterviews', 'autoSelection', 'aoSourcing', 'cvExport'] as const
 export type Feature = (typeof FEATURES)[number]
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   mbcSearch: 'MBC Search',
   mbcPhone: 'Téléphones MBC Search',
-  aiInterviews: 'Entretiens IA et screening des CV',
+  aiScreening: 'Screening des CV par IA',
+  aiInterviews: 'Entretiens virtuels par IA',
+  autoSelection: 'Sélection automatique des meilleurs profils',
   aoSourcing: 'Appels d\'offres',
-  cvExport: 'Export « Format ESN »',
+  // Libellé affiché « CV format cabinet » (décision du 2026-10-29) ; « Format ESN » reste le nom dans le code.
+  cvExport: 'Export « CV format cabinet »',
 }
 
 const NOT_INCLUDED: Record<Feature, string> = {
   mbcSearch: 'MBC Search n\'est pas compris',
   mbcPhone: 'Le téléphone des profils MBC Search n\'est pas compris',
-  aiInterviews: 'Les entretiens IA et le screening des CV ne sont pas compris',
+  aiScreening: 'Le screening des CV par IA n\'est pas compris',
+  aiInterviews: 'Les entretiens virtuels par IA ne sont pas compris',
+  autoSelection: 'La sélection automatique des meilleurs profils n\'est pas comprise',
   aoSourcing: 'Le suivi des appels d\'offres n\'est pas compris',
-  cvExport: 'L\'export « Format ESN » n\'est pas compris',
+  cvExport: 'L\'export « CV format cabinet » n\'est pas compris',
 }
 
 /** Quotas du jour (UTC) d'une organisation ; les plafonds pour toutes les organisations restent dans chaque module. */
@@ -84,28 +94,51 @@ export const STANDARD_DAILY_QUOTAS: Readonly<Record<DailyQuota, number>> = {
 }
 
 /**
- * Droits des formules standard payées (Essentiel, Pro, anciennes formules de l'admin) et en cours. Décision du
- * 2026-11-13 : ils restent ceux d'avant (aucune organisation ne perd d'accès) ; seule une offre sur mesure les change.
- * Appliquer la page des formules (3 ou 5 offres actives…) se fera ici.
+ * Tous les droits, sans limite d'offres actives : organisation « plateforme », anciennes formules de l'admin (Gold, Max),
+ * formule « custom » sans offre acceptée (réglée avec l'équipe), et point de départ d'une offre sur mesure dans l'admin.
+ * Ce sont les droits qu'avaient toutes les formules payées jusqu'au 2026-12-22.
  */
-export const STANDARD_ENTITLEMENTS: Readonly<Entitlements> = {
+export const FULL_ENTITLEMENTS: Readonly<Entitlements> = {
   maxUsers: 15,
   maxActiveJobs: null,
-  features: { mbcSearch: true, mbcPhone: true, aiInterviews: true, aoSourcing: true, cvExport: true },
+  features: { mbcSearch: true, mbcPhone: true, aiScreening: true, aiInterviews: true, autoSelection: true, aoSourcing: true, cvExport: true },
   dailyQuotas: STANDARD_DAILY_QUOTAS,
 }
 
 /**
- * Formule gratuite, ou formule payée qui ne l'est plus : les mêmes droits, sauf le téléphone de MBC Search, réservé aux
- * formules payées (demande du 2026-11-17, ADR 0042 : jusqu'à 8 crédits Apollo par numéro, l'inscription est libre).
+ * Droits des formules payées par carte, tels que la page publique des formules les promet (décision du 2026-12-22 :
+ * appliquer la page à toutes les organisations, sans garder les droits d'avant aux abonnés en cours). Le tableau de
+ * comparaison de cette page est construit à partir d'ici (plan-catalog.ts) : un droit changé ici change la page.
+ * Annonces déjà en ligne au-delà de la limite : elles le restent, seules une nouvelle publication ou une réactivation
+ * sont refusées (activeJobsDenial).
  */
-export const UNPAID_ENTITLEMENTS: Readonly<Entitlements> = {
-  ...STANDARD_ENTITLEMENTS,
-  features: { ...STANDARD_ENTITLEMENTS.features, mbcPhone: false },
+export const PAID_PLAN_ENTITLEMENTS: Readonly<Record<PaidPlanId, Readonly<Entitlements>>> = {
+  essentiel: {
+    ...FULL_ENTITLEMENTS,
+    maxActiveJobs: 3,
+    features: { ...FULL_ENTITLEMENTS.features, aiInterviews: false, autoSelection: false },
+  },
+  pro: { ...FULL_ENTITLEMENTS, maxActiveJobs: 5 },
 }
 
-/** Formules payées, dont les anciennes formules de l'admin (« custom » sans conditions lues : droits standard). */
-const PAID_PLANS = new Set(['essentiel', 'pro', 'custom', 'gold', 'max'])
+/**
+ * Formule gratuite (l'« Essai » de la page des formules) : tous les droits, sauf le téléphone de MBC Search, réservé aux
+ * formules payées (demande du 2026-11-17, ADR 0042 : jusqu'à 8 crédits Apollo par numéro, l'inscription est libre). Aussi
+ * le plafond d'une formule payée qui ne l'est plus (entitlementsOf).
+ */
+export const UNPAID_ENTITLEMENTS: Readonly<Entitlements> = {
+  ...FULL_ENTITLEMENTS,
+  features: { ...FULL_ENTITLEMENTS.features, mbcPhone: false },
+}
+
+/** Formules payées sans conditions propres : tous les droits (« custom » : seulement sans offre acceptée lue). */
+const FULL_RIGHTS_PLANS = new Set(['custom', 'gold', 'max'])
+
+/** Droits d'une formule quand elle est payée et en cours ; formule gratuite ou inconnue : ceux de l'essai. */
+export function planEntitlements(plan: unknown): Readonly<Entitlements> {
+  if (plan === 'essentiel' || plan === 'pro') return PAID_PLAN_ENTITLEMENTS[plan]
+  return FULL_RIGHTS_PLANS.has(String(plan)) ? FULL_ENTITLEMENTS : UNPAID_ENTITLEMENTS
+}
 
 /** Droits les plus bas de `a` et de `b`, limite par limite (null : sans limite) ; une fonction est ouverte si les deux l'ouvrent. */
 export function lowerOf(a: Entitlements, b: Entitlements): Entitlements {
@@ -123,20 +156,22 @@ const PAYING = new Set(['active', 'trialing'])
 
 /**
  * Droits en vigueur pour une organisation. `customTerms` : conditions de son offre sur mesure acceptée ; elles ne
- * s'appliquent qu'à la formule « custom ». Sans elles (offre retirée), droits standard. Formule « custom » qui n'est
- * plus payée (retard, résiliation, suspension) : les plus bas de l'offre et des droits d'une formule non payée — ni les
- * conditions négociées sans les payer, ni plus de droits que l'offre n'en donnait (revue de sécurité du 2026-11-13).
- * Formule gratuite ou formule payée qui ne l'est plus : sans le téléphone de MBC Search (UNPAID_ENTITLEMENTS).
+ * s'appliquent qu'à la formule « custom ». Sinon, les droits de sa formule (planEntitlements). Formule qui n'est plus
+ * payée (retard, résiliation, suspension) : les plus bas de sa formule et des droits de l'essai — ni les droits payés
+ * sans les payer, ni plus de droits que la formule n'en donnait (revue de sécurité du 2026-11-13 pour les offres sur
+ * mesure, étendue le 2026-12-22 à Essentiel et Pro : sans cela, ne plus payer Essentiel rouvrait les offres sans limite
+ * et les entretiens IA de l'essai).
  */
 export function entitlementsOf(tenant: { plan?: unknown; subscriptionStatus?: unknown }, customTerms?: Entitlements | null): Entitlements {
-  const paying = PAYING.has(String(tenant.subscriptionStatus))
-  if (tenant.plan === 'custom' && customTerms) return paying ? customTerms : lowerOf(customTerms, UNPAID_ENTITLEMENTS)
-  return paying && PAID_PLANS.has(String(tenant.plan)) ? STANDARD_ENTITLEMENTS : UNPAID_ENTITLEMENTS
+  const rights = tenant.plan === 'custom' && customTerms ? customTerms : planEntitlements(tenant.plan)
+  return PAYING.has(String(tenant.subscriptionStatus)) ? rights : lowerOf(rights, UNPAID_ENTITLEMENTS)
 }
 
 /** Refus d'une fonction que la formule ne comprend pas ; null si elle la comprend. */
 export function featureDenial(entitlements: Entitlements, feature: Feature): string | null {
-  return entitlements.features[feature] ? null : `${NOT_INCLUDED[feature]} dans la formule de votre organisation : contactez-nous pour l'ajouter.`
+  return entitlements.features[feature]
+    ? null
+    : `${NOT_INCLUDED[feature]} dans la formule de votre organisation : changez de formule (menu de l'organisation → Abonnement) ou contactez-nous pour l'ajouter.`
 }
 
 /**

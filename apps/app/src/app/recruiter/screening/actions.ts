@@ -8,7 +8,7 @@ import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
 import { generateInterviewQuestions, createInterviewSession } from '@/app/recruiter/interviews/actions'
 import { wrapEmailHtml } from '@mbc/core/email-template'
-import { aiInterviewRecruiter, takeInterviewAiSlot, takeInterviewInviteSlot } from '@/lib/interview-access'
+import { aiScreeningRecruiter, takeInterviewAiSlot, takeInterviewInviteSlot } from '@/lib/interview-access'
 import { screeningBatch } from '@/lib/interview-rules'
 import { notificationUserId } from '@/lib/candidate-identity'
 import { viewerCanOpenJob, viewerCanSeeApplication } from '@mbc/core/job-ownership'
@@ -77,7 +77,9 @@ async function candidateAuthIdByEmail(email: string): Promise<string | null> {
 /**
  * Invitation à un entretien de l'organisation du recruteur. Candidat, poste et candidature viennent de la session
  * d'entretien enregistrée, pas du navigateur : seuls `sessionId` et `mediaMode` sont lus (les autres champs restent
- * pour les appelants existants).
+ * pour les appelants existants). La formule n'est pas revérifiée : la session n'a pu être créée que si elle comprenait les
+ * entretiens IA (createInterviewSession), et un candidat déjà invité peut finir son entretien (ADR 0034, addendum du
+ * 2026-12-22) ; le quota d'invitations du jour s'applique.
  */
 export async function sendInterviewInvitationEmail(params: {
   applicationId?: string
@@ -300,7 +302,7 @@ export async function getApplicationsForJob(jobId: string): Promise<{ apps: Appl
  * au plus par demande, chacune de cette offre, une place de quota d'IA par candidature (interview-access.ts).
  */
 export async function screenAllApplications(jobId: string, appIds: string[]): Promise<{ results: ScreeningScore[]; errors: string[] }> {
-  const me = await aiInterviewRecruiter()
+  const me = await aiScreeningRecruiter()
   if ('error' in me) return { results: [], errors: [me.error] }
   const batch = screeningBatch(appIds)
   if (!batch || typeof jobId !== 'string' || !/^[\w-]{1,36}$/.test(jobId)) return { results: [], errors: ['Demande invalide.'] }

@@ -10,8 +10,6 @@ export interface SubscriptionView {
   planLabel: string
   statusLabel: string
   tone: SubscriptionTone
-  /** Fonctions réservées aux abonnés (IA, MBC Search, sourcing des AO) ouvertes : abonnement actif ou en essai. */
-  entitled: boolean
   /** « 199 € / mois », ou null sans montant connu. */
   amountText: string | null
   /**
@@ -46,7 +44,6 @@ export function subscriptionView(tenant: Record<string, unknown>): SubscriptionV
     planLabel: plan ? planLabel(plan) : 'Aucune formule',
     statusLabel: known?.label ?? (status || 'Aucun abonnement'),
     tone: known?.tone ?? 'muted',
-    entitled: status === 'active' || status === 'trialing',
     amountText: amount === null ? null : `${amount.toLocaleString('fr-FR')} € / ${period}`,
     // Offre sur mesure : payée chez Stripe si un abonnement Stripe y est rattaché (sinon réglée avec l'équipe).
     billedByStripe: text(tenant.stripeCustomerId) !== '' && (STRIPE_PLANS.has(plan) || (plan === 'custom' && text(tenant.stripeSubscriptionId) !== '')),

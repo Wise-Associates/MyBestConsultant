@@ -5,6 +5,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { applicationOfOrganisation } from '@/lib/screening-core'
 import { loadOfferViewer } from '@/lib/offer-viewer'
+import { aiInterviewRecruiter, takeInterviewAiSlot } from '@/lib/interview-access'
 import type { InterviewDetail, AdminInterviewRow } from '@/app/admin/interviews/actions'
 
 // Recruiter-scoped mirrors of the admin interview-detail actions — same data shape (so the
@@ -57,9 +58,19 @@ export async function getInterviewDetailForRecruiter(id: string): Promise<{ deta
   }
 }
 
+/**
+ * Nouvelle analyse d'un entretien par l'IA, à la demande du recruteur : mêmes conditions que retryInterviewAnalysis
+ * (formule avec les entretiens IA, adresse vérifiée, quota du jour `interviewAi`). Revue de sécurité du 2026-12-22 :
+ * sans elles, l'analyse se relançait sans limite, et une formule sans entretiens IA (Essentiel) l'utilisait quand même.
+ * L'analyse automatique à la fin d'un entretien n'est pas concernée (un candidat déjà invité finit son entretien).
+ */
 export async function analyzeInterviewForRecruiter(id: string): Promise<{ analysis?: InterviewDetail['analysis']; error?: string }> {
   try {
+    const me = await aiInterviewRecruiter()
+    if ('error' in me) return { error: me.error }
     await requireOwnedInterview(id)
+    const refused = await takeInterviewAiSlot(me)
+    if (refused) return { error: refused }
     const { performInterviewAnalysis } = await import('@/lib/interview-analysis')
     return await performInterviewAnalysis(id)
   } catch (e) {

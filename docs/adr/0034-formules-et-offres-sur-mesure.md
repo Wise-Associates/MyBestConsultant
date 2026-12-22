@@ -1,6 +1,6 @@
 # 0034 — Formules, droits des organisations et offres sur mesure
 
-- Statut : accepté (étapes 1, 2 et 3 livrées le 2026-11-13)
+- Statut : accepté (étapes 1, 2 et 3 livrées le 2026-11-13 ; page des formules appliquée le 2026-12-22, voir l'addendum)
 - Date : 2026-11-13
 
 ## Contexte
@@ -34,6 +34,7 @@ Choix de l'utilisateur (2026-11-13) :
   jour et les fonctions comprises.
 - Les formules standard (gratuite, Essentiel, Pro, anciennes `gold` / `max`) **gardent les droits d'avant** : aucune
   organisation ne perd d'accès. Appliquer la page des formules (3 ou 5 offres actives…) se fera dans `plans.ts`.
+  **Remplacé le 2026-12-22** pour Essentiel et Pro : voir l'addendum en fin de document.
 
 ### Étape 1 (livrée) : une liste de formules, des droits vérifiés côté serveur, Stripe corrigé
 
@@ -166,3 +167,62 @@ Choix de l'utilisateur (2026-11-13) :
 - **Données personnelles** : `acceptedBy` est l'identifiant du compte qui a accepté (preuve du contrat), gardé avec
   l'offre ; la suppression d'un compte ne le retire pas (identifiant sans compte). Durée de conservation à fixer avec
   le responsable des données (proposition : durée du contrat puis 5 ans).
+
+## Addendum du 2026-12-22 : la page des formules est appliquée
+
+Demande : « finaliser les formules de /abonnement ». Choix de l'utilisateur (2026-12-22) :
+
+- **Le serveur applique ce que la page promet**, à toutes les organisations tout de suite (aucun droit d'avant gardé
+  aux abonnés en cours) :
+
+  | Droit | Essai (`free`) | Essentiel | Pro | Gold, Max, `custom` sans offre, plateforme |
+  | --- | --- | --- | --- | --- |
+  | Offres actives | sans limite | 3 | 5 | sans limite |
+  | Utilisateurs | 15 | 15 | 15 | 15 |
+  | Screening des CV par IA (`aiScreening`) | oui | oui | oui | oui |
+  | Entretiens virtuels par IA (`aiInterviews`) | oui | **non** | oui | oui |
+  | Sélection automatique (`autoSelection`) | oui | **non** | oui | oui |
+  | MBC Search, appels d'offres, export CV | oui | oui | oui | oui |
+  | Téléphones MBC Search (`mbcPhone`) | non | oui | oui | oui |
+
+  Annonces déjà en ligne au-delà de la limite : elles restent en ligne ; seules une nouvelle publication, une remise en
+  ligne ou un import au-delà sont refusés (`activeJobsDenial`). L'essai reste tel que la page le décrit (décisions du
+  2026-11-13 ; sa fin à 6 mois n'est toujours pas appliquée par la plateforme).
+- **MBC Search, suivi des appels d'offres, export des CV et téléphones** restent compris dans Essentiel et Pro, et sont
+  maintenant listés sur la page.
+- **« Sélection automatique des meilleurs profils »** = l'e-mail automatique aux 5 meilleurs candidats notés 65 ou plus
+  quand une offre est publiée (`tryAutoSourceCandidates`). Sans elle, le classement est calculé et enregistré (Matching
+  IA, compris partout), mais aucun e-mail ne part. Formule illisible : aucun e-mail (journalisé).
+- **Un entretien déjà envoyé se termine** : la salle du candidat ne revérifie plus la formule pour la voix et la
+  transcription (`takeTranscriptionSlot`, `takeSpeechSlot`) ; la création d'un entretien reste contrôlée, les plafonds
+  de la session, de l'organisation et de la plateforme bornent le coût.
+
+Mise en œuvre :
+
+1. `packages/core/src/plans.ts` : `FEATURES` sépare `aiScreening` (screening) et `aiInterviews` (entretiens), qui ne
+   faisaient qu'un, et ajoute `autoSelection`. Droits par formule : `PAID_PLAN_ENTITLEMENTS` (Essentiel, Pro),
+   `FULL_ENTITLEMENTS` (ancien `STANDARD_ENTITLEMENTS` : plateforme, `gold`, `max`, `custom` sans offre acceptée, point
+   de départ d'une offre sur mesure), `UNPAID_ENTITLEMENTS` (essai) ; `planEntitlements(plan)`. **Une formule qui
+   n'est plus payée** n'a que les plus bas de ses droits et de ceux de l'essai, comme les offres sur mesure depuis
+   l'étape 2 : sans cela, ne plus payer Essentiel rouvrait les offres sans limite et les entretiens de l'essai.
+2. `packages/core/src/plan-catalog.ts` : le tableau « Comparer les formules » et le nombre d'offres des cartes sont lus
+   dans ces droits, et un test exige une ligne par fonction : la page ne peut plus promettre ce que le serveur refuse.
+   Nouvelle question fréquente sur les annonces au-delà de la limite.
+3. Contrôles : screening (automatique, manuel, relance, score final) → `aiScreening` (`aiScreeningRecruiter`,
+   `aiScreeningDenial`, `src/lib/interview-access.ts`) ; entretiens → `aiInterviews` (inchangés) ; e-mail automatique →
+   `autoSelection` (`auto-source-candidates.ts`). Le quota du jour `interviewAi` reste commun au screening et aux
+   entretiens.
+4. Offres sur mesure (`plan_offers.features`) : chaque fonction est enregistrée, `clé` si elle est comprise, `!clé`
+   sinon. Une offre enregistrée avant ne nomme pas les nouvelles fonctions : `LEGACY_FEATURE_DEFAULT`
+   (`src/lib/plan-offers.ts`) leur donne leur valeur d'alors — `aiScreening` suit `aiInterviews`, `autoSelection`
+   comprise. Aucun changement de structure, aucune offre réécrite.
+5. Pages : `/recruiter/abonnement` liste les droits en vigueur de l'organisation (ceux que le serveur applique) ; la
+   fenêtre « Entretien IA » du pipeline (ouverte aussi d'elle-même à la validation d'une étape) et
+   `/recruiter/interviews/new` disent tout de suite que les entretiens ne sont pas compris, avec un lien vers les
+   formules, au lieu d'un formulaire refusé à l'envoi. Message de refus : changer de formule (Abonnement) ou nous
+   contacter.
+
+Conséquences : aucune variable d'environnement, aucun `schema:push`. À la mise en production, une organisation
+Essentiel perd aussitôt les entretiens IA (les entretiens déjà envoyés se terminent) et l'e-mail automatique, et ne
+publie plus au-delà de 3 offres actives ; Pro, au-delà de 5. Retour arrière : revenir sur le commit (les offres sur
+mesure enregistrées entre-temps restent lisibles par l'ancien code, qui ignore les entrées `!clé`).

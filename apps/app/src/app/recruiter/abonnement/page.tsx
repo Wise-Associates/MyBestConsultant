@@ -1,14 +1,14 @@
 import { redirect } from 'next/navigation'
 import { Query } from 'node-appwrite'
-import { ArrowRight, CreditCard, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Check, CreditCard, Minus, ShieldCheck } from 'lucide-react'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { isAdminHold } from '@/lib/billing'
 import { formatDateFr } from '@mbc/core/format-date'
-import { offerPriceText, offerState, type PlanOffer } from '@/lib/plan-offers'
+import { acceptedTerms, offerPriceText, offerState, type PlanOffer } from '@/lib/plan-offers'
 import { isPlanOffersConfigured, loadOffer } from '@/lib/plan-offers-store'
-import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL } from '@mbc/core/plans'
+import { DAILY_QUOTAS, DAILY_QUOTA_LABEL, FEATURES, FEATURE_LABEL, entitlementsOf, type Entitlements } from '@mbc/core/plans'
 import { subscriptionView, type SubscriptionTone } from '@/lib/subscription-view'
 import { canManageTeam, roleOf } from '@/lib/team-roles'
 import { BillingPortalButton } from './billing-portal-button'
@@ -17,7 +17,7 @@ import { PlanChoice } from './plan-choice'
 
 export const metadata = { title: 'Abonnement' }
 
-// Abonnement de l'organisation (ADR 0033, 0034) : formule, état, montant, depuis quand ; offre sur mesure ; choix et
+// Abonnement de l'organisation (ADR 0033, 0034) : formule, état, montant, depuis quand, droits en vigueur ; offre sur mesure ; choix et
 // paiement d'une formule (section « Formules ») pour le propriétaire et les administrateurs ; factures, moyen de
 // paiement et résiliation dans le portail Stripe pour le propriétaire seul. Les notes de l'admin (`subscriptionNotes`)
 // ne sont pas montrées.
@@ -30,6 +30,14 @@ const TONE: Record<SubscriptionTone, { background: string; color: string }> = {
 }
 
 const surface = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' } as const
+
+/** Utilisateurs et offres actives permis par des droits. */
+function limitLines(rights: Entitlements): string[] {
+  return [
+    `${rights.maxUsers} utilisateurs`,
+    rights.maxActiveJobs === null ? 'Offres actives sans limite' : `${rights.maxActiveJobs} ${rights.maxActiveJobs > 1 ? 'offres actives' : 'offre active'} à la fois`,
+  ]
+}
 
 /** Offre sur mesure à montrer (ADR 0034) ; null si aucune ou retirée. */
 function offerView(offer: PlanOffer | null, tenantPlan: unknown, now: Date): CustomOfferView | null {
@@ -45,10 +53,7 @@ function offerView(offer: PlanOffer | null, tenantPlan: unknown, now: Date): Cus
     state: state === 'accepted' ? (tenantPlan === 'custom' ? 'active' : 'unpaid') : state,
     validUntil: formatDateFr(offer.validUntil),
     acceptedAt: offer.acceptedAt ? formatDateFr(offer.acceptedAt) : null,
-    limits: [
-      `${terms.maxUsers} utilisateurs`,
-      terms.maxActiveJobs === null ? 'Offres actives sans limite' : `${terms.maxActiveJobs} ${terms.maxActiveJobs > 1 ? 'offres actives' : 'offre active'} à la fois`,
-    ],
+    limits: limitLines(terms),
     features: FEATURES.map(f => ({ label: FEATURE_LABEL[f], included: terms.features[f] })),
     quotas: DAILY_QUOTAS.map(q => ({ label: DAILY_QUOTA_LABEL[q], value: terms.dailyQuotas[q] })),
   }
@@ -80,6 +85,9 @@ export default async function SubscriptionPage() {
     }
   }
   const customOffer = offerView(offer, tenant.plan, new Date())
+  // Droits en vigueur, lus comme le serveur les applique (loadTenantAccess) ; offre sur mesure illisible : pas affichés,
+  // le message ci-dessus le dit (ils ne seraient pas ceux de l'offre).
+  const rights = tenant.plan === 'custom' && offerError ? null : entitlementsOf(tenant, tenant.plan === 'custom' ? acceptedTerms(offer) : null)
   const currentPlan = typeof tenant.plan === 'string' && tenant.plan ? tenant.plan : null
   // Changement de formule refusé d'avance (le serveur le revérifie) : organisation suspendue par l'admin, ou contrat sur
   // mesure en cours (ses conditions et son mode de paiement se changent avec l'équipe).
@@ -125,12 +133,22 @@ export default async function SubscriptionPage() {
               </dd>
             </div>
           </dl>
-          <p className="flex items-start gap-2 text-sm rounded-xl p-3" style={{ background: 'var(--color-background)', color: 'var(--color-text)' }}>
-            <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
-            {view.entitled
-              ? 'Les fonctions réservées aux abonnés sont ouvertes : MBC Search, lecture des boîtes d’appels d’offres, recherche de candidats et rédaction par l’IA, export des CV au format cabinet.'
-              : 'Les fonctions réservées aux abonnés sont fermées (MBC Search, lecture des boîtes d’appels d’offres, recherche de candidats et rédaction par l’IA, export des CV au format cabinet) : choisissez une formule pour les rouvrir.'}
-          </p>
+          {rights && (
+            <div className="rounded-xl p-3 text-sm space-y-2" style={{ background: 'var(--color-background)', color: 'var(--color-text)' }}>
+              <h3 className="flex items-center gap-2" style={{ color: 'var(--color-text)', fontSize: '0.875rem', fontWeight: 600, lineHeight: 1.4 }}>
+                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />Compris dans votre formule
+              </h3>
+              <ul className="space-y-1">
+                {limitLines(rights).map(line => <li key={line} className="pl-6">{line}</li>)}
+                {FEATURES.map(f => (
+                  <li key={f} className="flex items-center gap-2" style={{ color: rights.features[f] ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
+                    {rights.features[f] ? <Check className="h-4 w-4 shrink-0" aria-hidden /> : <Minus className="h-4 w-4 shrink-0" aria-hidden />}
+                    <span>{FEATURE_LABEL[f]}<span className="sr-only">{rights.features[f] ? ' : comprise' : ' : non comprise'}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <section className="rounded-2xl p-5 sm:p-6 space-y-4" style={surface} aria-labelledby="sub-manage">
