@@ -195,3 +195,20 @@ Une fiche « introuvable » peut être recherchée de nouveau tout de suite (`ca
 trouve rien, et la recherche, mise en forme autrement, peut aboutir. Écarté pour l'instant : la recherche gratuite de
 sociétés par nom approché d'Apollo (non vérifiée avec la clé de la plateforme : à essayer avant de s'en servir, un essai
 mal réglé coûterait un crédit par recherche).
+
+## Complément du 2026-12-23 : destinataire modifiable et test à soi-même
+
+Demande de l'utilisateur : modifier l'adresse du contact avant d'envoyer, et recevoir d'abord l'e-mail soi-même pour le
+voir. Choix de l'utilisateur : **n'importe quelle adresse** (et non les seuls contacts de l'offre et ses propres
+adresses, proposé comme plus sûr).
+
+- Fenêtre : champ « À » modifiable, rempli avec le contact cliqué (« Rétablir » ramène son adresse) ; une seule adresse
+  simple (`PLAIN_EMAIL`), sinon « Envoyer » et l'ouverture dans IONOS sont bloqués. **« M'envoyer un test »** envoie
+  l'e-mail tel quel à la boîte d'envoi du recruteur ; la fenêtre reste ouverte pour l'envoyer ensuite au client.
+- Serveur (`client-email-server.ts`) : le destinataire n'est plus limité aux contacts de l'offre (`clientRecipients`
+  ne sert plus qu'au nom de « Bonjour <nom> ») ; une autre adresse est écrite sans nom. Vers sa propre adresse (boîte
+  d'envoi ou connexion) : à son nom, sans la marque anti-doublon (un test peut être refait).
+- Ce qui protège encore : recruteur connecté à l'adresse vérifiée, organisation ouverte par l'admin, abonnement actif,
+  demande venue d'une page du site, 200 envois par organisation et par jour (tests compris), même message refusé une
+  seconde fois au même destinataire. **Risque accepté** : une session volée pourrait écrire à n'importe qui depuis la boîte
+  du recruteur, dans la limite de ce plafond (avant, seulement aux contacts de l'offre).
