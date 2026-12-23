@@ -117,10 +117,10 @@ export function clientEmailDraft(
 export interface ClientRecipient { address: string; name: string }
 
 /**
- * Adresses de l'offre à qui MBC accepte d'écrire : celles que la page montre (interlocuteur lu dans l'e-mail, ou à défaut
- * l'expéditeur du message d'origine hors veille ; contacts trouvés chez Apollo), adresses simples seulement. Clé : adresse
- * en minuscules. Le serveur n'écrit à personne d'autre : sans cette règle, la route d'envoi ferait de la boîte d'un
- * recruteur un relais vers n'importe quelle adresse.
+ * Contacts de l'offre que la page montre (interlocuteur lu dans l'e-mail, ou à défaut l'expéditeur du message d'origine
+ * hors veille ; contacts trouvés chez Apollo), adresses simples seulement. Clé : adresse en minuscules. Le serveur y lit le
+ * nom du destinataire (« Bonjour <nom> ») ; depuis le 2026-12-23, le recruteur peut aussi écrire à une autre adresse (choix
+ * de l'utilisateur : corriger une adresse, s'envoyer un test), sans nom.
  */
 export function clientRecipients(row: {
   contact: { name: string; email: string } | null; senderAddress: string; senderName: string; channel: string

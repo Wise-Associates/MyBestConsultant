@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, ExternalLink, Loader2, Mail, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { Check, Copy, ExternalLink, Loader2, Mail, MailCheck, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import { CLIENT_EMAIL_LIMITS, ionosComposeUrl, type ClientEmail, type ClientEmailResponse } from '@/lib/ao/client-email'
 import { INSTRUCTION_MAX } from '@/lib/ao/client-email-ai'
+import { PLAIN_EMAIL } from '@/lib/ao/origin'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { control, fieldLabel, primaryButton, secondaryButton } from '@/app/admin/candidats/labels'
 
@@ -27,7 +28,7 @@ export interface ClientEmailSetup {
 
 export interface ClientEmailProposal extends ClientEmailSetup { offerId: string }
 
-type Busy = 'drafting' | 'revising' | 'sending' | null
+type Busy = 'drafting' | 'revising' | 'sending' | 'testing' | null
 
 const muted = { color: 'var(--admin-fg-muted)' }
 const errorText = { color: '#b91c1c' }
@@ -54,7 +55,11 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
   const [busy, setBusy] = useState<Busy>(null)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
-  const [sent, setSent] = useState<{ copied: boolean; note: string } | null>(null)
+  const [sent, setSent] = useState<{ to: string; copied: boolean; note: string } | null>(null)
+  // Destinataire, modifiable (décision du 2026-12-23 : corriger une adresse, l'envoyer à un autre contact) ; au départ le contact cliqué.
+  const [to, setTo] = useState(email)
+  // « M'envoyer un test » parti : l'e-mail tel quel dans sa propre boîte, la fenêtre reste ouverte pour l'envoi au client.
+  const [testNotice, setTestNotice] = useState('')
 
   async function call(path: 'email' | 'envoi', body: unknown): Promise<ClientEmailResponse> {
     // Envoi sans réponse lisible : il a pu partir avant la coupure. Le serveur refuse le même message deux fois, mais le
@@ -87,7 +92,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
     if (!draft) return false
     setBusy('revising')
     setError('')
-    const res = await call('email', { to: email, edit: { instruction, current: draft } })
+    const res = await call('email', { to: PLAIN_EMAIL.test(to.trim()) ? to.trim() : email, edit: { instruction, current: draft } })
     setBusy(null)
     if (!res.email) {
       setError(res.error ?? 'Réécriture impossible : réessayez.')
@@ -100,13 +105,28 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
   }
 
   async function send() {
-    if (!draft) return
+    const recipient = to.trim()
+    if (!draft || !PLAIN_EMAIL.test(recipient)) return
     setBusy('sending')
     setError('')
-    const res = await call('envoi', { to: email, subject: draft.subject, body: draft.body })
+    setTestNotice('')
+    const res = await call('envoi', { to: recipient, subject: draft.subject, body: draft.body })
     setBusy(null)
     if (!res.sent) return setError(res.error ?? 'Envoi impossible : réessayez.')
-    setSent({ copied: !!res.copied, note: res.note ?? '' })
+    setSent({ to: recipient, copied: !!res.copied, note: res.note ?? '' })
+  }
+
+  /** Le même e-mail, tel quel, envoyé à sa propre boîte d'envoi : voir ce que recevra le client avant de lui envoyer. */
+  async function sendTest() {
+    const mailbox = proposal.mailbox
+    if (!draft || !mailbox) return
+    setBusy('testing')
+    setError('')
+    setTestNotice('')
+    const res = await call('envoi', { to: mailbox, subject: draft.subject, body: draft.body })
+    setBusy(null)
+    if (!res.sent) return setError(res.error ?? 'Test impossible : réessayez.')
+    setTestNotice(`Test envoyé à ${mailbox} : vérifiez votre boîte de réception, puis envoyez-le au client.${res.copied === false && res.note ? ` ${res.note}` : ''}`)
   }
 
   const show = () => {
@@ -134,10 +154,10 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
           onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.stopPropagation() }}>
           <DialogHeader>
             <DialogTitle className="text-admin-fg pr-8" style={{ fontSize: '1.05rem' }}>Écrire à {name || 'ce contact'}</DialogTitle>
-            <DialogDescription className="break-all" style={muted}>{email}</DialogDescription>
+            <DialogDescription className="break-all" style={muted}>Contact de la fiche : {email}</DialogDescription>
           </DialogHeader>
           {sent ? (
-            <SentReport to={email} from={proposal.mailbox} report={sent} onClose={() => setOpen(false)}
+            <SentReport to={sent.to} from={proposal.mailbox} report={sent} onClose={() => setOpen(false)}
               onAnother={() => { setSent(null); setDraft(null); void firstDraft() }} />
           ) : busy === 'drafting' || !draft ? (
             busy === 'drafting' || !error ? <DraftSkeleton /> : (
@@ -147,8 +167,9 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
               </div>
             )
           ) : (
-            <EmailForm to={email} draft={draft} onChange={next => { setError(''); setDraft(next) }} busy={busy} note={note} error={error}
-              fromApollo={fromApollo} proposal={proposal} onRevise={revise} onSend={() => void send()} onOpenSettings={() => setSettingsOpened(true)}
+            <EmailForm to={to} contact={email} onToChange={next => { setError(''); setTestNotice(''); setTo(next) }}
+              draft={draft} onChange={next => { setError(''); setDraft(next) }} busy={busy} note={note} error={error} testNotice={testNotice}
+              fromApollo={fromApollo} proposal={proposal} onRevise={revise} onSend={() => void send()} onTest={() => void sendTest()} onOpenSettings={() => setSettingsOpened(true)}
               onUndo={previous ? () => { setDraft(previous); setPrevious(null); setError('') } : null} />
           )}
         </DialogContent>
@@ -170,15 +191,19 @@ function DraftSkeleton() {
   )
 }
 
-function EmailForm({ to, draft, onChange, busy, note, error, fromApollo, proposal, onRevise, onSend, onUndo, onOpenSettings }: {
-  to: string; draft: ClientEmail; onChange: (draft: ClientEmail) => void; busy: Busy; note: string; error: string; fromApollo: boolean
-  proposal: ClientEmailProposal; onRevise: (instruction: string) => Promise<boolean>; onSend: () => void; onUndo: (() => void) | null
+function EmailForm({ to, contact, onToChange, draft, onChange, busy, note, error, testNotice, fromApollo, proposal, onRevise, onSend, onTest, onUndo, onOpenSettings }: {
+  /** Destinataire saisi ; `contact` : l'adresse du contact cliqué, pour la rétablir. */
+  to: string; contact: string; onToChange: (to: string) => void
+  draft: ClientEmail; onChange: (draft: ClientEmail) => void; busy: Busy; note: string; error: string; testNotice: string; fromApollo: boolean
+  proposal: ClientEmailProposal; onRevise: (instruction: string) => Promise<boolean>; onSend: () => void; onTest: () => void; onUndo: (() => void) | null
   onOpenSettings: () => void
 }) {
   const id = useId()
   const [instruction, setInstruction] = useState('')
   const [copied, setCopied] = useState<'ok' | 'error' | null>(null)
-  const { url, withBody } = ionosComposeUrl(to, draft)
+  const recipient = to.trim()
+  const validTo = PLAIN_EMAIL.test(recipient)
+  const { url, withBody } = ionosComposeUrl(validTo ? recipient : contact, draft)
   const locked = busy !== null
   const edit = (patch: Partial<ClientEmail>) => { setCopied(null); onChange({ ...draft, ...patch }) }
   const copy = async () => {
@@ -198,6 +223,20 @@ function EmailForm({ to, draft, onChange, busy, note, error, fromApollo, proposa
   return (
     <div className="space-y-4">
       {note && <p role="status" className="text-xs p-3 rounded-lg" style={warningBox}>{note}</p>}
+      <div>
+        <label htmlFor={`${id}-a`} className="block" style={fieldLabel}>À</label>
+        <input id={`${id}-a`} type="email" value={to} onChange={e => onToChange(e.target.value)} readOnly={locked} maxLength={254} autoComplete="off"
+          aria-invalid={!validTo} aria-describedby={`${id}-a-aide`} style={{ ...control, width: '100%' }} />
+        <p id={`${id}-a-aide`} className="text-xs mt-1" style={validTo ? muted : errorText}>
+          {!validTo ? 'Adresse e-mail invalide (une seule adresse, par exemple prenom.nom@client.fr).'
+            : recipient.toLowerCase() !== contact.toLowerCase() ? (
+              <>
+                L’e-mail partira à cette adresse, pas au contact de la fiche.{' '}
+                <button type="button" onClick={() => onToChange(contact)} disabled={locked} className="underline">Rétablir {contact}</button>
+              </>
+            ) : 'Modifiable : corrigez l’adresse si besoin.'}
+        </p>
+      </div>
       <div>
         <label htmlFor={`${id}-objet`} className="block" style={fieldLabel}>Objet</label>
         <input id={`${id}-objet`} value={draft.subject} onChange={e => edit({ subject: e.target.value })} maxLength={CLIENT_EMAIL_LIMITS.subject} readOnly={locked}
@@ -235,16 +274,29 @@ function EmailForm({ to, draft, onChange, busy, note, error, fromApollo, proposa
       {proposal.mailbox ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button type="button" onClick={onSend} disabled={locked} style={{ ...primaryButton, opacity: locked ? 0.6 : 1 }}>
+            <button type="button" onClick={onSend} disabled={locked || !validTo} style={{ ...primaryButton, opacity: locked || !validTo ? 0.6 : 1 }}>
               {busy === 'sending' ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Send size={14} aria-hidden />}
               {busy === 'sending' ? 'Envoi…' : 'Envoyer'}
             </button>
-            <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => void copy()} className="inline-flex items-center gap-1.5 text-xs underline" style={muted}>
-              <ExternalLink size={12} aria-hidden />Ouvrir plutôt dans IONOS
-            </a>
+            <button type="button" onClick={onTest} disabled={locked} title={`Envoie cet e-mail, tel quel, à ${proposal.mailbox}`}
+              style={{ ...secondaryButton, opacity: locked ? 0.6 : 1 }}>
+              {busy === 'testing' ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <MailCheck size={14} aria-hidden />}
+              {busy === 'testing' ? 'Envoi du test…' : 'M’envoyer un test'}
+            </button>
+            {validTo && (
+              <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => void copy()} className="inline-flex items-center gap-1.5 text-xs underline" style={muted}>
+                <ExternalLink size={12} aria-hidden />Ouvrir plutôt dans IONOS
+              </a>
+            )}
           </div>
+          {testNotice && (
+            <p role="status" className="text-xs p-3 rounded-lg flex items-start gap-2" style={{ color: '#047857', background: 'rgba(4,120,87,0.08)' }}>
+              <Check size={14} aria-hidden className="shrink-0 mt-0.5" />{testNotice}
+            </p>
+          )}
           <p className="text-xs" style={muted}>
-            Envoyé depuis <span className="break-all">{proposal.mailbox}</span>, à votre nom ; copie dans vos messages envoyés. Relisez avant d’envoyer : l’envoi est immédiat.
+            Envoyé depuis <span className="break-all">{proposal.mailbox}</span>, à votre nom ; copie dans vos messages envoyés. « M’envoyer un test » vous
+            l’envoie d’abord, tel quel. Relisez avant d’envoyer : l’envoi au client est immédiat.
           </p>
         </div>
       ) : (
@@ -256,8 +308,8 @@ function EmailForm({ to, draft, onChange, busy, note, error, fromApollo, proposa
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {/* Un lien, pas window.open : jamais bloqué comme une fenêtre surgissante. */}
-            <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => void copy()} aria-disabled={locked}
-              style={{ ...primaryButton, textDecoration: 'none', ...(locked ? { opacity: 0.6, pointerEvents: 'none' } : {}) }}>
+            <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => void copy()} aria-disabled={locked || !validTo}
+              style={{ ...primaryButton, textDecoration: 'none', ...(locked || !validTo ? { opacity: 0.6, pointerEvents: 'none' } : {}) }}>
               <ExternalLink size={14} aria-hidden />Ouvrir dans IONOS
             </a>
             <button type="button" onClick={() => void copy()} style={secondaryButton}><Copy size={14} aria-hidden />Copier le message</button>
