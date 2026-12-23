@@ -1,9 +1,11 @@
 import 'server-only'
-import { AppwriteException } from 'node-appwrite'
+import { AppwriteException, Query } from 'node-appwrite'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfCandidates, isScoreEvidenceConfigured } from '@/lib/score-evidence-store'
 import { deleteSavedSearchesOf } from '@/lib/saved-searches-store'
 import { deleteJobMatchesOfCandidate } from '@/lib/ai-matches-store'
 import { deleteAlertsAboutCandidate } from '@/lib/recruiter-alerts-store'
@@ -20,6 +22,15 @@ import { adminUserIdsOf, withRole } from '@/lib/team-roles'
 // suppression d'une organisation, ADR 0073). Les garde-fous (deletion-guards.ts) sont vérifiés par l'appelant.
 // Règle : ce qui doit partir avec le compte (RGPD) est supprimé AVANT lui — un échec le garde, l'admin recommence ;
 // un second passage après lui couvre ce qu'une opération en cours a pu écrire entre-temps.
+
+/** Extraits du CV du candidat derrière ses scores (ADR 0085) : base candidats, et ses candidatures. */
+async function deleteEvidenceOfAccount(profileId: string): Promise<void> {
+  if (!isScoreEvidenceConfigured()) return
+  const applications = await listAllDocuments(createAdminClient().databases, DB_ID, COLLECTIONS.APPLICATIONS, [
+    Query.equal('candidateId', profileId), Query.select(['$id']),
+  ])
+  await deleteEvidenceOfCandidates([`p:${profileId}`, ...applications.map(a => `a:${a.$id}`)])
+}
 
 /**
  * Supprime le compte `authId`, sa fiche `profileId` et les données qui en dépendent. `tenantId` : organisation de la
@@ -79,6 +90,15 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
     } catch (e) {
       console.error('[correspondances IA] suppression des correspondances en échec', e instanceof Error ? e.message : String(e))
       return { leftovers, error: 'Compte non supprimé : la suppression de ses correspondances avec les offres ou des alertes qui le concernent a échoué. Réessayez.' }
+    }
+  }
+  // Extraits de son CV gardés avec ses scores (ADR 0085), même règle.
+  if (profileId) {
+    try {
+      await deleteEvidenceOfAccount(profileId)
+    } catch (e) {
+      console.error('[passages] suppression des extraits du CV du candidat en échec', profileId, e instanceof Error ? e.message : String(e))
+      return { leftovers, error: 'Compte non supprimé : la suppression des extraits de son CV gardés avec ses scores a échoué. Réessayez.' }
     }
   }
   // Copies de son CV mises dans les viviers des organisations après un échec dans leur funnel (ADR 0077), même règle.
@@ -150,6 +170,7 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
     // Second passage après la fiche : une analyse du candidat en cours (correspondances IA, ADR 0047) relit la fiche
     // après ses écritures et retire ses associations si elle a disparu ; ce passage couvre ce qu'elle a pu écrire avant.
     await deleteJobMatchesOfCandidate(profileId).catch(e => { leftovers.push('job_matches'); console.error('[correspondances IA] second passage de suppression en échec, lignes job_matches de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)) })
+    await deleteEvidenceOfAccount(profileId).catch(e => { leftovers.push('score_evidence'); console.error('[passages] second passage de suppression en échec, extraits du CV de ce candidat (score_evidence) à supprimer à la main', profileId, e instanceof Error ? e.message : String(e)) })
     await deleteAlertsAboutCandidate(profileId).catch(e => { leftovers.push('recruiter_alerts'); console.error('[alertes] second passage de suppression en échec, alertes de ce candidat à supprimer à la main', e instanceof Error ? e.message : String(e)) })
     await deleteVivierCopiesOfCandidate(profileId).catch(e => { leftovers.push('vivier_cvs'); console.error('[vivier] second passage de suppression en échec, fichiers « candidat-<profileId> » du bucket et leurs CV à supprimer à la main', profileId, e instanceof Error ? e.message : String(e)) })
     // Second passage : un export terminé pendant la suppression a pu être enregistré entre-temps (saveCvExports

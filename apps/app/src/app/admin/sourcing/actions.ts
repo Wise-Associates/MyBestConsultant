@@ -41,10 +41,15 @@ export async function getJobsForSourcing(): Promise<SourcingJob[]> {
   }))
 }
 
-export async function findMatchingCandidates(jobId: string): Promise<{ matches: CandidateMatch[]; scanned: number; error?: string }> {
+/** Candidat classé, tel que la page l'affiche. */
+export type RankedCandidate = Pick<CandidateMatch, 'candidateId' | 'name' | 'email' | 'score' | 'reason'>
+
+export async function findMatchingCandidates(jobId: string): Promise<{ matches: RankedCandidate[]; scanned: number; error?: string }> {
   await requireAdmin()
   // Recherche lancée par un admin : comptée pour la plateforme (journal de consommation de l'IA, ADR 0070).
-  return matchCandidatesForJob(jobId, { tenantId: 'admin' })
+  const { matches, scanned, error } = await matchCandidatesForJob(jobId, { tenantId: 'admin' })
+  // Ni le CV noté ni ses passages (ADR 0085) : cette page n'en a pas besoin.
+  return { matches: matches.map(({ candidateId, name, email, score, reason }) => ({ candidateId, name, email, score, reason })), scanned, error }
 }
 
 export async function generateOutreachMessage(candidateId: string, jobId: string): Promise<{ subject: string; message: string; error?: string }> {

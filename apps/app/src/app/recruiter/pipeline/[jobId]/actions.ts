@@ -17,6 +17,7 @@ import { sanitizeStageInputs } from '@/lib/funnel-config'
 import { screenAllApplications, sendInterviewInvitationEmail } from '@/app/recruiter/screening/actions'
 import { createInterviewSession, type InterviewQuestion } from '@/app/recruiter/interviews/actions'
 import { applicationOfOrganisation } from '@/lib/screening-core'
+import { deleteEvidenceOfCandidates, sweepEvidence } from '@/lib/score-evidence-store'
 import { loadOfferViewer } from '@/lib/offer-viewer'
 import { viewerCanOpenJob } from '@mbc/core/job-ownership'
 import type { FunnelStage, FunnelEvent } from '@mbc/core/types'
@@ -184,7 +185,9 @@ export async function deleteApplicationAction(applicationId: string, jobId: stri
   try {
     const user = await requireRecruiter()
     await visibleApplication(applicationId, jobId, user)
+    await deleteEvidenceOfCandidates([`a:${applicationId}`]) // extraits du CV derrière son score (ADR 0085) : s'ils restent, la candidature aussi
     await deleteApplication(applicationId)
+    await sweepEvidence({ candidate: `a:${applicationId}` }) // ceux d'une notation en cours pendant la suppression (ne lève jamais)
     revalidatePath(`/recruiter/pipeline/${jobId}`)
     revalidatePath('/recruiter/dashboard')
     return {}

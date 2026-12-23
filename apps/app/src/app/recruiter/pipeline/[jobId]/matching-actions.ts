@@ -4,13 +4,12 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { ID, Query } from 'node-appwrite'
 import { getJobMatches, runPoolMatching, type JobMatchResult } from '@/lib/matching-core'
-import { createApplication, getJobById, hasApplied } from '@mbc/core/appwrite/jobs'
+import { createApplication, hasApplied } from '@mbc/core/appwrite/jobs'
 import { getStagesForJob, logFunnelEvent } from '@/lib/appwrite/funnel'
 import { matchToCarry } from '@/lib/match-scoring'
 import { poolRowId } from '@/lib/pool-matching'
 import { mapLimit } from '@/lib/concurrency'
-import { viewerCanOpenJob } from '@mbc/core/job-ownership'
-import { loadOfferViewer } from '@/lib/offer-viewer'
+import { candidateOfJob, jobAccessOf, type JobAccess } from '@/lib/matching-access'
 import { revalidatePath } from 'next/cache'
 import { requireRecruiter } from './actions'
 import { aiInterviewRecruiter, takeInterviewAiSlot } from '@/lib/interview-access'
@@ -30,23 +29,14 @@ import { saveOwnCriteria } from '@/lib/scoring-weights-store'
 import { scoreViviersForJob } from '@/lib/vivier-offer-scoring'
 import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
 import { vivierPassReport } from '@/lib/vivier-offer-pass'
-import { isCriteriaSummary } from '@/lib/criteria-scoring'
-import { parseOfferScores } from '@/lib/vivier-matching'
 import { readRevisionInput, reviseCriteria, suggestTitles, takeCriteriaChatSlot, type RevisionResult } from '@/lib/criteria-assistant'
-import type { Job } from '@mbc/core/types'
 
-// Server Actions appelables avec n'importe quel identifiant d'offre (publics : liens /jobs/<id>) : l'offre doit être de
-// l'organisation du recruteur ou partagée par la plateforme (tenantId ''), comme pour la page. Viviers : ceux de tous
-// les recruteurs de l'organisation (partagés, ADR 0066). `profileId` : le recruteur (users.$id), auteur des avis sur
-// les correspondances ; `userId` : son compte, qui porte ses poids personnels (scoring-weights-store.ts).
-async function requireJobAccess(jobId: string): Promise<{ tenantId: string; profileId: string; userId: string; ownOffer: boolean; emailVerified: boolean; job: Job }> {
-  const user = await requireRecruiter()
-  const { tenantId, $id, userId } = user
-  const job = await getJobById(jobId)
-  // Un membre : ses offres seulement (ADR 0043).
-  if (!job || !tenantId || !viewerCanOpenJob(job, await loadOfferViewer(user))) throw new Error('Non autorisé')
-  // Offre de l'organisation (et non partagée par la plateforme) : seule à avoir une revue des correspondances (ADR 0047).
-  return { tenantId, profileId: $id, userId, ownOffer: job.tenantId === tenantId, emailVerified: !!user.emailVerification, job }
+// Server Actions appelables avec n'importe quel identifiant d'offre (publics : liens /jobs/<id>) : offre que le recruteur
+// ouvre (jobAccessOf, matching-access.ts).
+async function requireJobAccess(jobId: string): Promise<JobAccess> {
+  const access = await jobAccessOf(await requireRecruiter(), jobId)
+  if (!access) throw new Error('Non autorisé')
+  return access
 }
 
 /**
@@ -340,45 +330,6 @@ export async function saveJobScoringWeightsAction(jobId: unknown, weights: unkno
     console.error('[poids] poids de l\'offre non enregistrés', jobId, e instanceof Error ? e.message : e)
     return { error: 'Enregistrement impossible pour le moment : réessayez dans quelques instants.' }
   }
-}
-
-/**
- * Le candidat de la clé (candidateWeightsKey) est l'un de ceux que le Matching IA ou le pipeline de l'offre montrent au
- * recruteur : sa candidature à l'offre, sa ligne de la base candidats pour l'offre, ou un CV des viviers de l'organisation
- * (de l'offre ou général, ADR 0066), mêmes règles que la page.
- */
-async function candidateOfJob(
-  jobId: string, key: string, access: { tenantId: string; profileId: string },
-  /**
-   * Critères propres (ADR 0061) : un CV du vivier général n'est jugé sur eux que s'il est noté sur les critères de l'offre
-   * (matching de l'offre, ADR 0065), jamais sur le barème (comparaison à l'import).
-   */
-  { criteriaScoredOnly = false }: { criteriaScoredOnly?: boolean } = {},
-): Promise<boolean> {
-  const { databases } = createAdminClient()
-  const id = key.slice(2)
-  if (!isDocumentId(id)) return false // le SDK n'encode pas l'identifiant dans l'adresse (« ../ »)
-  const getOrNull = (collection: string) => databases.getDocument(DB_ID, collection, id).catch(err => {
-    if ((err as { code?: unknown }).code === 404) return null
-    throw err
-  })
-  if (key.startsWith('a:')) {
-    const app = await getOrNull(COLLECTIONS.APPLICATIONS)
-    return !!app && app.jobId === jobId && (app.tenantId === access.tenantId || app.tenantId === '')
-  }
-  if (key.startsWith('v:')) {
-    const cv = await getOrNull(COLLECTIONS.VIVIER_CVS)
-    // Viviers partagés par l'organisation (ADR 0066) : tout CV de ses viviers, quel que soit celui qui l'a importé.
-    if (!cv || cv.tenantId !== access.tenantId) return false
-    if (cv.jobId) return cv.jobId === jobId
-    if (!criteriaScoredOnly) return true
-    const stored = parseOfferScores(cv.offerMatchesJson as string | null).find(s => s.jobId === jobId)
-    return !!stored && isCriteriaSummary(stored.reason)
-  }
-  const rows = await databases.listDocuments(DB_ID, COLLECTIONS.JOB_MATCHES, [
-    Query.equal('jobId', jobId), Query.equal('candidateId', id), Query.select(['$id']), Query.limit(1),
-  ])
-  return rows.total > 0
 }
 
 /**

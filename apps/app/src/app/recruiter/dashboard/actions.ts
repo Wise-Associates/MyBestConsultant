@@ -1,6 +1,7 @@
 'use server'
 
 import { deleteJudgementsOfJob } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfJob, sweepEvidence } from '@/lib/score-evidence-store'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
@@ -158,7 +159,9 @@ export async function deleteJobAction(jobId: string): Promise<{ error?: string }
   const own = await ownJobOrError(jobId)
   if ('error' in own) return own
   try {
+    await deleteEvidenceOfJob(own.jobId) // extraits de CV derrière les scores (ADR 0085) : s'ils restent, l'offre aussi
     await deleteJob(own.jobId)
+    await sweepEvidence({ jobId: own.jobId }) // ceux d'une notation en cours pendant la suppression (ne lève jamais)
     await deleteJobClients(own.jobId) // contact du client effacé avec l'offre (ne lève jamais)
     await deleteWeightsOfJob(own.jobId) // poids du matching réglés pour l'offre (ne lève jamais)
     await deleteJudgementsOfJob(own.jobId) // jugements des critères propres des recruteurs, ADR 0061 (ne lève jamais)

@@ -18,6 +18,8 @@ import { expertiseBoost, withRecommendationBonus } from '@/lib/recommendation-bo
 import { listAllByValues, listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { listVivierOfferMatches } from '@/lib/appwrite/vivier-offer-matches'
 import { planPoolRows, poolRowId } from '@/lib/pool-matching'
+import { scaleEvidence } from '@/lib/cv-evidence'
+import { dropReplacedEvidence, dropScoreEvidence, saveScoreEvidence, type EvidenceEntry } from '@/lib/score-evidence-store'
 import { withCheckedTitles } from '@/lib/title-check'
 import { aoSourceContext, matchingScorer, readCvForScoring, type MatchResult } from '@/lib/sourcing-core'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
@@ -135,6 +137,13 @@ export async function runPoolMatching(
         if ((err as { code?: unknown }).code !== 404) throw err
       })),
     ])
+    // Passages du CV derrière chaque score (ADR 0085) ; ceux des candidats retirés de l'offre partent avec leur ligne.
+    await saveScoreEvidence(matches.map(m => ({ jobId, candidate: `p:${m.candidateId}`, cvFileId: m.cvFileId, evidence: m.evidence })))
+    const removed = new Set(plan.remove)
+    const kept = new Set([...existing.filter(d => !removed.has(d.$id)).map(d => d.candidateId as string), ...matches.map(m => m.candidateId)])
+    await dropScoreEvidence(scored.filter(id => !kept.has(id)).map(id => ({ jobId, candidate: `p:${id}` })))
+    // Une renotation interrompue après un changement de critères se finit par « Rafraîchir » : ses anciens passages aussi.
+    await dropReplacedEvidence(jobId, matches[0].evidence.basis)
     // Profils idéaux de la base : le recruteur de l'offre est prévenu une fois par candidat (ADR 0044).
     await alertIdealCandidates(matches.map(m => ({ jobId, source: 'base' as const, subjectId: m.candidateId, score: m.score })))
 
@@ -186,6 +195,7 @@ export async function matchVivierCvAgainstJob(jobId: string, vivierCvId: string,
       matchScore: scored.score,
       matchReason: scored.reason.slice(0, 500),
     })
+    await saveScoreEvidence([{ jobId, candidate: `v:${vivierCvId}`, cvFileId: String(doc.cvFileId ?? ''), evidence: scored.evidence }])
     // Pas d'alerte : le recruteur a importé ce CV lui-même (ADR 0047, alertes du vivier retirées).
   } catch (e) {
     // best-effort — a vivier CV stays usable (unscored) even if matching fails
@@ -197,9 +207,13 @@ export async function matchVivierCvAgainstJob(jobId: string, vivierCvId: string,
  * Vivier général : note un CV de 0 à 100 pour chacune des `offers`, par lots envoyés en parallèle, avec le modèle de
  * toute notation (SCORING_AI) et le texte du CV (`cvText` : vivierCvText). Un lot en échec laisse ses offres non comparées
  * (elles le seront à la synchronisation suivante) et donne `failed`, détaillé dans les journaux seulement.
- * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0070).
+ * `tenantId` : organisation du recruteur, pour le journal de consommation de l'IA (ADR 0070). `evidence` : passages du CV
+ * derrière chaque score (ADR 0085) ; ceux du poste, des exigences et des compétences seulement, les autres critères
+ * n'étant pas cités dans un lot (la réponse de 5 offres est déjà longue).
  */
-export async function scoreCvAgainstOffers(cvText: string, offers: OfferToScore[], tenantId: string): Promise<{ scores: OfferScore[]; failed: boolean }> {
+export async function scoreCvAgainstOffers(
+  cvText: string, offers: OfferToScore[], tenantId: string,
+): Promise<{ scores: OfferScore[]; evidence: Pick<EvidenceEntry, 'jobId' | 'evidence'>[]; failed: boolean }> {
   const batches = await Promise.all(offerBatches(offers).map(async batch => {
     try {
       const { content } = await callLLM([{ role: 'user', content: vivierMatchingPrompt(cvText, batch) }], VIVIER_MATCHING_SYSTEM, {
@@ -213,13 +227,17 @@ export async function scoreCvAgainstOffers(cvText: string, offers: OfferToScore[
       }
       // Métiers du titre de chaque offre confirmés par une seule comparaison des intitulés (title-check.ts).
       const checked = await withCheckedTitles(judged.map(j => j.judgements), { feature: 'title-check', tenantId })
-      return judged.map((item, i) => vivierScore({ ...item, judgements: checked[i] }))
+      return judged.map((item, i) => ({
+        score: vivierScore({ ...item, judgements: checked[i] }),
+        evidence: { jobId: item.jobId, evidence: scaleEvidence(checked[i], item.criteria, item.answer, cvText) },
+      }))
     } catch (e) {
       console.error('Vivier : comparaison CV / offres en échec :', e instanceof Error ? e.message : e)
       return null
     }
   }))
-  return { scores: batches.flatMap(b => b ?? []), failed: batches.some(b => b === null) }
+  const compared = batches.flatMap(b => b ?? [])
+  return { scores: compared.map(c => c.score), evidence: compared.map(c => c.evidence), failed: batches.some(b => b === null) }
 }
 
 // Champs d'un CV du vivier lus par la page : ni le profil ni les scores enregistrés, jusqu'à 20 000 caractères chacun.

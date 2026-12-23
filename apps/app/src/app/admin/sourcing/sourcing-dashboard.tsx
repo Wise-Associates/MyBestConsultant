@@ -7,9 +7,8 @@ import {
 } from 'lucide-react'
 import {
   findMatchingCandidates, generateOutreachMessage, sendOutreachMessage,
-  type SourcingJob,
+  type RankedCandidate, type SourcingJob,
 } from './actions'
-import type { CandidateMatch } from '@/lib/sourcing-core'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 
 function scoreColor(score: number): string {
@@ -20,7 +19,7 @@ function scoreColor(score: number): string {
 
 // ── Outreach modal ──────────────────────────────────────────────────
 function OutreachModal({ candidate, jobId, onClose, onSent }: {
-  candidate: CandidateMatch
+  candidate: RankedCandidate
   jobId: string
   onClose: () => void
   onSent: () => void
@@ -120,11 +119,11 @@ function OutreachModal({ candidate, jobId, onClose, onSent }: {
 // ── Main dashboard ─────────────────────────────────────────────────
 export function SourcingDashboard({ jobs }: { jobs: SourcingJob[] }) {
   const [jobId, setJobId] = useState('')
-  const [matches, setMatches] = useState<CandidateMatch[] | null>(null)
+  const [matches, setMatches] = useState<RankedCandidate[] | null>(null)
   const [scanned, setScanned] = useState(0)
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
-  const [contacting, setContacting] = useState<CandidateMatch | null>(null)
+  const [contacting, setContacting] = useState<RankedCandidate | null>(null)
   const [sentIds, setSentIds] = useState<Set<string>>(new Set())
 
   function analyze() {

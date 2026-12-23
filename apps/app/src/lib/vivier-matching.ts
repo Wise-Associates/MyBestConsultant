@@ -5,7 +5,7 @@ import { SOURCING_MIN_SCORE } from './sourcing-rules'
 import { criteriaMarkFingerprint, isCriteriaSummary } from './criteria-scoring'
 import {
   CV_CHARS_FOR_SCORING, criteriaBlock, judgedScore, judgementFields, judgementSummary, matchRules, offerCriteria, offerDetails,
-  offerTextForAi, parseJudgements, type MatchJudgements,
+  offerTextForAi, parseJudgements, type MatchJudgements, type OfferCriteria,
 } from './match-scoring'
 
 // Vivier général (décision du 2026-10-28) : un CV importé dans « Mon vivier » sans choisir d'offre est comparé par
@@ -237,10 +237,13 @@ export interface VivierJudged {
   judgements: MatchJudgements
   /** Raison donnée par l'IA (une phrase). */
   said: string
+  /** Exigences et compétences de l'offre, et réponse de l'IA pour elle : passages du CV (scaleEvidence, ADR 0085). */
+  criteria: OfferCriteria
+  answer: unknown
 }
 
 /** Score et raison d'une offre, une fois les métiers du titre confirmés (withCheckedTitles, title-check.ts). */
-export function vivierScore(item: VivierJudged): OfferScore {
+export function vivierScore(item: Pick<VivierJudged, 'jobId' | 'judgements' | 'said'>): OfferScore {
   const reason = `${judgementSummary(item.judgements)}${item.said ? ` — ${item.said}` : ''}`
   return { jobId: item.jobId, score: judgedScore(item.judgements), reason: reason.slice(0, REASON_MAX) }
 }
@@ -258,10 +261,11 @@ export function parseVivierMatching(content: string, offers: OfferToScore[], cvT
     const offer = offers[n - 1]
     if (!offer || seen.has(n)) return []
     // Jugements vérifiés dans le profil que l'IA a lu (citations, intitulés).
-    const judgements = parseJudgements(item, offerCriteria(offer.skills, offer.description ?? ''), cvText, 'matching')
+    const criteria = offerCriteria(offer.skills, offer.description ?? '')
+    const judgements = parseJudgements(item, criteria, cvText, 'matching')
     if (!judgements) return []
     seen.add(n)
     const said = (item as { raison?: unknown }).raison
-    return [{ jobId: offer.$id, judgements, said: typeof said === 'string' ? said.trim() : '' }]
+    return [{ jobId: offer.$id, judgements, said: typeof said === 'string' ? said.trim() : '', criteria, answer: item }]
   })
 }

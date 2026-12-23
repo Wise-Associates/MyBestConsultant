@@ -4,7 +4,7 @@ import {
   criteriaBlock, criteriaBreakdown, criteriaJudgedScore, criteriaScoreOf, criteriaSummary, criteriaSystemPrompt, criteriaUserMessage,
   criteriaMarkFingerprint, isCriteriaSummary, parseCriteriaJudgements, reasonWithoutCriteria,
 } from './criteria-scoring'
-import { withTitleRelations } from './match-scoring'
+import { FIT_QUOTE_RULE, withTitleRelations } from './match-scoring'
 import { CRITERIA_LIMITS, criteriaFingerprint, defaultCriteriaSet, evenLabels, type OfferCriteriaSet } from './offer-criteria'
 
 // Offre, critères et CV fictifs.
@@ -69,6 +69,16 @@ describe('notation sur les critères d’une offre (v3)', () => {
     assert.ok(!criteriaSystemPrompt(SET).includes('Expérience bancaire'))
   })
 
+  it('chaque critère cite le CV ; seules les listes à prouver exigent une ligne d’expérience (ADR 0085)', () => {
+    const prompt = criteriaSystemPrompt(SET)
+    assert.match(prompt, /"domaine":\[\{"jugement":"oui"\|"partiel"\|"non"\|"non requis","citation":"…"\}/)
+    assert.match(prompt, /tout "oui" de "competences", "x1" recopie dans "citation" une ligne d'expérience du CV/)
+    assert.ok(prompt.includes(FIT_QUOTE_RULE))
+    // Secteur sans citation : le jugement de l'IA reste.
+    const j = parseCriteriaJudgements({ ...ANSWER, domaine: [{ jugement: 'oui', citation: '' }] }, SET, CV)
+    assert.deepEqual(j?.criteria.find(c => c.id === 'domaine')?.values, ['oui'])
+  })
+
   it('lit les jugements, vérifie les citations dans le CV, nomme les métiers par leurs libellés', () => {
     const j = judged()
     assert.deepEqual(j.roles.map(r => [r.title, r.fit]), [['Développeur Java', 'oui'], ['Développeur Angular', 'non']])
@@ -123,6 +133,8 @@ describe('notation sur les critères d’une offre (v3)', () => {
       ['Poste', 70, 'Développeur Java oui, Développeur Angular non'], ['Techno', 75, 'Java oui, Kafka partiel'],
       ['Secteur', 100, 'Banque oui'], ['Expérience bancaire', 100, 'Expérience bancaire oui'],
     ])
+    // Part de chaque libellé dans son critère : les points affichés à côté de chacun.
+    assert.deepEqual(breakdown?.parts.map(p => p.shares), [[0.7, 0.3], [0.5, 0.5], [1], [1]])
     assert.equal(criteriaBreakdown(reason, withWeights(90, 50))?.score, 88)
     const relabelled = structuredClone(SET)
     relabelled.criteria[1].labels[1].label = 'RabbitMQ'

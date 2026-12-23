@@ -13,6 +13,7 @@ import { loadOfferViewer } from '@/lib/offer-viewer'
 import { isAutoMatchingEnabled } from '@/lib/ai-matches-store'
 import { loadCriteriaContext } from '@/lib/criteria-rescore'
 import { defaultCriteriaSet } from '@/lib/offer-criteria'
+import { isScoreEvidenceConfigured } from '@/lib/score-evidence-store'
 
 // « Rafraîchir » : un appel d'IA par candidat de la base, 5 à la fois (sourcing-core.ts), dans chacune de ses deux requêtes.
 export const maxDuration = 300
@@ -48,5 +49,5 @@ export default async function MatchingPage({ params }: { params: Promise<{ jobId
     reviewEnabled={isAutoMatchingEnabled() && job.tenantId === user.tenantId}
     criteria={criteria && { general: criteria.general, own: criteria.own, candidates: criteria.candidates }}
     criteriaStart={defaultCriteriaSet({ title: job.title, skills: job.skills ?? [], location: job.location })}
-    canEditCriteria={job.tenantId === user.tenantId} />
+    canEditCriteria={job.tenantId === user.tenantId} passagesEnabled={isScoreEvidenceConfigured()} />
 }

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CV_CHARS_FOR_SCORING, DOMAIN_CAP, MISSING_CAP, ROLE_CAP, SCALES, judgedResult, matchRules, matchToCarry, criteriaCounts, cvTextForScoring,
+  CV_CHARS_FOR_SCORING, DOMAIN_CAP, FIT_QUOTE_RULE, MISSING_CAP, ROLE_CAP, SCALES, judgedResult, matchRules, matchToCarry, criteriaCounts, cvTextForScoring,
   offerDetails, parseFit, parseScoringNotes, scoringSystemPrompt, scoringUserMessage, type OfferCriteria, criteriaBlock, judgedScore,
   judgementFields, judgementSummary, offerCriteria, offerRequirements, offerTextForAi, parseJudgements, parseTitleRelations, recommendationFor,
   requiredSkills, rolePairs, titleCheckPrompt, withBonus, withTitleRelations, type ActiveScale, type MatchJudgements,
@@ -26,6 +26,24 @@ describe('deux barèmes : matching des CV disponibles, score final de l\'AO (ADR
     assert.equal(parseFit('non précisé', 'non requis'), 'non requis', 'valeur neutre du critère, quelle que soit celle écrite')
     assert.equal(parseFit(undefined, 'non requis'), null)
     assert.equal(parseFit('peut-être', 'non précisé'), null)
+  })
+
+  it('lit aussi un critère à une seule valeur accompagné de sa citation (ADR 0085)', () => {
+    assert.equal(parseFit({ jugement: 'Partiel', citation: 'Lyon, mobile en France' }, 'non requis'), 'partiel')
+    assert.equal(parseFit({ jugement: 'non précisé', citation: '' }, 'non requis'), 'non requis')
+    assert.equal(parseFit({ citation: 'Lyon, mobile en France' }, 'non requis'), null)
+    assert.equal(parseFit(['oui'], 'non requis'), null, 'une liste n’est pas un jugement')
+  })
+
+  it('citations du lieu, de la séniorité, du secteur… : demandées pour un CV et une offre, pas dans un lot d’offres', () => {
+    const counts = { skills: 2, requirements: 1 }
+    const quoted = scoringSystemPrompt('matching', counts, true)
+    assert.match(quoted, /"localisation":\{"jugement":"oui"\|"partiel"\|"non"\|"non précisé","citation":"…"\}/)
+    assert.ok(quoted.includes(FIT_QUOTE_RULE))
+    // Les règles d'un « oui » des listes ne changent pas : ces citations montrent le passage, elles ne prouvent rien.
+    assert.match(quoted, /tout "oui" des listes "exigences" et "competences" recopie dans "citation" une ligne d'expérience du CV/)
+    assert.ok(!scoringSystemPrompt('matching', counts).includes(FIT_QUOTE_RULE))
+    assert.match(judgementFields('matching'), /"localisation":"oui"\|"partiel"\|"non"\|"non précisé"/)
   })
 
   it('les consignes comparent les expériences du CV à l\'offre, exigent une preuve, et ne demandent aucune note', () => {

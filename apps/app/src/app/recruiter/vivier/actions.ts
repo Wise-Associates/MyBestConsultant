@@ -1,6 +1,7 @@
 'use server'
 
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfCandidates, sweepEvidence } from '@/lib/score-evidence-store'
 import { sentBy } from '@/lib/upload-rules'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
@@ -352,6 +353,14 @@ export async function deleteVivierCv(jobId: string | null, docId: string): Promi
       }
     }
 
+    // Extraits de ce CV derrière ses scores (ADR 0085), même règle : s'ils restent, le CV aussi.
+    try {
+      await deleteEvidenceOfCandidates([`v:${docId}`])
+    } catch (err) {
+      console.error('[vivier] passages du CV derrière ses scores non supprimés, CV gardé', docId, err instanceof Error ? err.message : err)
+      throw new Refusal('Suppression impossible pour le moment (extraits de ce CV gardés avec ses scores) : réessayez dans quelques instants.')
+    }
+
     // Fichier rattaché à un autre CV (possible avant la vérification d'assertFreshUpload) : gardé pour celui-ci.
     // Profil ajouté depuis MBC Search : pas de fichier.
     if (doc.cvFileId) {
@@ -361,6 +370,7 @@ export async function deleteVivierCv(jobId: string | null, docId: string): Promi
     await databases.deleteDocument(DB_ID, COLLECTIONS.VIVIER_CVS, docId)
     await deleteClassification('vivier', docId) // ne lève jamais : un reste est purgé par npm run cv:classify
     await deleteJudgementsOfCandidate(`v:${docId}`) // jugements sur des critères propres (ADR 0061) ; ne lève jamais
+    await sweepEvidence({ candidate: `v:${docId}` }) // passages d'une notation en cours pendant la suppression (ne lève jamais)
     // Correspondances aux offres (vivier général, ADR 0026) après le CV : supprimées avant, un échec de sa suppression
     // l'aurait retiré du Matching IA sans que rien ne les recrée. Restées, elles sont écartées à la lecture (CV absent)
     // et purgées par npm run vivier:matches.

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Scale, Star } from 'lucide-react'
 import { CriteriaDrawer } from '@/components/ao/criteria-editor'
@@ -24,21 +24,25 @@ const strong: CSSProperties = { color: 'var(--color-text)' }
 const barColor = (percent: number) => (percent >= 85 ? '#10b981' : percent >= 70 ? '#3b82f6' : percent >= 55 ? '#f59e0b' : '#ef4444')
 const pts = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-export function CriteriaScoreDetail({ breakdown, match }: { breakdown: CriteriaBreakdown; match: JobMatchResult & { score: number } }) {
+/** `itemsOf` : libellés du critère avec les passages du CV (score-passages.tsx) ; absent sans passages : jugements résumés. */
+export function CriteriaScoreDetail({ breakdown, match, itemsOf }: {
+  breakdown: CriteriaBreakdown; match: JobMatchResult & { score: number }
+  itemsOf?: (criterion: string, weight: number, shares: number[]) => ReactNode
+}) {
   const adjustment = scoreAdjustment(match.source, match.score, breakdown.score, !!match.recommendation)
   return (
     <div>
-      <ul aria-label="Détail du score sur les critères de l’offre" className="flex flex-col gap-2.5">
+      <ul aria-label="Détail du score sur les critères de l’offre" className={`flex flex-col ${itemsOf ? 'gap-5' : 'gap-2.5'}`}>
         {breakdown.parts.map(p => (
-          <li key={p.id} className="min-w-0" title={`${p.name} : ${p.detail}`}>
-            <div className="flex items-baseline justify-between gap-2 text-[11.5px]">
+          <li key={p.id} className="min-w-0" title={itemsOf ? undefined : `${p.name} : ${p.detail}`}>
+            <div className={`flex items-baseline justify-between gap-2 ${itemsOf ? 'text-[13px]' : 'text-[11.5px]'}`}>
               <span className="font-semibold truncate" style={strong}>{p.name}</span>
               <span className="font-bold tabular-nums shrink-0" style={strong}>{pts(p.points)}/{p.weight}</span>
             </div>
             <div aria-hidden className="mt-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--color-text) 10%, transparent)' }}>
               <div className="h-full rounded-full" style={{ width: `${p.percent}%`, background: barColor(p.percent) }} />
             </div>
-            <p className="mt-1 text-xs" style={muted}>{p.detail}</p>
+            {itemsOf?.(p.id, p.weight, p.shares) ?? <p className="mt-1 text-xs" style={muted}>{p.detail}</p>}
           </li>
         ))}
       </ul>

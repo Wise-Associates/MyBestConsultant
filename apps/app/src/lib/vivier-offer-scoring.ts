@@ -14,6 +14,7 @@ import { criteriaFingerprint, type OfferCriteriaSet } from '@/lib/offer-criteria
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
 import { offerLocation, prefilterVivier, type VivierSearchScope } from '@/lib/search/prefilter'
 import { aoSourceContext, matchingScorer } from '@/lib/sourcing-core'
+import { saveScoreEvidence } from '@/lib/score-evidence-store'
 import { VIVIER_MATCH_MIN_SCORE, needsOfferScoring, parseOfferScores } from '@/lib/vivier-matching'
 import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
 import { VIVIER_PASS_MAX, isSettled, type VivierPassResult, type VivierSlotRefusal } from '@/lib/vivier-offer-pass'
@@ -184,6 +185,7 @@ export async function scoreViviersForJob(jobId: string, opts: VivierPassOptions)
       }
       if (isGeneral) await saveVivierOfferScores(opts.tenantId, doc.$id, [{ jobId, score: scored.score, reason: scored.reason }], openIds)
       else await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, doc.$id, { matchScore: scored.score, matchReason: scored.reason.slice(0, 500) })
+      await saveScoreEvidence([{ jobId, candidate: `v:${doc.$id}`, cvFileId: String(doc.cvFileId ?? ''), evidence: scored.evidence }])
       result.scored++
       if (scored.score >= VIVIER_MATCH_MIN_SCORE) result.matching++
     } catch (err) {

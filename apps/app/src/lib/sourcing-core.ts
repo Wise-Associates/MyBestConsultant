@@ -12,6 +12,7 @@ import {
   criteriaJudgedScore, criteriaSummary, criteriaSystemPrompt, criteriaUserMessage, parseCriteriaJudgements, type CriteriaJudgements,
 } from '@/lib/criteria-scoring'
 import { criteriaFingerprint, type OfferCriteriaSet } from '@/lib/offer-criteria'
+import { criteriaEvidence, scaleEvidence, type ScoreEvidence } from '@/lib/cv-evidence'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
 import { PREFILTER_KEEP, offerLocation, prefilterPool } from '@/lib/search/prefilter'
 import type { FilterResult } from '@/lib/search/offer-filter'
@@ -133,6 +134,9 @@ export interface CandidateMatch {
   email: string
   score: number
   reason: string
+  /** CV noté et passages qui expliquent le score (ADR 0085), à enregistrer avec lui ; jamais envoyés au navigateur. */
+  cvFileId: string
+  evidence: ScoreEvidence
 }
 
 /** Candidats notés par passage, les plus récents d'abord (« Rafraîchir » du Matching IA passe ensuite aux suivants). */
@@ -295,6 +299,8 @@ export interface CvScore {
   /** Modèle qui a répondu (repli compris). */
   provider: string
   answer: unknown
+  /** Passages du CV derrière chaque jugement (ADR 0085). */
+  evidence: ScoreEvidence
 }
 
 /** Score (poids par défaut actuels) et raison d'une notation : résumé des jugements, puis la phrase de l'IA. */
@@ -316,7 +322,7 @@ const scoredFrom = (judgements: MatchJudgements, notes: ScoringNotes) => ({
 export function cvScorer(offer: OfferForMatching, scale: ActiveScale, { useCache = true }: { useCache?: boolean } = {}): (cvText: string) => Promise<CvScore | null> {
   // Exigences tirées de la description et compétences : les mêmes listes pour tous les CV notés pour cette offre.
   const criteria = offerCriteria(offer.skills, offer.description)
-  const system = scoringSystemPrompt(scale, criteriaCounts(criteria))
+  const system = scoringSystemPrompt(scale, criteriaCounts(criteria), true)
   const offerPrefix = scoringUserMessage(offer, criteria, '')
   return async cvText => {
     const user = scoringUserMessage(offer, criteria, cvText)
@@ -324,7 +330,7 @@ export function cvScorer(offer: OfferForMatching, scale: ActiveScale, { useCache
     const cacheId = model && scoreCacheId({ model: model.signature, scale, system, user })
     const cached = cacheId ? await readCachedScore(cacheId, scale) : null
     // Score et résumé refaits d'après les jugements gardés : les poids par défaut ont pu changer depuis (ADR 0049).
-    if (cached) return { ...cached, ...scoredFrom(cached.judgements, cached.notes), criteria }
+    if (cached) return { ...cached, ...scoredFrom(cached.judgements, cached.notes), criteria, evidence: scaleEvidence(cached.judgements, criteria, cached.answer, cvText) }
 
     const { answer, provider } = await askScoring(system, user, offerPrefix, { feature: `scoring-${scale}`, tenantId: offer.tenantId })
     // Jugements vérifiés dans le texte du CV que l'IA a lu (citations, intitulés), métiers du titre confirmés par la
@@ -333,7 +339,7 @@ export function cvScorer(offer: OfferForMatching, scale: ActiveScale, { useCache
     if (!parsed) return null
     const [judgements] = await withCheckedTitles([parsed], { feature: 'title-check', tenantId: offer.tenantId })
     const notes = parseScoringNotes(answer)
-    const scored: CvScore = { ...scoredFrom(judgements, notes), judgements, criteria, notes, provider, answer }
+    const scored: CvScore = { ...scoredFrom(judgements, notes), judgements, criteria, notes, provider, answer, evidence: scaleEvidence(judgements, criteria, answer, cvText) }
     // Gardée seulement si elle vient du modèle choisi : la réponse d'un modèle de repli n'est pas reprise ensuite.
     if (cacheId && model && provider === model.provider) {
       await writeCachedScore(cacheId, { score: scored.score, reason: scored.reason, judgements, notes, provider, answer })
@@ -362,6 +368,7 @@ export interface CriteriaCvScore {
   notes: ScoringNotes
   provider: string
   answer: unknown
+  evidence: ScoreEvidence
 }
 
 /** Score (poids des critères `set`) et raison d'une notation sur critères. */
@@ -384,14 +391,14 @@ export function criteriaScorer(offer: OfferForMatching, set: OfferCriteriaSet, {
     const model = useCache ? await primaryModel(SCORING_AI) : null
     const cacheId = model && scoreCacheId({ model: model.signature, scale: 'matching', system, user })
     const cached = cacheId ? await readCachedCriteriaScore(cacheId, fingerprint) : null
-    if (cached) return { ...cached, ...scoredOnCriteria(cached.judgements, set, cached.notes), set }
+    if (cached) return { ...cached, ...scoredOnCriteria(cached.judgements, set, cached.notes), set, evidence: criteriaEvidence(cached.judgements, set, cached.answer, cvText) }
 
     const { answer, provider } = await askScoring(system, user, offerPrefix, { feature: 'scoring-criteria', tenantId: offer.tenantId })
     const parsed = parseCriteriaJudgements(answer, set, cvText)
     if (!parsed) return null
     const [judgements] = await withCheckedTitles([parsed], { feature: 'title-check', tenantId: offer.tenantId })
     const notes = parseScoringNotes(answer)
-    const scored: CriteriaCvScore = { ...scoredOnCriteria(judgements, set, notes), judgements, set, notes, provider, answer }
+    const scored: CriteriaCvScore = { ...scoredOnCriteria(judgements, set, notes), judgements, set, notes, provider, answer, evidence: criteriaEvidence(judgements, set, answer, cvText) }
     if (cacheId && model && provider === model.provider) {
       await writeCachedScore(cacheId, { score: scored.score, reason: scored.reason, judgements, notes, provider, answer })
     }
@@ -435,6 +442,8 @@ export async function matchCandidatesForOffer(
           email: String(d.email ?? ''),
           score: scored.score,
           reason: scored.reason,
+          cvFileId: String(d.cvFileId),
+          evidence: scored.evidence,
         }
       } catch (e) {
         console.error('[sourcing] notation d\'un candidat en échec', d.$id, e instanceof Error ? e.message : e)

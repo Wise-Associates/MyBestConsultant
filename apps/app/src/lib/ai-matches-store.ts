@@ -12,6 +12,8 @@ import { poolRowId } from '@/lib/pool-matching'
 import { alertIdealCandidates } from '@/lib/recruiter-alerts-store'
 import { aoSourceContext, matchingScorer, readCvForScoring } from '@/lib/sourcing-core'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
+import { saveScoreEvidence } from '@/lib/score-evidence-store'
+import type { ScoreEvidence } from '@/lib/cv-evidence'
 import {
   AUTO_MATCH_DAILY_LIMIT, AUTO_MATCH_LEASE_MS, AUTO_MATCH_MIN_SCORE, autoMatchDecision, autoMatchTaskId, isAutoMatchable, matchHighlights,
   parseAutoMatchState, pickOffersForCandidate, type AutoMatchState, type AutoMatchTask,
@@ -201,13 +203,13 @@ async function compareWithOffers(candidateId: string, now: Date): Promise<'done'
         failed = true
         return null
       }
-      return { jobId: job.$id, score: scored.score, reason: scored.reason }
+      return { jobId: job.$id, score: scored.score, reason: scored.reason, evidence: scored.evidence }
     } catch (err) {
       failed = true
       console.error('[correspondances IA] notation d’une offre en échec', job.$id, message(err))
       return null
     }
-  })).filter((s): s is { jobId: string; score: number; reason: string } => s !== null)
+  })).filter((s): s is { jobId: string; score: number; reason: string; evidence: ScoreEvidence } => s !== null)
   // Toutes les comparaisons en échec (IA indisponible) : réessayé par le cron ; place rendue, sans quoi chaque essai
   // d'une panne en prendrait une.
   if (failed && scores.length === 0) {
@@ -239,6 +241,8 @@ async function compareWithOffers(candidateId: string, now: Date): Promise<'done'
     }
     return 'done'
   }
+  // Passages du CV derrière ces scores (ADR 0085), candidat et offres revérifiés après l'écriture.
+  await saveScoreEvidence(created.map(s => ({ jobId: s.jobId, candidate: `p:${candidateId}`, cvFileId, evidence: s.evidence })))
   await alertIdealCandidates([...earlier, ...created].map(alertFor))
   return 'done'
 }

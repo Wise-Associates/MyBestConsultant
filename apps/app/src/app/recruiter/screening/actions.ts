@@ -343,6 +343,7 @@ export async function screenAllApplications(jobId: string, appIds: string[]): Pr
 
       const toScreen: ApplicationToScreen = {
         applicationId: appId,
+        jobId,
         candidateId: appDoc.candidateId as string,
         candidateName,
         candidateEmail,
