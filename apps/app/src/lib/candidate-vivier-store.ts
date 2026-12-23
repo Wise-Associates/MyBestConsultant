@@ -7,6 +7,7 @@ import { listAllByValues } from '@mbc/core/appwrite/list-all'
 import { deleteVivierOfferMatchesOf } from '@/lib/appwrite/vivier-offer-matches'
 import { deleteClassification } from '@/lib/appwrite/cv-classifications'
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfCandidates } from '@/lib/score-evidence-store'
 import { deleteCvExportsForCandidate, isCvExportStorageConfigured } from '@/lib/cv-export/store'
 import { vivierExportKey } from '@/lib/cv-export/stored'
 import { detectedExtension } from '@/lib/upload-rules'
@@ -123,6 +124,7 @@ export async function deleteVivierCopiesOfCandidate(candidateId: string): Promis
       for (const cvId of new Set([fileId, ...documents.map(d => d.$id)])) {
         const exportKey = vivierExportKey(cvId)
         if (exportKey && isCvExportStorageConfigured()) await deleteCvExportsForCandidate(exportKey)
+        await deleteEvidenceOfCandidates([`v:${cvId}`]) // extraits du CV derrière ses scores (ADR 0085)
         await databases.deleteDocument(DB_ID, COLLECTIONS.VIVIER_CVS, cvId).catch(ignoreMissing)
         if (COLLECTIONS.VIVIER_OFFER_MATCHES) await deleteVivierOfferMatchesOf(cvId)
         await deleteClassification('vivier', cvId) // ne lève jamais

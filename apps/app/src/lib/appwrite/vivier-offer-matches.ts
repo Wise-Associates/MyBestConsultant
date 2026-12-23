@@ -4,6 +4,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { listAllDocuments } from '@mbc/core/appwrite/list-all'
 import { mapLimit } from '@/lib/concurrency'
+import { dropScoreEvidence } from '@/lib/score-evidence-store'
 import { mergeOfferScores, parseOfferScores, serializeOfferScores, type OfferScore } from '@/lib/vivier-matching'
 import { rowChanges, wantedRows, type VivierOfferMatchRow } from '@/lib/vivier-offer-matches'
 
@@ -68,10 +69,14 @@ export async function syncVivierOfferMatches(tenantId: string, vivierCvId: strin
 export async function saveVivierOfferScores(tenantId: string, vivierCvId: string, fresh: OfferScore[], openJobIds: Set<string>): Promise<OfferScore[]> {
   const { databases } = createAdminClient()
   const latest = await databases.getDocument(DB_ID, COLLECTIONS.VIVIER_CVS, vivierCvId)
-  const stored = serializeOfferScores(mergeOfferScores(parseOfferScores(latest.offerMatchesJson as string | null), fresh, openJobIds))
+  const previous = parseOfferScores(latest.offerMatchesJson as string | null)
+  const stored = serializeOfferScores(mergeOfferScores(previous, fresh, openJobIds))
   const saved = parseOfferScores(stored)
   await syncVivierOfferMatches(tenantId, vivierCvId, saved)
   await databases.updateDocument(DB_ID, COLLECTIONS.VIVIER_CVS, vivierCvId, { offerMatchesJson: stored })
+  // Score retiré (offre fermée ou supprimée) : ses passages du CV aussi (ADR 0085).
+  const keptJobs = new Set(saved.map(s => s.jobId))
+  await dropScoreEvidence(previous.filter(s => !keptJobs.has(s.jobId)).map(s => ({ jobId: s.jobId, candidate: `v:${vivierCvId}` })))
   return saved
 }
 

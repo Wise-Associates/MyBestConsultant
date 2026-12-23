@@ -8,6 +8,7 @@ import type { CvProfile } from '@/lib/cv-profile-extract'
 import { releaseDailySlot, takeDailySlotId } from '@/lib/ao/state'
 import { deleteJudgement, isCriteriaJudgementsConfigured, loadJudgements, saveJudgement } from '@/lib/criteria-judgements-store'
 import { isAutoMatchable } from '@/lib/ai-matches'
+import { dropReplacedEvidence, saveScoreEvidence } from '@/lib/score-evidence-store'
 import { extraFingerprints, judgementKey, rescoredStored, type CriteriaContext } from '@/lib/criteria-view'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
 import { offerDetails } from '@/lib/match-scoring'
@@ -118,7 +119,7 @@ async function stillExists(jobId: string, key: string): Promise<boolean> {
  * l'offre, ADR 0065 ; ceux notés sur le barème à l'import ne le sont jamais sur des critères). Viviers de tous les
  * recruteurs de l'organisation `tenantId` (viviers partagés, ADR 0066).
  */
-async function candidatesOf(jobId: string, tenantId: string): Promise<{ key: string; cvText: () => Promise<string> }[]> {
+async function candidatesOf(jobId: string, tenantId: string): Promise<{ key: string; cvFileId: string; cvText: () => Promise<string> }[]> {
   const { databases } = createAdminClient()
   const [pool, vivier, generalRows] = await Promise.all([
     listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'candidateId'])]),
@@ -140,8 +141,8 @@ async function candidatesOf(jobId: string, tenantId: string): Promise<{ key: str
     ]),
   ])
   return [
-    ...users.filter(u => isAutoMatchable({ role: u.role, cvFileId: u.cvFileId, optedOutOfOutreach: u.optedOutOfOutreach })).map(u => ({ key: `p:${u.$id}`, cvText: () => readCvForScoring(String(u.cvFileId)) })),
-    ...[...vivier, ...general].map(v => ({ key: `v:${v.$id}`, cvText: () => vivierCvText(v.cvFileId as string | undefined, profileOf(v)) })),
+    ...users.filter(u => isAutoMatchable({ role: u.role, cvFileId: u.cvFileId, optedOutOfOutreach: u.optedOutOfOutreach })).map(u => ({ key: `p:${u.$id}`, cvFileId: String(u.cvFileId), cvText: () => readCvForScoring(String(u.cvFileId)) })),
+    ...[...vivier, ...general].map(v => ({ key: `v:${v.$id}`, cvFileId: String(v.cvFileId ?? ''), cvText: () => vivierCvText(v.cvFileId as string | undefined, profileOf(v)) })),
   ]
 }
 
@@ -191,6 +192,7 @@ export async function judgeOnCriteria(
         await deleteJudgement(jobId, fingerprint, c.key)
         return
       }
+      await saveScoreEvidence([{ jobId, candidate: c.key, cvFileId: c.cvFileId, evidence: scored.evidence }])
       judged++
     } catch (err) {
       failed++
@@ -225,6 +227,7 @@ export async function rescoreGeneral(jobId: string, previous: OfferCriteriaSet |
       // passage du matching ; la suite à « Rafraîchir ».
       // Adresse vérifiée par saveOfferCriteriaAction (takeCriteriaJudgeSlot), seul appelant d'une renotation.
       await scoreViviersInBackground(jobId, true)
+      await dropReplacedEvidence(jobId, criteriaFingerprint(next))
       return
     }
     const pool = await listAllDocuments(databases, DB_ID, COLLECTIONS.JOB_MATCHES, [Query.equal('jobId', jobId), Query.select(['$id', 'score', 'reason'])])

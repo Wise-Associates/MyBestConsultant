@@ -10,6 +10,7 @@ import { acquireSyncLock, releaseSyncLock } from '@/lib/ao/state'
 import { lockIdFor } from '@/lib/ao/tenancy'
 import { parseBrand } from '@mbc/core/brand'
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfCandidates, deleteEvidenceOfJob } from '@/lib/score-evidence-store'
 import { deleteCvExportsForCandidate, isCvExportStorageConfigured } from '@/lib/cv-export/store'
 import { vivierExportKey } from '@/lib/cv-export/stored'
 import { isCvTemplateStorageConfigured } from '@/lib/cv-export/templates'
@@ -160,12 +161,13 @@ async function beforeInterview(doc: Models.Document): Promise<void> {
 }
 
 /**
- * Candidature : son historique du funnel, ses pièces jointes, et son CV quand il n'est cité par aucune fiche ni aucune
- * autre candidature (copie d'un CV du vivier faite par « Ajouter dans le funnel », CV envoyé pour cette candidature) —
- * le CV du profil d'un candidat inscrit reste à lui.
+ * Candidature : son historique du funnel, les extraits de CV derrière son score, ses pièces jointes, et son CV quand il
+ * n'est cité par aucune fiche ni aucune autre candidature (copie d'un CV du vivier faite par « Ajouter dans le funnel »,
+ * CV envoyé pour cette candidature) — le CV du profil d'un candidat inscrit reste à lui.
  */
 async function beforeApplication(doc: Models.Document): Promise<void> {
   await purgeChildren(COLLECTIONS.FUNNEL_EVENTS, [Query.equal('applicationId', doc.$id)])
+  await deleteEvidenceOfCandidates([`a:${doc.$id}`])
   for (const id of fileIdsOf(doc.documentsJson, item => item, `candidature ${doc.$id}`)) await deleteFile(BUCKETS.CVS, id)
   const cv = str(doc.cvFileId)
   if (!cv) return
@@ -174,21 +176,24 @@ async function beforeApplication(doc: Models.Document): Promise<void> {
   if (!cited) await deleteFile(BUCKETS.CVS, cv)
 }
 
-/** Offre : file des groupes LinkedIn, pondérations et critères, jugements des critères propres. */
+/** Offre : file des groupes LinkedIn, pondérations et critères, jugements des critères propres, extraits de CV derrière les scores. */
 async function beforeJob(doc: Models.Document): Promise<void> {
   await purgeChildren(COLLECTIONS.LINKEDIN_GROUP_QUEUE, [Query.equal('jobId', doc.$id)])
   await purgeChildren(COLLECTIONS.JOB_SCORING_WEIGHTS, [Query.equal('jobId', doc.$id)])
   await purgeChildren(COLLECTIONS.CRITERIA_JUDGEMENTS, [Query.equal('jobId', doc.$id)])
+  await deleteEvidenceOfJob(doc.$id)
 }
 
 /**
  * CV d'un vivier et ce qui en dépend (comme deleteVivierCv) : versions « Format ESN », correspondances aux offres,
- * fichier s'il n'est cité par aucun CV d'une autre organisation, classification (et index de recherche), jugements.
+ * fichier s'il n'est cité par aucun CV d'une autre organisation, classification (et index de recherche), jugements,
+ * extraits du CV derrière ses scores.
  */
 async function beforeVivierCv(doc: Models.Document): Promise<void> {
   const exportKey = vivierExportKey(doc.$id)
   if (exportKey && isCvExportStorageConfigured()) await deleteCvExportsForCandidate(exportKey)
   if (COLLECTIONS.VIVIER_OFFER_MATCHES) await deleteVivierOfferMatchesOf(doc.$id)
+  await deleteEvidenceOfCandidates([`v:${doc.$id}`])
   const fileId = str(doc.cvFileId)
   if (fileId) {
     const elsewhere = await countWhere(COLLECTIONS.VIVIER_CVS, [Query.equal('cvFileId', fileId), Query.notEqual('tenantId', str(doc.tenantId))])

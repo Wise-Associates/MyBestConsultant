@@ -99,9 +99,10 @@ class Offers {
 function scoringItem(project: string, scale: ActiveScale, offer: OfferForMatching, cvText: string): DatasetItem {
   const criteria = offerCriteria(offer.skills, offer.description)
   const task = scale === 'matching' ? 'scoring-matching' : 'scoring-final'
+  const system = scoringSystemPrompt(scale, criteriaCounts(criteria), true)
   return {
-    id: itemId(task, textKey(cvText), textKey(scoringUserMessage(offer, criteria, ''))), group: textKey(cvText), project,
-    system: scoringSystemPrompt(scale, criteriaCounts(criteria)),
+    id: itemId(task, textKey(system), textKey(cvText), textKey(scoringUserMessage(offer, criteria, ''))), group: textKey(cvText), project,
+    system,
     messages: [{ role: 'user', content: scoringUserMessage(offer, criteria, cvText) }],
     ctx: { task, scale, skills: offer.skills, description: offer.description, cvText },
   }
@@ -109,9 +110,10 @@ function scoringItem(project: string, scale: ActiveScale, offer: OfferForMatchin
 
 /** Demande « notation sur critères » : exactement ce que criteriaScorer envoie. */
 function criteriaItem(project: string, offer: OfferForMatching, set: OfferCriteriaSet, cvText: string): DatasetItem {
+  const system = criteriaSystemPrompt(set)
   return {
-    id: itemId('scoring-criteria', textKey(cvText), textKey(criteriaUserMessage(offer, set, ''))), group: textKey(cvText), project,
-    system: criteriaSystemPrompt(set),
+    id: itemId('scoring-criteria', textKey(system), textKey(cvText), textKey(criteriaUserMessage(offer, set, ''))), group: textKey(cvText), project,
+    system,
     messages: [{ role: 'user', content: criteriaUserMessage(offer, set, cvText) }],
     ctx: { task: 'scoring-criteria', set, cvText },
   }

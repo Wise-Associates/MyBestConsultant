@@ -20,13 +20,14 @@ import { initialUrlListSync, noteListWrite, syncFromUrl } from '@/lib/url-list-s
 import { scoreBreakdown, type ScoreBreakdown } from '@/lib/score-breakdown'
 import { DEFAULT_WEIGHTS, candidateWeightsKey, mergeOverride, withOverride, type RecruiterWeights, type ScaleWeights, type WeightsOverride } from '@/lib/scoring-weights'
 import type { ActiveScale } from '@/lib/match-scoring'
-import { ScoringGuide, ScoreCriteriaList } from './score-detail'
+import { ScoringGuide } from './score-detail'
+import { ScoreExplanation } from './score-passages'
 import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
 import { PERSON_SOURCE_LABEL, groupByPerson, matchProfileHref, rowToAdd, type MatchPerson, type PersonSource } from '@/lib/found-people'
 import type { RecruitmentProgress } from '@/lib/recruitment-steps'
 import { ScoringWeightsButton } from '../scoring-weights-dialog'
 import { CandidateWeightsPanel, JobWeightsPanel } from '../weights-override-panel'
-import { CandidateCriteriaEditor, CriteriaPanel, CriteriaScoreDetail, type MatchingCriteria } from './criteria-detail'
+import { CandidateCriteriaEditor, CriteriaPanel, type MatchingCriteria } from './criteria-detail'
 import { rowCriteria } from '@/lib/criteria-view'
 import { criteriaBreakdown, isCriteriaSummary, reasonWithoutCriteria } from '@/lib/criteria-scoring'
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
@@ -152,13 +153,15 @@ function cvHref(m: JobMatchResult): string | null {
 
 /** `now` : heure du rendu par le serveur (ISO), avancée à chaque actualisation de la liste. */
 export function MatchingClient({
-  jobId, offer, progress, jobSkills, initialMatches, weights, weightsUnreadable, globalWeights, jobWeights, criteria, criteriaStart, canEditCriteria, now, reviewEnabled,
+  jobId, offer, progress, jobSkills, initialMatches, weights, weightsUnreadable, globalWeights, jobWeights, criteria, criteriaStart, canEditCriteria, now, reviewEnabled, passagesEnabled,
 }: {
   jobId: string
   /** Offre et avancement du recrutement : bandeau et barre des étapes. */
   offer: OfferHeader; progress: RecruitmentProgress | null
   /** Revue des correspondances de la base activée (ADR 0047, AI_AUTO_MATCHING_ENABLED). */
   reviewEnabled: boolean
+  /** Passages du CV enregistrés avec les scores (ADR 0085, collection score_evidence). */
+  passagesEnabled: boolean
   /** Poids du recruteur pour cette offre : les scores reçus en tiennent déjà compte, le détail de chaque score aussi. */
   weights: RecruiterWeights; weightsUnreadable: boolean
   /** Poids globaux du recruteur (bouton du bandeau). */
@@ -611,8 +614,12 @@ export function MatchingClient({
             </p>
           ) : <p className="text-[13px]" style={muted}>{work ? <WorkBadge work={work} /> : 'Pas encore noté.'}</p>}
           {reasonText && <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text)' }}>{reasonText}</p>}
-          {m.score != null && breakdown && <ScoreCriteriaList breakdown={breakdown} match={{ ...m, score: m.score }} />}
-          {m.score != null && criteriaDetail && <CriteriaScoreDetail breakdown={criteriaDetail} match={{ ...m, score: m.score }} />}
+          {/* Avant le détail : long, et complété après l'ouverture par les passages du CV, il déplacerait ces boutons. */}
+          {m.source === 'pool' && reviewEnabled && <ReviewButtons m={m} busy={reviewing === m.id} onReview={status => void setReview(m, status)} />}
+          {m.score != null && (breakdown || criteriaDetail) && (
+            // Remonté avec une autre notation : ses passages du CV sont relus.
+            <ScoreExplanation key={`${keyOf(m)} ${m.reason}`} jobId={jobId} match={{ ...m, score: m.score }} breakdown={breakdown} criteriaBreakdown={criteriaDetail} enabled={passagesEnabled} />
+          )}
           {m.score != null && !breakdown && !criteriaDetail && (
             <p className="text-xs" style={muted}>
               {noDetailText(m)}{m.criteriaPending ? '' : m.source === 'pool' ? ' ; « Rafraîchir » le recalcule' : m.source === 'application' ? ' ; « Relancer le matching » le recalcule' : ''}.
@@ -624,7 +631,6 @@ export function MatchingClient({
               {m.hunterName && <span title="Profil proposé par un chasseur de têtes" className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ background: 'rgba(20,184,166,0.14)', color: '#0f766e' }}>Proposé par {m.hunterName}</span>}
             </div>
           )}
-          {m.source === 'pool' && reviewEnabled && <ReviewButtons m={m} busy={reviewing === m.id} onReview={status => void setReview(m, status)} />}
           {criteria && m.score != null && m.source !== 'application' && isCriteriaSummary(m.reason) && (
             <CandidateCriteriaEditor key={keyOf(m)} jobId={jobId} candidateKey={candidateWeightsKey(m)} criteria={criteria} assistant={canEditCriteria} onScoring={onScoring} />
           )}
@@ -783,7 +789,8 @@ export function MatchingClient({
 
       <Sheet open={opened !== null} onOpenChange={open => { if (!open) setOpenKey(null) }}>
         {opened && (
-          <SheetContent className="sm:w-[480px]" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>{detail(opened)}</SheetContent>
+          // scroll-pb : hauteur de la barre collée en bas, sinon elle cache l'élément qui prend le focus au clavier.
+          <SheetContent className="sm:w-[480px] scroll-pb-34 sm:scroll-pb-22" style={{ background: 'var(--color-surface)', color: 'var(--color-text)' }}>{detail(opened)}</SheetContent>
         )}
       </Sheet>
 

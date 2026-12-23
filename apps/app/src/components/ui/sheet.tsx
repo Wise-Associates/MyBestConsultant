@@ -26,12 +26,20 @@ function SheetTitle({ ...props }: DialogPrimitive.Title.Props) {
   return <DialogPrimitive.Title data-slot="sheet-title" {...props} />
 }
 
-function SheetContent({ className, children, ...props }: DialogPrimitive.Popup.Props) {
+/**
+ * `nested` : panneau ouvert depuis un autre. Base UI ne pose alors pas de fond, et un clic à côté ne ferme rien : le fond est
+ * forcé, transparent, celui du premier panneau assombrissant déjà la page.
+ */
+function SheetContent({ className, children, nested = false, ...props }: DialogPrimitive.Popup.Props & { nested?: boolean }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-[10000] bg-black/30 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
+        forceRender={nested}
+        className={cn(
+          "fixed inset-0 z-[10000] duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
+          !nested && "bg-black/30"
+        )}
       />
       <DialogPrimitive.Popup
         data-slot="sheet-content"

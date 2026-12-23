@@ -12,6 +12,7 @@ import { withRecommendationBonus } from '@/lib/recommendation-boost'
 import { alertIdealCandidates } from '@/lib/recruiter-alerts-store'
 import { aoSourceContext, cvScorer, finalOfferDetails, readCvForScoring } from '@/lib/sourcing-core'
 import { organisationOf } from '@/lib/ai/usage'
+import { saveScoreEvidence } from '@/lib/score-evidence-store'
 
 // Notation des candidatures (screening manuel et automatique) et contrôle d'accès à une candidature. Hors des fichiers
 // « use server » (revue de sécurité du 2026-11-13) : `autoScreenApplication`, appelée sans session après une
@@ -106,6 +107,7 @@ export interface ScreeningScore {
 
 export interface ApplicationToScreen {
   applicationId: string
+  jobId: string
   candidateId?: string
   candidateName: string
   candidateEmail: string
@@ -143,6 +145,9 @@ export async function scoreApplication(app: ApplicationToScreen): Promise<Screen
       tenantId: app.tenantId,
     }, 'final')(cvText)
     if (!scored) return { error: 'Réponse de l\'IA sans jugement lisible : relancez le screening' }
+    // Passages du CV (ADR 0085), enregistrés ici et non rendus : le résultat part au navigateur (screening manuel). Si
+    // l'appelant n'enregistre pas le score, ils ne sont pas montrés : ils n'expliquent pas le score affiché (explainsScore).
+    await saveScoreEvidence([{ jobId: app.jobId, candidate: `a:${app.applicationId}`, cvFileId: app.cvFileId, evidence: scored.evidence }])
     const jobText = `${app.jobTitle} ${app.jobSkills.join(' ')} ${app.jobDescription}`
     const { score, reason } = withRecommendationBonus(scored.score, scored.reason, await recommendationsOf(app.candidateId), jobText)
     const { criteria, judgements, notes } = scored
@@ -215,6 +220,7 @@ export async function autoScreenApplication(applicationId: string, { notify = tr
 
     const result = await scoreApplication({
       applicationId,
+      jobId: appDoc.jobId as string,
       candidateId: appDoc.candidateId as string,
       candidateName,
       candidateEmail,

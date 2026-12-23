@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
 import { HoverCard } from '@/components/ui/hover-card'
 import { CAP_RULES, CRITERION_HELP, criteriaOf, scoreAdjustment, type ScoreBreakdown } from '@/lib/score-breakdown'
@@ -18,23 +18,32 @@ const strong: CSSProperties = { color: 'var(--color-text)' }
 const barColor = (percent: number) => (percent >= 85 ? '#10b981' : percent >= 70 ? '#3b82f6' : percent >= 55 ? '#f59e0b' : '#ef4444')
 const pts = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-/** Un critère par ligne, sa barre, ses points ; jugements résumés au survol de la ligne. */
-export function ScoreCriteriaList({ breakdown, match }: { breakdown: ScoreBreakdown; match: JobMatchResult & { score: number } }) {
+/**
+ * Un critère par ligne, sa barre, ses points ; jugements résumés au survol de la ligne, ou détaillés dessous avec les
+ * passages du CV (`itemsOf`, score-passages.tsx).
+ */
+export function ScoreCriteriaList({ breakdown, match, itemsOf }: {
+  breakdown: ScoreBreakdown; match: JobMatchResult & { score: number }
+  itemsOf?: (criterion: string, weight: number) => ReactNode
+}) {
   const adjustment = scoreAdjustment(match.source, match.score, breakdown.score, !!match.recommendation)
   return (
     <div>
-      <ul aria-label="Détail du score" className="flex flex-col gap-2">
+      <ul aria-label="Détail du score" className={`flex flex-col ${itemsOf ? 'gap-5' : 'gap-2'}`}>
         {breakdown.parts.map(p => (
-          <li key={p.key} className="grid grid-cols-[96px_minmax(0,1fr)_52px] items-center gap-2.5 text-[12.5px]" title={`${p.label} : ${p.detail}`}>
-            <HoverCard bare ariaLabel={`${p.label} : ce que mesure ce critère`}
-              label={<span className="inline-flex items-center gap-1 font-medium" style={strong}>{p.label}<Info className="h-3 w-3" style={muted} aria-hidden /></span>}>
-              <span className="block font-semibold mb-1">{p.label} · {p.max} points</span>
-              {CRITERION_HELP[p.key]}
-            </HoverCard>
-            <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--color-text) 8%, transparent)' }}>
-              <span className="block h-full rounded-full" style={{ width: `${p.percent}%`, background: barColor(p.percent) }} />
-            </span>
-            <span className="text-right font-semibold tabular-nums" style={strong}>{pts(p.points)}/{p.max}</span>
+          <li key={p.key}>
+            <div className="grid grid-cols-[96px_minmax(0,1fr)_52px] items-center gap-2.5 text-[12.5px]" title={`${p.label} : ${p.detail}`}>
+              <HoverCard bare ariaLabel={`${p.label} : ce que mesure ce critère`}
+                label={<span className="inline-flex items-center gap-1 font-medium" style={strong}>{p.label}<Info className="h-3 w-3" style={muted} aria-hidden /></span>}>
+                <span className="block font-semibold mb-1">{p.label} · {p.max} points</span>
+                {CRITERION_HELP[p.key]}
+              </HoverCard>
+              <span aria-hidden className="h-1.5 rounded-full overflow-hidden" style={{ background: 'color-mix(in srgb, var(--color-text) 8%, transparent)' }}>
+                <span className="block h-full rounded-full" style={{ width: `${p.percent}%`, background: barColor(p.percent) }} />
+              </span>
+              <span className="text-right font-semibold tabular-nums" style={strong}>{pts(p.points)}/{p.max}</span>
+            </div>
+            {itemsOf?.(p.key, p.max)}
           </li>
         ))}
       </ul>
@@ -71,9 +80,10 @@ export function ScoringGuide({ weights }: { weights?: RecruiterWeights }) {
           L’IA ne donne pas de note. Elle compare les expériences du CV (postes, missions, projets, employeurs, durées) à
           l’offre et juge chaque critère par oui, partiel ou non. Chaque « oui » du contexte et des technologies doit citer
           une ligne d’expérience du CV, vérifiée par l’application : une compétence seulement listée dans le CV ne vaut que
-          « partiel ». Le score est ensuite calculé à partir de ces jugements : oui donne toute la part du critère, partiel
-          la moitié, non rien. Deux barèmes : le matching trie les CV disponibles, le score final note les candidats du
-          pipeline sur l’expérience, jamais sur les diplômes.
+          « partiel ». Quand les passages du CV ont été relevés, le détail d’un candidat les montre sous chaque critère, et
+          « Voir dans le CV » les surligne dans le texte. Le score est ensuite calculé à partir de ces jugements : oui
+          donne toute la part du critère, partiel la moitié, non rien. Deux barèmes : le matching trie les CV disponibles,
+          le score final note les candidats du pipeline sur l’expérience, jamais sur les diplômes.
         </p>
         {SCALE_TITLES.map(({ scale, title, who }) => (
           <div key={scale}>

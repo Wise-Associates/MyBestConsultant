@@ -7,6 +7,7 @@ import { getOpenJobsOfTenant } from '@mbc/core/appwrite/jobs'
 import { assertVivierOfferMatchesReady, saveVivierOfferScores } from '@/lib/appwrite/vivier-offer-matches'
 import { classifySourceInBackground } from '@/lib/cv-classify'
 import type { CvProfile } from '@/lib/cv-profile-extract'
+import { saveScoreEvidence } from '@/lib/score-evidence-store'
 import { takeVivierMatchingSlot } from '@/lib/vivier-matching-quota'
 import { VIVIER_MATCHING_REFUSAL, matchingOffers, offersToCompare, parseOfferScores, type ProfileToScore } from '@/lib/vivier-matching'
 
@@ -66,13 +67,17 @@ export async function compareVivierCvWithNewOffers(tenantId: string, emailVerifi
   // Le texte du CV, comme toute notation (ADR 0029) ; le profil extrait seulement sans texte à lire.
   const { scoreCvAgainstOffers, vivierCvText } = await import('@/lib/matching-core')
   const cvText = await vivierCvText(doc.cvFileId as string | undefined, profile)
-  const { scores, failed } = await scoreCvAgainstOffers(cvText, toCompare.map(j => ({
+  const { scores, evidence, failed } = await scoreCvAgainstOffers(cvText, toCompare.map(j => ({
     $id: j.$id, title: j.title ?? '', skills: j.skills, location: j.location ?? '', description: j.description ?? '',
   })), tenantId)
 
   // Scores du CV et correspondances lues par le Matching IA des offres (ADR 0026), CV relu juste avant l'écriture.
   const openIds = new Set(offers.map(o => o.$id))
   const merged = await saveVivierOfferScores(tenantId, docId, scores, openIds)
+  // Passages du CV (ADR 0085) des seules offres auxquelles il correspond : un import compare chaque CV à 100 offres au plus,
+  // et un document par offre écartée multiplierait les écritures pour des scores que presque personne n'ouvre.
+  const corresponding = new Set(matchingOffers(scores, openIds).map(s => s.jobId))
+  await saveScoreEvidence(evidence.filter(e => corresponding.has(e.jobId)).map(e => ({ ...e, candidate: `v:${docId}`, cvFileId: String(doc.cvFileId ?? '') })))
   if (!failed) return null
   return matchingOffers(merged, openIds).length > 0 ? VIVIER_MATCHING_REFUSAL.partial : VIVIER_MATCHING_REFUSAL.failed
 }

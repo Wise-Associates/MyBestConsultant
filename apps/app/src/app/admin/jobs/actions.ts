@@ -1,6 +1,7 @@
 'use server'
 
 import { deleteJudgementsOfJob } from '@/lib/criteria-judgements-store'
+import { deleteEvidenceOfJob, sweepEvidence } from '@/lib/score-evidence-store'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { revalidatePath } from 'next/cache'
@@ -47,7 +48,9 @@ export async function deleteJob(id: string): Promise<{ ok?: boolean; error?: str
   await requireAdmin()
   try {
     const { databases } = createAdminClient()
+    await deleteEvidenceOfJob(id) // extraits de CV derrière les scores (ADR 0085) : s'ils restent, l'offre aussi
     await databases.deleteDocument(DB_ID, COLLECTIONS.JOBS, id)
+    await sweepEvidence({ jobId: id }) // ceux d'une notation en cours pendant la suppression (ne lève jamais)
     await deleteJobClients(id) // contacts des clients de l'offre effacés avec elle (ne lève jamais)
     await deleteWeightsOfJob(id) // poids du matching réglés pour l'offre (ne lève jamais)
     await deleteJudgementsOfJob(id) // jugements des critères propres des recruteurs, ADR 0061 (ne lève jamais)
