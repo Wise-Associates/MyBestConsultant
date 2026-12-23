@@ -205,8 +205,8 @@ export function MatchingClient({
   /** Pourquoi un score noté sur critères n'a pas de détail : en attente d'un jugement sur mes libellés, ou noté sur d'autres. */
   const noDetailText = (m: JobMatchResult) => (m.criteriaPending
     ? 'Notation sur vos critères en cours : score de l’offre affiché en attendant'
-    : m.criteriaStale ? 'Score calculé sur les anciens critères de l’offre, renotation en cours ou interrompue'
-      : `Détail du score indisponible : score calculé ${isCriteriaSummary(m.reason) ? 'sur d’autres critères de l’offre' : 'avant la notation par critères'}`)
+    : m.criteriaStale ? 'Score calculé sur les anciens critères généraux, renotation en cours ou interrompue'
+      : `Détail du score indisponible : score calculé ${isCriteriaSummary(m.reason) ? 'sur d’autres critères' : 'avant la notation par critères'}`)
   const pendingCount = people.filter(p => p.rows.some(m => m.criteriaPending)).length
   const staleCount = people.filter(p => p.rows.some(m => m.criteriaStale)).length
   /** Raison affichée : la phrase de l'IA, sans le résumé des jugements (lettres pour un score noté sur critères). */
@@ -360,7 +360,7 @@ export function MatchingClient({
   const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
   const workStatus = [
     isRefreshing && `Recalcul des scores en cours (${plural(refreshingCount, 'candidat')} de la base, marqués dans la liste) ; les nouveaux candidats apparaîtront à la fin, dans quelques minutes.`,
-    rescoringOn && `Renotation sur les nouveaux critères de l’offre en cours : ${plural(staleCount, 'candidat')}, marqués dans la liste.`,
+    rescoringOn && `Renotation sur les nouveaux critères généraux en cours : ${plural(staleCount, 'candidat')}, marqués dans la liste.`,
     judgingOn && `Notation sur vos critères en cours : ${plural(pendingCount, 'candidat')} en attente, marqués dans la liste.`,
     watching && 'La liste se met à jour seule.',
   ].filter(Boolean).join(' ')

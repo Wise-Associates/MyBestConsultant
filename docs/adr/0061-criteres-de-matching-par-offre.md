@@ -171,7 +171,7 @@ Sur le Matching IA d'une offre (`/recruiter/pipeline/<offre>/matching`), colonne
   sans quota, des enregistrements répétés faisaient payer l'IA sans limite) ; poids ou ★ seuls, gratuits, scores enregistrés recalculés
   sans IA avant la réponse (`rescoredStored`) pour que les seuils automatiques (65, 70) suivent. Tant qu'un score est
   noté sur les anciens libellés (renotation en cours, ou interrompue par la durée de la requête), il reste affiché, marqué
-  « Score calculé sur les anciens critères de l'offre » (`criteriaStale`) : « Rafraîchir » termine la renotation.
+  « Score calculé sur les anciens critères généraux » (`criteriaStale`) : « Rafraîchir » termine la renotation.
 - **Mes critères** et **critères pour un candidat** (détail d'un candidat, « Critères pour ce
   candidat ») : propres au recruteur, poids, ★ **et libellés** (choix de l'utilisateur). Ordre : candidat, sinon les
   miens pour l'offre, sinon ceux de l'offre (`rowCriteria`, `src/lib/criteria-view.ts`, testé). Gardés dans
@@ -199,6 +199,19 @@ Sur le Matching IA d'une offre (`/recruiter/pipeline/<offre>/matching`), colonne
 - Critères propres : seulement sur une offre de l'organisation du recruteur ; ses jugements ne sont donc jamais partagés
   avec une autre organisation.
 
+### Noms affichés (2026-12-23, demande de l'utilisateur)
+
+« Critères de l'offre » et « Mes critères pour cette offre » ne disaient pas ce qui les distingue. À l'écran :
+
+- **« Critères généraux »** : ceux de l'offre, pour tous ses recruteurs ;
+- **« Mes critères personnels »** : ceux du recruteur pour l'offre, pastille « Personnalisés », ou « Critères généraux
+  appliqués » tant qu'il n'en a pas ;
+- **« Critères pour ce candidat »** (nom inchangé), pastille « Personnalisés ».
+
+Seuls les textes changent. Le code et ce document gardent « critères de l'offre » / `general` et « critères propres » /
+`own`, et les consignes envoyées à l'IA (`criteria-scoring.ts`) sont inchangées : les modifier invaliderait le cache des
+notations.
+
 ### Éditeur (2026-11-25, maquette de l'utilisateur « criteres-matching.html »)
 
 `CriteriaDrawer` (`src/components/ao/criteria-editor.tsx`) sert aux deux pages : sur la page, un résumé (pastille
@@ -211,7 +224,7 @@ liste les problèmes, critères avec libellés en cartes sur deux colonnes (poid
 « Ajouter un critère » et suggestions (critères du barème retirés, Disponibilité, Certifications, Mobilité). Une
 couleur par critère (palette de la maquette) ; sinon chaque couleur lit le jeton du back-office clair (`--admin-*`),
 sinon celui du site ; dans le back-office le panneau, rendu dans `<body>`, porte la classe `admin-light`. Sur le
-Matching IA, le résumé des critères de l'offre et celui de « Mes critères » sont l'un sous l'autre (plus d'onglets) ;
+Matching IA, le résumé des « Critères généraux » et celui de « Mes critères personnels » sont l'un sous l'autre (plus d'onglets) ;
 « Critères pour ce candidat » est une ligne avec « Configurer ». Les poids ramenés à un autre total (ajout ou retrait
 d'un critère, « Ramener le total à 100 ») gardent leurs proportions (`weightsSummingTo`, testé : le minimum de 1 n'est
 plus réservé avant le partage, il gonflait les petits poids).

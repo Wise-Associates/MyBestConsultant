@@ -45,7 +45,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 export async function takeCriteriaJudgeSlot(emailVerified: boolean, tenantId: string, now = new Date()): Promise<{ error: string } | { release: () => Promise<void> }> {
   if (!emailVerified) return { error: 'Vérifiez votre adresse e-mail (lien reçu à l’inscription) pour faire noter vos candidats sur vos critères.' }
   const own = await takeDailySlotId('criteriaJudgeOrg', tenantId, now, CRITERIA_JUDGE_DAILY_LIMITS.perOrganisation)
-  if (!own) return { error: `Limite de ${CRITERIA_JUDGE_DAILY_LIMITS.perOrganisation} notations sur des critères propres par jour atteinte pour votre organisation : réessayez demain.` }
+  if (!own) return { error: `Limite de ${CRITERIA_JUDGE_DAILY_LIMITS.perOrganisation} notations sur critères par jour atteinte pour votre organisation : réessayez demain.` }
   const all = await takeDailySlotId('criteriaJudgeAll', 'platform', now, CRITERIA_JUDGE_DAILY_LIMITS.allOrganisations)
   if (!all) {
     console.warn('[critères] plafond quotidien des notations sur des critères propres atteint pour toutes les organisations')

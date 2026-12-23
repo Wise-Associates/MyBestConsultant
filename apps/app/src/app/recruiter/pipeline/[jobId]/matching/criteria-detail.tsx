@@ -32,7 +32,7 @@ export function CriteriaScoreDetail({ breakdown, match, itemsOf }: {
   const adjustment = scoreAdjustment(match.source, match.score, breakdown.score, !!match.recommendation)
   return (
     <div>
-      <ul aria-label="Détail du score sur les critères de l’offre" className={`flex flex-col ${itemsOf ? 'gap-5' : 'gap-2.5'}`}>
+      <ul aria-label="Détail du score par critère" className={`flex flex-col ${itemsOf ? 'gap-5' : 'gap-2.5'}`}>
         {breakdown.parts.map(p => (
           <li key={p.id} className="min-w-0" title={itemsOf ? undefined : `${p.name} : ${p.detail}`}>
             <div className={`flex items-baseline justify-between gap-2 ${itemsOf ? 'text-[13px]' : 'text-[11.5px]'}`}>
@@ -61,7 +61,7 @@ export function OfferCriteriaCard({ criteria, className = '' }: { criteria: Offe
   return (
     <section aria-labelledby="offer-criteria-title" className={`rounded-[20px] p-4 ${className}`} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       <h2 id="offer-criteria-title" className="flex items-center gap-2 font-semibold text-[13px]" style={strong}>
-        <Scale className="h-4 w-4" aria-hidden />Critères de l’offre
+        <Scale className="h-4 w-4" aria-hidden />Critères généraux
       </h2>
       <p className="mt-1 text-[11.5px] leading-snug" style={muted}>
         Pondération générale de l’offre, réglée avant sa publication : les CV sont notés sur ces critères, pour tous ses
@@ -150,7 +150,7 @@ export function CriteriaPanel({ jobId, criteria, start, canEdit, pending, onScor
     if (!res.error && res.judging) onScoring?.('mine')
     return {
       error: res.error,
-      message: !set ? 'Critères de l’offre de nouveau appliqués.' : res.judging
+      message: !set ? 'Critères généraux de nouveau appliqués.' : res.judging
         ? 'Vos critères sont enregistrés : vos candidats sont notés sur vos libellés en arrière-plan (quelques minutes).'
         : 'Vos critères sont enregistrés : scores recalculés.',
     }
@@ -184,16 +184,16 @@ export function CriteriaPanel({ jobId, criteria, start, canEdit, pending, onScor
       )}
       {canEdit ? (
         <CriteriaDrawer criteria={general} onChange={setGeneral} save={saveGeneral} source={criteria ? undefined : 'default'} {...helpers}
-          title={criteria ? 'Critères de l’offre' : 'Critères de l’offre (aucun pour l’instant)'} openLabel={criteria ? 'Configurer' : 'Régler les critères'}
+          title={criteria ? 'Critères généraux' : 'Critères généraux (aucun pour l’instant)'} openLabel={criteria ? 'Configurer' : 'Régler les critères'}
           intro={criteria
             ? 'Pour tous les recruteurs de l’offre. Changer un libellé fait renoter ses candidats en arrière-plan (quota du jour de l’organisation) ; changer un poids ou ★ recalcule leurs scores aussitôt.'
             : 'Cette offre est notée sur le barème par défaut. Réglez ses critères : ses candidats seront renotés sur eux.'} />
       ) : criteria && <OfferCriteriaCard criteria={criteria.general} />}
       {criteria && (
         <CriteriaDrawer className="mt-4 border-t pt-4" style={{ borderColor: 'var(--color-border)' }} criteria={own} onChange={setOwn} save={saveOwn} {...helpers}
-          title="Mes critères pour cette offre" badge={criteria.own ? 'Propres' : 'Ceux de l’offre'} openLabel="Configurer"
-          intro="Les vôtres seulement : poids, ★ et libellés. Vos propres libellés font noter vos candidats par l’IA en arrière-plan (quota du jour de l’organisation)."
-          reset={criteria.own ? { label: 'Revenir aux critères de l’offre', to: criteria.general, run: () => saveOwn(null) } : undefined} />
+          title="Mes critères personnels" badge={criteria.own ? 'Personnalisés' : 'Critères généraux appliqués'} openLabel="Configurer"
+          intro="Pour cette offre, à vos yeux seulement : poids, ★ et libellés. Vos propres libellés font noter vos candidats par l’IA en arrière-plan (quota du jour de l’organisation)."
+          reset={criteria.own ? { label: 'Revenir aux critères généraux', to: criteria.general, run: () => saveOwn(null) } : undefined} />
       )}
     </section>
   )
@@ -214,13 +214,13 @@ export function CandidateCriteriaEditor({ jobId, candidateKey, criteria, assista
     if (!res.error && res.judging) onScoring?.('mine')
     return {
       error: res.error,
-      message: !next ? 'Critères de l’offre de nouveau appliqués.' : res.judging ? 'Enregistrés : ce candidat est noté sur ces libellés en arrière-plan.' : 'Enregistrés : score recalculé.',
+      message: !next ? `${criteria.own ? 'Vos critères personnels' : 'Critères généraux'} de nouveau appliqués.` : res.judging ? 'Enregistrés : ce candidat est noté sur ces libellés en arrière-plan.' : 'Enregistrés : score recalculé.',
     }
   }
   return (
     <CriteriaDrawer compact className="mt-3" criteria={set} onChange={setSet} save={save} title="Critères pour ce candidat" {...(assistant ? helpersFor(jobId) : {})}
-      badge={own ? 'Propres' : undefined} openLabel="Configurer"
+      badge={own ? 'Personnalisés' : undefined} openLabel="Configurer"
       intro="Pour ce candidat seulement, à vos yeux : poids, ★ et libellés (de nouveaux libellés le font noter par l’IA)."
-      reset={own ? { label: 'Revenir à mes critères de l’offre', to: criteria.own ?? criteria.general, run: () => save(null) } : undefined} />
+      reset={own ? { label: criteria.own ? 'Revenir à mes critères personnels' : 'Revenir aux critères généraux', to: criteria.own ?? criteria.general, run: () => save(null) } : undefined} />
   )
 }
