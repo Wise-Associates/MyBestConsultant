@@ -132,7 +132,7 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
 
 /** Un score sans passages, et ce qui les ajoute ; sans promettre plus que « Rafraîchir » ne fait (runPoolMatching). */
 const NO_PASSAGES: Record<JobMatchResult['source'], string> = {
-  pool: 'Passages du CV pas encore relevés pour ce score. Ils s’ajoutent quand l’IA note de nouveau ce candidat : « Rafraîchir » le fait pour 120 candidats de la base au plus, sur les critères de l’offre.',
+  pool: 'Passages du CV pas encore relevés pour ce score. Ils s’ajoutent quand l’IA note de nouveau ce candidat : « Rafraîchir » le fait pour 120 candidats de la base au plus, sur les critères généraux.',
   application: 'Passages du CV pas encore relevés pour ce score. Ils s’ajoutent quand l’IA note de nouveau cette candidature : « Relancer le matching ».',
   vivier: 'Passages du CV pas encore relevés pour ce score.',
 }

@@ -431,15 +431,15 @@ async function saveOwn(jobId: string, candidate: string, input: unknown): Promis
   const access = await requireJobAccess(jobId)
   // Offre de l'organisation seulement : ses jugements ne sont ainsi jamais partagés avec une autre organisation (une offre
   // partagée par la plateforme n'a d'ailleurs pas de critères).
-  if (!access.ownOffer) return { error: 'Les critères propres ne se règlent que sur les offres de votre organisation.' }
-  if (!isJobWeightsConfigured()) return { error: 'Les critères propres ne sont pas encore activés sur la plateforme.' }
+  if (!access.ownOffer) return { error: 'Les critères personnels ne se règlent que sur les offres de votre organisation.' }
+  if (!isJobWeightsConfigured()) return { error: 'Les critères personnels ne sont pas encore activés sur la plateforme.' }
   const general = await loadOfferCriteria(jobId)
-  if (!general) return { error: 'Cette offre n’a pas encore de critères : réglez d’abord ceux de l’offre.' }
+  if (!general) return { error: 'Cette offre n’a pas encore de critères : réglez d’abord les critères généraux.' }
   const parsed = input === null ? null : CriteriaSetSchema.safeParse(input)
   if (parsed && !parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Critères invalides.' }
   const set = parsed ? parsed.data : null
   if (set && criteriaFingerprint(set) !== criteriaFingerprint(general) && !isCriteriaJudgementsConfigured()) {
-    return { error: 'Vos propres libellés ne sont pas encore activés sur la plateforme : changez seulement les poids et les ★ des critères de l’offre.' }
+    return { error: 'Vos propres libellés ne sont pas encore activés sur la plateforme : gardez ceux des critères généraux et changez seulement les poids et les ★.' }
   }
   if (set && candidate && !await candidateOfJob(jobId, candidate, access, { criteriaScoredOnly: true })) return { error: 'Candidat introuvable pour cette offre : rechargez la page.' }
   const saved = await loadWeightsForJob(access.userId, jobId)
@@ -450,7 +450,7 @@ async function saveOwn(jobId: string, candidate: string, input: unknown): Promis
     const result = await saveOwnCriteria(access.userId, jobId, candidate, set)
     if (result === 'limit') {
       await slot?.release()
-      return { error: `Limite de ${MAX_WEIGHTED_CANDIDATES} candidats réglés pour cette offre : revenez aux critères de l’offre pour un autre candidat.` }
+      return { error: `Limite de ${MAX_WEIGHTED_CANDIDATES} candidats réglés pour cette offre : retirez d’abord les critères personnalisés d’un autre candidat.` }
     }
   } catch (e) {
     await slot?.release()

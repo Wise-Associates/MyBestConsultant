@@ -234,14 +234,14 @@ interface DrawerProps {
   onChange: (next: OfferCriteriaSet) => void
   /** D'où viennent les critères (pastille ; « Proposés par l'IA », « Par défaut » : pas encore enregistrés). */
   source?: Source
-  /** Pastille libre (« Propres »…) quand `source` ne s'applique pas. */
+  /** Pastille libre (« Personnalisés »…) quand `source` ne s'applique pas. */
   badge?: string
   /** Pourquoi l'IA n'a pas proposé les critères ; vide sinon. */
   notice?: string
   /** Enregistre les critères ; `message` remplace `savedText`. Absent : pas de bouton. */
   save?: (criteria: OfferCriteriaSet) => Promise<SaveResult>
   savedText?: string
-  /** « Revenir aux critères de l'offre » (critères propres) : libellé, critères montrés ensuite et action. */
+  /** « Revenir aux critères généraux » (critères propres) : libellé, critères montrés ensuite et action. */
   reset?: { label: string; to: OfferCriteriaSet; run: () => Promise<SaveResult> }
   /** Assistant des critères (ADR 0062) ; absent : pas d'assistant, les critères prennent toute la largeur. */
   revise?: (input: RevisionRequest) => Promise<RevisionResult>
