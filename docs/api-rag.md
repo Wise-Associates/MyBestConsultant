@@ -19,6 +19,28 @@ données de toutes les organisations. C'est à l'appelant de ne montrer à une o
 `limite` : 1 à 100 documents par page, 50 par défaut. `curseur` : le `nextCursor` de la réponse précédente.
 Une page peut être incomplète, ou même vide, avant la fin : **suivre `nextCursor` jusqu'à `null`**.
 
+## Identifiants et adresses
+
+- **`id`** : l'identifiant du document dans MyBestConsultant. Pour un CV, celui du profil du candidat ou du CV du vivier,
+  selon `kind` ; il ne change pas quand le CV est remplacé. Depuis le 23/12/2026 (`formatVersion` 3 des CV) : avant,
+  c'était « cv » suivi de 32 caractères. **Tous les CV ont donc changé d'identifiant : réindexer les CV en entier**, en
+  levant pour ce seul passage la protection du lecteur contre les suppressions massives (ADR 0069, addendum du 2026-12-23).
+- **`hash`** : l'empreinte du contenu. Quand elle change, relire le document. Ce n'est pas un identifiant.
+- **`url`** : l'adresse à montrer à l'utilisateur pour ouvrir l'original.
+
+| Route | `url` ouvre | Qui peut l'ouvrir |
+|---|---|---|
+| `cvs` | le fichier du CV (`/cv/candidate/<id>`, `/cv/vivier/<id>`) ; `null` si le profil n'a pas de fichier | connecté à MyBestConsultant : tout recruteur pour un candidat de la base, les recruteurs de l'organisation pour un CV de vivier |
+| `appels-offres` | la page de l'appel d'offres dans MyBestConsultant | connecté : les recruteurs de l'organisation ; l'admin pour ceux de la plateforme |
+| `offres` | la page publique de l'offre | tout le monde |
+
+- **`sourceUrl`** (appels d'offres) : l'annonce ou l'avis d'origine, sur le site du client ou du diffuseur ; `null` si
+  l'e-mail n'en cite pas, ou si l'adresse contient une coordonnée, le nom d'une personne ou un accès (`token=`, `key=`…).
+  `url` mène alors à la page de l'appel d'offres, qui montre le lien.
+- Une personne non connectée passe par la page de connexion, puis arrive sur l'original (connexion par e-mail et mot de
+  passe ; après une connexion Google ou LinkedIn, elle arrive sur son tableau de bord et doit rouvrir le lien).
+- **`url` ne sert pas à lire les fichiers par programme** : le jeton de l'API n'ouvre aucune de ces pages.
+
 ## Filtrer
 
 Le nom d'un filtre est le chemin du champ dans la réponse. Sans filtre, rien ne change.
@@ -72,7 +94,7 @@ Une demande avec un champ inconnu répond 400 et donne la liste à jour.
 
 | Type | Champs |
 |---|---|
-| Identifiant | `id`, `hash`, `metadata.organisationId`, `chunks.id`, `chunks.hash` |
+| Identifiant | `id`, `url`, `hash`, `metadata.organisationId`, `chunks.id`, `chunks.hash` |
 | Texte | `kind` (`candidate`, `vivier`), `metadata.roles`, `metadata.jobFamily`, `metadata.jobFamilyLabel`, `metadata.seniority` (`junior`, `confirme`, `senior`, `expert`), `metadata.sectors.key`, `metadata.sectors.label`, `metadata.clients`, `metadata.certifications`, `metadata.languages.name`, `metadata.languages.level`, `metadata.educationLevel`, `metadata.city`, `metadata.country`, `metadata.availability` |
 | Compétence | `metadata.skills.label`, `metadata.skills.key` |
 | Nombre | `metadata.yearsOfExperience`, `metadata.dailyRate`, `metadata.experienceCount`, `metadata.skills.months` |
@@ -86,7 +108,7 @@ Une demande avec un champ inconnu répond 400 et donne la liste à jour.
 
 | Type | Champs |
 |---|---|
-| Identifiant | `id`, `hash`, `organisationId`, `jobId`, `chunks.id`, `chunks.hash` |
+| Identifiant | `id`, `url`, `sourceUrl`, `hash`, `organisationId`, `jobId`, `chunks.id`, `chunks.hash` |
 | Texte | `kind`, `status` (`to_review`, `published`, `ignored`), `deadline` (texte d'origine), `metadata.title`, `metadata.client`, `metadata.citedClients`, `metadata.location`, `metadata.contractType`, `metadata.remote`, `metadata.engagement`, `metadata.duration`, `metadata.startDate` (texte libre), `metadata.experience`, `metadata.channel`, `metadata.criteria.alternativeTitles`, `metadata.criteria.criteria.name`, `metadata.criteria.criteria.labels.label` |
 | Compétence | `metadata.skills`, `metadata.technologies` |
 | Nombre | `metadata.amount`, `metadata.criteria.criteria.weight`, `metadata.criteria.criteria.labels.weight` |
@@ -98,7 +120,7 @@ Une demande avec un champ inconnu répond 400 et donne la liste à jour.
 
 | Type | Champs |
 |---|---|
-| Identifiant | `id`, `hash`, `organisationId`, `aoId`, `chunks.id`, `chunks.hash` |
+| Identifiant | `id`, `url`, `hash`, `organisationId`, `aoId`, `chunks.id`, `chunks.hash` |
 | Texte | `kind`, `metadata.title`, `metadata.company`, `metadata.location`, `metadata.contractType`, `metadata.remote` |
 | Compétence | `metadata.skills` |
 | Nombre | `metadata.amount` |

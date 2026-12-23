@@ -395,10 +395,14 @@ Core principles for production-quality frontend decisions on this project.
   CV que `limite`, suivre `nextCursor` jusqu'à null ; 409 : curseur dont le CV a été supprimé (recommencer) ; 503 / 500 :
   ne pas vider l'index (configuration, aucune classification, lecture impossible, plus de la moitié d'une page en
   anomalie). MBC ne calcule pas de vecteurs.
-- **Deux secrets** : `RAG_API_TOKEN` (donné au lecteur) et `RAG_ID_KEY` (gardé dans MBC : identifiants `ragDocumentId`,
-  HMAC, et curseurs chiffrés ; sans elle, l'identifiant d'une classification — empreinte sans clé de l'identifiant du
-  compte, visible des recruteurs — rendrait leur nom aux CV). Distincts l'un de l'autre et des autres secrets de
-  l'application (liste dans la route), sinon 503.
+- **Deux secrets** : `RAG_API_TOKEN` (donné au lecteur) et `RAG_ID_KEY` (gardé dans MBC : curseurs chiffrés). Distincts
+  l'un de l'autre et des autres secrets de l'application (liste dans `rag-auth.ts`), sinon 503.
+- **Identifiant et original** (addendum de l'ADR 0069, 2026-12-23, décision de l'utilisateur) : `id` = identifiant du CV
+  dans MBC (`users` ou `vivier_cvs`, selon `kind`), comme les AO et les offres ; un recruteur connecté peut donc retrouver
+  la personne. Chaque document des trois routes porte `url` (règles `src/lib/rag/rag-links.ts`, testées) : fichier du CV par
+  la page protégée `/cv/<kind>/<id>` (droits : `cvFileHref`, les mêmes que `/api/cv` et `/api/vivier-cv`), page de l'AO
+  dans MBC, page publique de l'offre ; un AO porte aussi `sourceUrl`, l'annonce d'origine (`originalAdUrl` : ni e-mail ni
+  nom de personne). Après connexion, retour au lien demandé (`authReturnPath`, `dashboard-routes.ts`).
 - **Périmètre** (`ragExclusion`, `src/lib/rag/cv-rag.ts`, testé ; choix de l'utilisateur) : candidats **inscrits par
   eux-mêmes** (compte de connexion du profil avec un mot de passe : `registeredCandidateIds`,
   `src/lib/rag/registered-candidates.ts` — un profil créé par « Ajouter dans le funnel » depuis le vivier d'une
@@ -406,14 +410,13 @@ Core principles for production-quality frontend decisions on this project.
   l'ADR 0069 ; avant : le vivier de la plateforme seulement), **les CV de tous les viviers** — plateforme et organisations
   clientes, vivier général et viviers des offres —, chacun avec **`metadata.organisationId`** (organisation lue sur le
   CV, « admin » pour la plateforme ; `null` pour un candidat de la base) : le lecteur ne montre le CV d'un vivier qu'à
-  son organisation (`RAG_FORMAT_VERSION` 2 ; le lecteur doit filtrer avant tout déploiement de ce périmètre). Écartés :
+  son organisation (depuis `RAG_FORMAT_VERSION` 2 ; le lecteur doit filtrer avant tout déploiement de ce périmètre). Écartés :
   CV du vivier sans organisation (`no_organisation`), CV sans aucun nom connu (`no_name` : rien ne serait retiré de ses
   textes), profils de chasseurs, classifications par les règles, faites pour un CV remplacé, vides, illisibles.
 - **Sans identité** : chaque chaîne renvoyée (textes et métadonnées) passe par le nettoyage de `buildCvRagDocument`
   (e-mails, téléphones, liens — y compris sans « http » —, nom connu de la personne). Tout nouveau champ renvoyé passe
-  par lui et par son test d'identité ; ne jamais y ajouter d'identifiant interne (compte, fichier, classification ;
-  seule exception, l'organisation d'un CV du vivier), nom, e-mail, téléphone, photo ni lien. Employeurs et clients
-  gardés.
+  par lui et par son test d'identité ; ne jamais y ajouter d'identifiant de fichier ou de classification, nom, e-mail,
+  téléphone, photo ni lien (seules exceptions : `id`, `url`, l'organisation d'un CV du vivier). Employeurs et clients gardés.
 - **Document** (`buildCvRagDocument`) : métadonnées de filtrage, un texte « profil » et un texte par expérience
   (expériences de `cvProfileJson`, périodes lues par `parsePeriod`, compétences par `skillKey` / `skillsInText`),
   empreintes par texte et par document. **Ne dépend que des données** : un poste en cours n'a pas de durée (le lecteur
@@ -430,8 +433,7 @@ Core principles for production-quality frontend decisions on this project.
   demandé en production. Production : un humain, après une sauvegarde, par lots (alertes des recherches enregistrées).
 - **Retrouver le CV d'un identifiant** (addendum de l'ADR 0069, 2026-12-17) : `/admin/cvtheque/rag` (« Identifiants
   RAG » de la CV Thèque de l'admin), admin seulement, 50 identifiants au plus : nom, origine et lien du CV d'un
-  candidat, en recalculant `ragDocumentId` sur les classifications (pas de table de correspondance ; `hash` est
-  l'empreinte du contenu, pas un identifiant). Règles `src/lib/rag/rag-id-lookup.ts` (testées). L'API RAG ne change pas.
+  candidat (`hash` est l'empreinte du contenu, pas un identifiant). Règles `src/lib/rag/rag-id-lookup.ts` (testées).
 - **Mise en place** : `RAG_API_TOKEN` et `RAG_ID_KEY` (fichier local, `/etc/mybestconsultant/app.env` sur le serveur),
   déploiement, puis `cv:profiles` (simulation, puis `--apply`). Aucune structure Appwrite à pousser.
 - **AO et offres** (ADR 0071) : `GET /api/rag/appels-offres` (AO de **toutes les organisations**, `organisationId` sur
@@ -454,7 +456,7 @@ Core principles for production-quality frontend decisions on this project.
 - **Expressions régulières sur du texte venu de l'extérieur** (revue de sécurité du 2026-12-09 : une offre de 65 535
   caractères figeait le serveur) : ancrées au début de leur suite (`(?<![\w.+-])[\w.+-]+@…`) ou bornées, jamais une
   répétition non ancrée suivie d'un caractère qui peut manquer ; tester sur un texte hostile de 65 000 caractères.
-- Tests : `src/lib/rag/cv-rag.test.ts`, `src/lib/rag/offer-rag.test.ts`, `src/lib/cv-profile-backfill.test.ts`.
+- Tests : `src/lib/rag/cv-rag.test.ts`, `src/lib/rag/offer-rag.test.ts`, `src/lib/rag/rag-links.test.ts`, `src/lib/cv-profile-backfill.test.ts`.
 
 ---
 

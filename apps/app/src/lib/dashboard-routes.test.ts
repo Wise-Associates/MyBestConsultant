@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { afterAuthPath, dashboardPathFor, offerReturnPath } from './dashboard-routes'
+import { afterAuthPath, afterSignUpPath, authReturnPath, dashboardPathFor, offerReturnPath } from './dashboard-routes'
 
 describe('tableau de bord d\'arrivée après connexion', () => {
   it('envoie chaque rôle vers son propre espace', () => {
@@ -34,6 +34,31 @@ describe('retour à l\'offre après connexion ou inscription', () => {
     for (const raw of ['//exemple.test/jobs/abc', 'https://exemple.test/jobs/abc', '/\exemple.test', '/jobs/abc/../../admin',
       '/jobs/abc?x=1', '/jobs/abc#x', '/jobs/', '/jobs/' + 'a'.repeat(37), ['/jobs/abc']]) {
       assert.equal(offerReturnPath(raw), null, String(raw))
+    }
+  })
+})
+
+describe('retour à un lien de l\'API RAG après connexion (CV, page d\'un AO)', () => {
+  const cv = '/cv/vivier/6a1b2c3d4e5f60718293'
+
+  it('ramène sur le CV ou l\'AO demandé', () => {
+    for (const path of [cv, '/cv/candidate/6a1b2c3d4e5f60718293', '/admin/candidats/6a1b2c3d4e5f60718293a4b5', '/recruiter/parametres/boites-ao/6a1b2c3d4e5f60718293a4b5']) {
+      assert.equal(afterAuthPath('recruiter', path), path)
+    }
+  })
+
+  it('l\'inscription n\'y ramène pas : seulement à une offre', () => {
+    assert.equal(offerReturnPath(cv), null)
+    assert.equal(afterSignUpPath('candidate', cv), '/candidate/dashboard')
+    assert.equal(afterSignUpPath('candidate', '/jobs/ao123'), '/jobs/ao123')
+    assert.equal(offerReturnPath('/admin/candidats/6a1b2c3d4e5f60718293a4b5'), null)
+  })
+
+  it('refuse toute autre adresse', () => {
+    for (const raw of [`//exemple.test${cv}`, `https://exemple.test${cv}`, `${cv}/x`, `${cv}?x=1`, '/cv/autre/6a1b2c3d4e5f60718293', '/cv/vivier/../../admin', '/cv/',
+      '/admin/candidats', '/admin/candidats/abc/../../llm-config', '/admin/candidats/abc?x=1', '/admin/tenants/abc',
+      '/recruiter/parametres/boites-ao/', '/recruiter/parametres/organisation', [cv]]) {
+      assert.equal(authReturnPath(raw), null, String(raw))
     }
   })
 })

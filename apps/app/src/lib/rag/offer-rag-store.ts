@@ -6,6 +6,7 @@ import { getAoSource, type AoSource } from '@/lib/ao/sources'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { listAllByValues } from '@mbc/core/appwrite/list-all'
+import { siteUrls } from '@mbc/core/site-zone'
 import { parseCriteriaSet, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { buildAoRagDocument, buildJobRagDocument, isPublicJob, type AoRagDocument, type JobRagDocument } from './offer-rag'
 import { readMatchingPage, type RagBatch, type RagFilter } from './rag-filter'
@@ -51,6 +52,7 @@ async function readAoBatch(cursor: string | null, limit: number): Promise<RagBat
   const sourceIds = [...new Set([...emails.values()].map(e => e.sourceId).filter(Boolean))]
   const sources = new Map<string, AoSource | null>(await Promise.all(sourceIds.map(async id => [id, await getAoSource(id)] as const)))
 
+  const urls = siteUrls()
   const documents: AoRagDocument[] = []
   const anomalies: string[] = []
   rows.forEach((row, i) => {
@@ -65,12 +67,12 @@ async function readAoBatch(cursor: string | null, limit: number): Promise<RagBat
       documents.push(buildAoRagDocument({
         offer,
         email,
-        details: detail ? { engagement: detail.engagement, technologies: detail.technologies, channel: detail.channel } : null,
+        details: detail ? { engagement: detail.engagement, technologies: detail.technologies, channel: detail.channel, sourceUrl: detail.sourceUrl } : null,
         criteria: more?.criteria ?? null,
         organisationId: source.tenantId,
         senderNames: [email.fromName, parseSender(email.origin)?.name ?? '', detail?.contact?.name ?? ''].filter(Boolean),
         updatedAt: latest(row.$updatedAt, email.updatedAt, more?.updatedAt ?? ''),
-      }))
+      }, urls))
     } catch (err) {
       throw new Error(`document de l'AO ${offer.$id} : ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
@@ -93,6 +95,7 @@ async function readJobBatch(cursor: string | null, limit: number, now: Date): Pr
     Query.equal('isActive', true), Query.limit(limit), Query.orderAsc('$id'),
     Query.select(['$id', '$createdAt', '$updatedAt', 'tenantId', 'title', 'description', 'skills', 'location', 'isActive', 'contractType', 'remote', 'salary', 'companyName', 'expiresAt']),
   ], cursor)
+  const urls = siteUrls()
   const documents = rows
     .filter(r => isPublicJob({ isActive: r.isActive === true, expiresAt: str(r.expiresAt) || null }, now))
     .map(r => buildJobRagDocument({
@@ -109,6 +112,6 @@ async function readJobBatch(cursor: string | null, limit: number, now: Date): Pr
       createdAt: r.$createdAt,
       updatedAt: r.$updatedAt,
       expiresAt: str(r.expiresAt) || undefined,
-    }))
+    }, urls))
   return { documents, nextId: rows.length === limit ? rows[rows.length - 1].$id : null }
 }

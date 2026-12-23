@@ -15,7 +15,7 @@ export function RagLookupForm() {
       <form action={action} className="flex flex-col gap-3 rounded-xl border border-admin-line bg-admin-panel p-4">
         <label htmlFor="rag-ids" className="text-[13px] font-semibold text-admin-fg">Identifiants RAG</label>
         <textarea id="rag-ids" name="ids" rows={6} required spellCheck={false} autoComplete="off"
-          placeholder={'cv6520512f5f88d539634c9b284bd6e2c9\ncv8fd76760f50a98a89d08c82dd543c3c9'}
+          placeholder={'6a1b2c3d4e5f60718293\n6a1b2c3d4e5f60718294'}
           className="w-full rounded-lg border border-admin-line-strong bg-admin-panel px-3 py-2 font-mono text-[13px] text-admin-fg placeholder:text-admin-fg-subtle focus-visible:outline-2 focus-visible:outline-admin-fg" />
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={pending} aria-busy={pending}
@@ -29,7 +29,7 @@ export function RagLookupForm() {
       {results.length > 0 && (
         <section aria-labelledby="rag-results" className="rounded-xl border border-admin-line bg-admin-panel overflow-hidden">
           <h2 id="rag-results" className="px-4 py-3 text-[13px] font-semibold text-admin-fg border-b border-admin-line">
-            {results.length - missing} CV retrouvés sur {results.length}{missing > 0 && ` · ${missing} introuvables (CV supprimé, ou identifiant d'une autre clé)`}
+            {results.length - missing} CV retrouvés sur {results.length}{missing > 0 && ` · ${missing} introuvables (CV supprimé, ou identifiant « cv… » d'avant le 23/12/2026)`}
           </h2>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">

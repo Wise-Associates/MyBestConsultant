@@ -69,3 +69,21 @@ revues indépendantes (sécurité, code) le même jour.
   dans « Saint-Martin »).
 - **Pas de changement de structure**, pas de nouvelle variable.
 - **Mise en place** : déployer (le jeton `RAG_API_TOKEN` de l'ADR 0069 suffit). **Retour arrière** : revenir sur le code.
+
+## Addendum du 2026-12-23 : adresses de l'original
+
+Demande de l'utilisateur : ouvrir l'original d'un résultat depuis le système de matching. Règles pures
+`src/lib/rag/rag-links.ts` (testées).
+
+- **AO**, `url` : page de l'AO dans MBC (`/admin/candidats/<id>` pour la plateforme, `/recruiter/parametres/boites-ao/<id>`
+  pour une organisation), qui demande une session de cette organisation. `sourceUrl` : annonce ou avis d'origine cité par
+  l'e-mail (`ao_offer_details.sourceUrl`, ADR 0031), ou `null`.
+- **Offres**, `url` : page publique sur www (`/jobs/<id>`).
+- **Seul lien renvoyé d'un AO** : les liens des textes restent masqués. `sourceUrl` est écartée (`originalAdUrl`, revue de
+  sécurité du jour) si elle n'est pas en http(s), porte un accès (`token=`, `key=`, `sig=`, session, mot de passe), un
+  e-mail, un téléphone, une page personnelle (LinkedIn, Calendly, WhatsApp) ou le nom complet d'un expéditeur ou de
+  l'interlocuteur. Dans le doute, `null` : le lien reste sur la page de l'AO dans MBC. Limites : un e-mail encodé
+  autrement (base64) dans un lien de suivi ou une personne que l'IA n'a pas relevée passent ; l'annonce, sur le site du
+  client, peut nommer quelqu'un.
+- Champs ajoutés sans changer de sens aux autres : `OFFER_RAG_FORMAT_VERSION` reste 1. L'empreinte de chaque document
+  change une fois (le lecteur relit les adresses), pas celle des textes : rien à revectoriser.

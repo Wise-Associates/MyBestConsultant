@@ -2,27 +2,32 @@ import { createCipheriv, createDecipheriv, createHash, createHmac } from 'node:c
 import { replaceNames, words } from '@/lib/ao/name-match'
 import { CLASSIFICATION_VERSION, EDUCATION_LEVELS, JOB_FAMILIES, LANGUAGE_LEVELS, SECTORS, type CvClassification } from '@/lib/cv-classification'
 import { cvTextForScoring } from '@/lib/match-scoring'
+import type { ZoneUrls } from '@mbc/core/zones'
 import type { RagFields } from './rag-filter'
+import { cvLinkUrl } from './rag-links'
 
 // CV exposés à un système de matching par recherche sémantique (RAG), ADR 0069 : règles pures, testées dans
 // cv-rag.test.ts. Un document par CV = la classification (ADR 0044) jointe aux expériences du profil extrait du CV
 // (`cvProfileJson`), découpé en textes prêts à être vectorisés (un profil, une expérience par texte). Décisions de
-// l'utilisateur du 2026-12-09 : aucune identité (ni nom, ni e-mail, ni téléphone, ni lien, ni identifiant interne),
-// employeurs et clients gardés ; les vecteurs sont calculés par le système qui lit l'API. Périmètre élargi le 2026-12-11
+// l'utilisateur du 2026-12-09 : aucune identité (ni nom, ni e-mail, ni téléphone, ni lien), employeurs et clients gardés ; les vecteurs sont calculés par le système qui lit l'API. Périmètre élargi le 2026-12-11
 // (avant : base candidats et vivier de la plateforme) : base candidats et **tous les viviers**, chaque CV du vivier avec
-// son organisation (`organisationId`), pour que le lecteur ne montre à une organisation que les siens.
+// son organisation (`organisationId`), pour que le lecteur ne montre à une organisation que les siens. Depuis le
+// 2026-12-23, `id` est l'identifiant du CV dans MBC, et `url` ouvre son fichier à qui en a le droit (rag-links.ts).
 
 /**
  * Version du format renvoyé : à changer quand un champ change de sens ou disparaît (le lecteur réindexe tout). 2 depuis
- * le 2026-12-11 : un CV `vivier` n'est plus forcément celui de la plateforme, il est réservé à son `organisationId`.
+ * le 2026-12-11 : un CV `vivier` n'est plus forcément celui de la plateforme, il est réservé à son `organisationId`. 3
+ * depuis le 2026-12-23 : `id` est l'identifiant du CV dans MBC (avant : « cv » et 32 caractères dérivés d'une clé).
  */
-export const RAG_FORMAT_VERSION = 2
+export const RAG_FORMAT_VERSION = 3
 
 export type RagKind = 'candidate' | 'vivier'
 
 export interface RagSource {
-  /** Identifiant de la classification (« cl… ») : interne, jamais renvoyé tel quel (ragDocumentId). */
+  /** Identifiant de la classification (« cl… ») : interne, jamais renvoyé. */
   id: string
+  /** Identifiant du CV dans MBC : profil du candidat (`users`) ou CV du vivier (`vivier_cvs`). Renvoyé (`id`). */
+  sourceId: string
   kind: RagKind
   model: string
   /** Version du CV pour laquelle la classification a été faite. */
@@ -44,6 +49,8 @@ export interface RagSource {
     registered: boolean
     /** Organisation du CV du vivier (« admin » : la plateforme) ; vide pour un candidat. */
     tenantId: string
+    /** Fichier du CV enregistré ; faux pour un profil sans fichier (pas de lien à donner). */
+    hasFile: boolean
     optedOut: boolean
     /** Candidat : null = non renseigné (en recherche, comme la CV Thèque). Sans objet pour un CV du vivier. */
     openToWork: boolean | null
@@ -89,18 +96,13 @@ export function ragExclusion(s: RagSource): RagExclusion | null {
   return null
 }
 
-// ─── Identifiants et curseur ───────────────────────────────────────────────────────────────────────────────────────
+// ─── Curseur ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// L'identifiant d'une classification est une empreinte sans clé de l'identifiant du compte, que tout recruteur voit dans
-// les adresses des fiches : renvoyé tel quel, il permettrait de rendre son nom à chaque CV « anonyme » (revue de sécurité
-// du 2026-12-09). Identifiants et curseur sont donc dérivés d'une clé propre à MBC (`RAG_ID_KEY`), que le lecteur n'a pas.
+// Le curseur désigne une classification (« cl… »), identifiant interne que l'API ne montre pas : chiffré avec une clé
+// propre à MBC (`RAG_ID_KEY`). L'identifiant d'un CV, lui, est depuis le 2026-12-23 celui de son document dans MBC, comme
+// pour les AO et les offres (décision de l'utilisateur, addendum de l'ADR 0069 ; avant : dérivé de cette clé).
 
 const subKey = (secret: string, purpose: string) => createHmac('sha256', secret).update(`mbc-rag:${purpose}`).digest()
-
-/** Identifiant exposé d'un CV : stable tant que la clé ne change pas ; MBC seul peut le relier à la classification. */
-export function ragDocumentId(classificationId: string, secret: string): string {
-  return `cv${createHmac('sha256', subKey(secret, 'ids')).update(classificationId).digest('hex').slice(0, 32)}`
-}
 
 const CLASSIFICATION_ID = /^cl[0-9a-f]{34}$/
 
@@ -306,9 +308,12 @@ export interface CvRagChunk {
 }
 
 export interface CvRagDocument {
+  /** Identifiant du CV dans MBC (selon `kind` : profil du candidat ou CV du vivier) ; le même quand le CV est remplacé. */
   id: string
   kind: RagKind
   updatedAt: string
+  /** Lien protégé vers le fichier du CV (session MBC et droits vérifiés à l'ouverture) ; null sans fichier. */
+  url: string | null
   /** Empreinte du document entier (métadonnées comprises) : quand elle change, relire ses métadonnées et ses textes. */
   hash: string
   metadata: {
@@ -345,7 +350,7 @@ export interface CvRagDocument {
  * ajouté au document s'ajoute ici : rag-filter.test.ts échoue sinon.
  */
 export const CV_RAG_FIELDS: RagFields = {
-  id: 'id', kind: 'text', updatedAt: 'date', hash: 'id',
+  id: 'id', kind: 'text', updatedAt: 'date', url: 'id', hash: 'id',
   'metadata.roles': 'text', 'metadata.jobFamily': 'text', 'metadata.jobFamilyLabel': 'text', 'metadata.seniority': 'text',
   'metadata.yearsOfExperience': 'number', 'metadata.sectors.key': 'text', 'metadata.sectors.label': 'text',
   'metadata.skills.label': 'skill', 'metadata.skills.key': 'skill', 'metadata.skills.months': 'number',
@@ -429,10 +434,11 @@ function rankOf(dateLabel: string): number {
  * ne dépend que des données : la durée d'un poste en cours n'y figure pas (elle changerait chaque mois, et avec elle les
  * empreintes) ; le lecteur la calcule depuis le début (`start`, `ongoingSince`).
  */
-export function buildCvRagDocument(s: RagSource, { secret, now }: { secret: string; now: Date }): CvRagDocument {
+export function buildCvRagDocument(s: RagSource, { now, urls }: { now: Date; urls: ZoneUrls }): CvRagDocument {
   if (!s.classification || !s.source) throw new Error('buildCvRagDocument : CV non exposable (voir ragExclusion)')
   const c = s.classification
-  const id = ragDocumentId(s.id, secret)
+  const id = s.sourceId
+  const url = s.source.hasFile ? cvLinkUrl(s.kind, id, urls) : null
   const longNames = namesToRemove(s.source.names, 4)
   const shortNames = namesToRemove(s.source.names, 2)
   // E-mails, téléphones et liens masqués, puis les noms connus : rien qui désigne la personne.
@@ -529,7 +535,8 @@ export function buildCvRagDocument(s: RagSource, { secret, now }: { secret: stri
     id,
     kind: s.kind,
     updatedAt: s.updatedAt,
-    hash: hashOf({ v: RAG_FORMAT_VERSION, metadata, chunks: chunks.map(x => [x.id, x.hash]) }),
+    url,
+    hash: hashOf({ v: RAG_FORMAT_VERSION, url, metadata, chunks: chunks.map(x => [x.id, x.hash]) }),
     metadata,
     chunks,
   }

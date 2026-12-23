@@ -7,6 +7,7 @@ import { RAG_FILTER_BATCHES, matchesRagFilters, parseRagFilters, readMatchingPag
 
 const cvSource = (over: Partial<NonNullable<RagSource['source']>> = {}): RagSource => ({
   id: 'cl' + 'a'.repeat(34),
+  sourceId: '6a1b2c3d4e5f60718293',
   kind: 'vivier',
   model: 'gpt-4o-mini',
   storedSourceKey: 'f:file1',
@@ -18,7 +19,7 @@ const cvSource = (over: Partial<NonNullable<RagSource['source']>> = {}): RagSour
     dailyRate: null, availability: 'immédiate', educationLevel: 'bac+5', certifications: [], summary: 'Pilote des programmes agiles.',
   },
   source: {
-    registered: true, tenantId: 'org1', optedOut: false, openToWork: null, currentSourceKey: 'f:file1', names: ['Camille Martinez'],
+    registered: true, hasFile: true, tenantId: 'org1', optedOut: false, openToWork: null, currentSourceKey: 'f:file1', names: ['Camille Martinez'],
     profileJson: JSON.stringify({ experiences: [
       { title: 'Chef de projet', company: 'Banque Exemple', period: 'Depuis mars 2023', missions: ['Pilotage sous Jira et Python'] },
       { title: 'Développeuse', company: 'Assurance Modèle', period: '01/2019 - 12/2021', missions: ['Développement Java', 'Rapports Power BI'] },
@@ -27,7 +28,8 @@ const cvSource = (over: Partial<NonNullable<RagSource['source']>> = {}): RagSour
     ...over,
   },
 })
-const CV = buildCvRagDocument(cvSource(), { secret: 'clé-de-test-des-identifiants-rag-assez-longue', now: new Date('2026-12-09T10:00:00Z') })
+const URLS = { web: 'https://www.example.test', app: 'https://app.example.test' }
+const CV = buildCvRagDocument(cvSource(), { now: new Date('2026-12-09T10:00:00Z'), urls: URLS })
 
 const AO = buildAoRagDocument({
   offer: {
@@ -36,7 +38,7 @@ const AO = buildAoRagDocument({
     remote: 'hybrid', salary: 700, skills: ['Python'], description: '### Missions\n- Piloter la migration', duration: '12 mois', startDate: 'ASAP', experience: '8 ans',
   } as AoOffer,
   email: { receivedAt: '2026-11-20T07:59:00.000Z', deadline: '27/11/2026', citedClients: ['Groupe Exemple'] },
-  details: { engagement: 'assistance', technologies: ['Snowflake'], channel: 'email' },
+  details: { engagement: 'assistance', technologies: ['Snowflake'], channel: 'email', sourceUrl: 'https://www.exemple.fr/offres/123' },
   criteria: {
     version: 1, alternativeTitles: ['Data project manager'],
     criteria: [
@@ -45,13 +47,13 @@ const AO = buildAoRagDocument({
     ],
   },
   organisationId: 'org1', senderNames: ['Jeanne Durand'], updatedAt: '2026-11-21T00:00:00.000Z',
-})
+}, URLS)
 
 const JOB = buildJobRagDocument({
   $id: 'ao6a1b2c3d4e5f60718293a4b5', tenantId: 'admin', title: 'Chef de projet data', description: '### Missions\n- Piloter la migration',
   skills: ['Python'], location: 'Paris', contractType: 'freelance', remote: 'hybrid', salary: 700, companyName: 'Grand groupe bancaire',
   createdAt: '2026-11-22T00:00:00.000Z', updatedAt: '2026-11-23T00:00:00.000Z', expiresAt: '2027-01-22T00:00:00.000Z',
-})
+}, URLS)
 
 /** Chemins de toutes les valeurs d'un document, listes traversées (« metadata.skills.key »). */
 function leafPaths(node: unknown, path = ''): string[] {
@@ -194,7 +196,7 @@ describe('matchesRagFilters', () => {
   })
 
   it('cherche dans le document déjà nettoyé : le nom retiré n\'est pas retrouvé', () => {
-    const doc = buildCvRagDocument(cvSource({ names: ['Camille Pilote'] }), { secret: 'clé-de-test-des-identifiants-rag-assez-longue', now: new Date('2026-12-09T10:00:00Z') })
+    const doc = buildCvRagDocument(cvSource({ names: ['Camille Pilote'] }), { now: new Date('2026-12-09T10:00:00Z'), urls: URLS })
     assert.equal(cv('chunks.text__contains=pilote'), true)
     assert.equal(matchesRagFilters(doc, filtersOf('chunks.text__contains=pilote')), false)
   })

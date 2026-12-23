@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { hasBearerSecret } from '@/lib/cron-auth'
 
 // Accès aux routes /api/rag/* (ADR 0069, 0071) : un seul jeton, `RAG_API_TOKEN`, donné au système de matching RAG de
-// Wise Associates. Les CV demandent en plus `RAG_ID_KEY` (identifiants et curseurs opaques), gardée dans MBC.
+// Wise Associates. Les CV demandent en plus `RAG_ID_KEY` (curseurs chiffrés), gardée dans MBC.
 
 export const RAG_NO_STORE = { 'Cache-Control': 'no-store' }
 const MIN_SECRET = 32

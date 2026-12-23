@@ -2,14 +2,16 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLASSIFICATION_VERSION, type CvClassification } from '../cv-classification'
 import {
-  buildCvRagDocument, decodeRagCursor, encodeRagCursor, parsePeriod, parseRagPageParams, ragDocumentId, ragExclusion,
+  buildCvRagDocument, decodeRagCursor, encodeRagCursor, parsePeriod, parseRagPageParams, ragExclusion,
   readClassification, skillKey, skillsInText, type RagSource,
 } from './cv-rag'
 
 const NOW = new Date('2026-12-09T10:00:00Z')
 const SECRET = 'clé-de-test-des-identifiants-rag-assez-longue'
-const OPTIONS = { secret: SECRET, now: NOW }
+const URLS = { web: 'https://www.example.test', app: 'https://app.example.test' }
+const OPTIONS = { now: NOW, urls: URLS }
 const CL_ID = 'cl' + 'a'.repeat(34)
+const CV_ID = '6a1b2c3d4e5f60718293'
 
 const CLASSIFICATION: CvClassification = {
   version: 1,
@@ -41,6 +43,7 @@ const PROFILE = JSON.stringify({
 function source(overrides: Partial<RagSource> = {}, sourceOverrides: Partial<NonNullable<RagSource['source']>> = {}): RagSource {
   return {
     id: CL_ID,
+    sourceId: CV_ID,
     kind: 'candidate',
     model: 'gpt-4o-mini',
     storedSourceKey: 'f:file1',
@@ -48,7 +51,7 @@ function source(overrides: Partial<RagSource> = {}, sourceOverrides: Partial<Non
     updatedAt: '2026-12-01T00:00:00.000Z',
     source: {
       role: 'candidate', registered: true, tenantId: '', optedOut: false, openToWork: null, currentSourceKey: 'f:file1',
-      profileJson: PROFILE, names: ['Camille Martinez'], ...sourceOverrides,
+      hasFile: true, profileJson: PROFILE, names: ['Camille Martinez'], ...sourceOverrides,
     },
     ...overrides,
   }
@@ -102,15 +105,7 @@ describe('ragExclusion', () => {
   })
 })
 
-describe('identifiants et curseur', () => {
-  it('n\'expose jamais l\'identifiant de la classification, mais un identifiant stable dérivé de la clé', () => {
-    const id = ragDocumentId(CL_ID, SECRET)
-    assert.match(id, /^cv[0-9a-f]{32}$/)
-    assert.notEqual(id, CL_ID)
-    assert.equal(ragDocumentId(CL_ID, SECRET), id)
-    assert.notEqual(ragDocumentId(CL_ID, 'une-autre-clé-assez-longue-pour-le-test'), id)
-  })
-
+describe('curseur', () => {
   it('rend la classification d\'un curseur, refuse un curseur modifié ou d\'une autre clé', () => {
     const token = encodeRagCursor(CL_ID, SECRET)
     assert.equal(decodeRagCursor(token, SECRET), CL_ID)
@@ -217,7 +212,7 @@ describe('readClassification', () => {
 describe('buildCvRagDocument', () => {
   const doc = buildCvRagDocument(source(), OPTIONS)
 
-  it('ne contient ni nom, ni e-mail, ni téléphone, ni identifiant interne', () => {
+  it('ne contient ni nom, ni e-mail, ni téléphone, ni identifiant de classification', () => {
     const all = JSON.stringify(doc)
     assert.doesNotMatch(all, /Martinez/i)
     assert.doesNotMatch(all, /Camille/i)
@@ -225,7 +220,6 @@ describe('buildCvRagDocument', () => {
     assert.doesNotMatch(all, /06 12 34 56 78|0612345678/)
     assert.doesNotMatch(all, new RegExp(CL_ID))
     assert.match(all, /\[nom\] Conseil/)
-    assert.equal(doc.id, ragDocumentId(CL_ID, SECRET))
   })
 
   it('nettoie aussi les champs de la classification : certifications, compétences, langues, ville', () => {
@@ -284,7 +278,7 @@ describe('buildCvRagDocument', () => {
   it('ne dépend pas de la date du jour : un poste en cours n\'a pas de durée, seulement son début', () => {
     const current = source({}, { profileJson: JSON.stringify({ experiences: [{ title: 'Chef de projet', company: 'Banque Exemple', period: 'Depuis mars 2024', missions: ['Pilotage sous Jira'] }] }) })
     const now = buildCvRagDocument(current, OPTIONS)
-    const later = buildCvRagDocument(current, { secret: SECRET, now: new Date('2027-06-09T10:00:00Z') })
+    const later = buildCvRagDocument(current, { ...OPTIONS, now: new Date('2027-06-09T10:00:00Z') })
     assert.deepEqual(later, now)
     assert.match(now.chunks[1].text, /\(Depuis mars 2024, en cours\)/)
     assert.equal(now.chunks[1].metadata.months, null)
@@ -299,6 +293,21 @@ describe('buildCvRagDocument', () => {
     assert.notEqual(changed.hash, doc.hash)
     assert.notEqual(changed.chunks[0].hash, doc.chunks[0].hash)
     assert.equal(changed.chunks[1].hash, doc.chunks[1].hash)
+  })
+
+  it('porte l\'identifiant du CV dans MBC, comme les AO et les offres, le même quand le CV est remplacé', () => {
+    assert.equal(doc.id, CV_ID)
+    assert.equal(buildCvRagDocument(source({ storedSourceKey: 'f:file2' }, { currentSourceKey: 'f:file2' }), OPTIONS).id, CV_ID)
+  })
+
+  it('donne le lien protégé du CV d\'origine ; null sans fichier', () => {
+    assert.equal(doc.url, `https://app.example.test/cv/candidate/${CV_ID}`)
+    assert.equal(buildCvRagDocument(vivier('org1'), OPTIONS).url, `https://app.example.test/cv/vivier/${CV_ID}`)
+    const noFile = buildCvRagDocument(source({}, { hasFile: false }), OPTIONS)
+    assert.equal(noFile.url, null)
+    // Le lecteur relit les métadonnées, sans revectoriser les textes.
+    assert.notEqual(noFile.hash, doc.hash)
+    assert.deepEqual(noFile.chunks, doc.chunks)
   })
 
   it('se contente de la classification quand le CV n\'a pas d\'expériences lues', () => {

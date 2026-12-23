@@ -7,7 +7,7 @@ const urls: ZoneUrls = { web: 'https://www.example.test', app: 'https://app.exam
 describe('zoneOfPath : application qui sert une adresse', () => {
   it('espaces connectés, connexion, API et liens des e-mails : app', () => {
     for (const path of ['/login', '/register', '/recruiter', '/recruiter/vivier', '/admin/candidats/abc', '/api/cron/x',
-      '/interview/abc', '/repondre/xyz', '/desabonnement/t', '/verify-email/confirm', '/reset-password', '/rejoindre/abc']) {
+      '/interview/abc', '/repondre/xyz', '/desabonnement/t', '/cv/jeton', '/verify-email/confirm', '/reset-password', '/rejoindre/abc']) {
       assert.equal(zoneOfPath(path), 'app', path)
     }
   })
