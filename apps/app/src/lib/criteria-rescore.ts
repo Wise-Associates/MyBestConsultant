@@ -157,19 +157,19 @@ export interface JudgeOutcome {
 
 /**
  * Juge les candidats de l'offre pour les libellés de `set` (critères propres d'un recruteur), JUDGE_MAX au plus, ceux
- * déjà jugés passés ; `only` : ces candidats seulement (critères propres d'un candidat). `beforeAi` (place du quota) n'est
+ * déjà jugés passés (`again` : rejugés) ; `only` : ces candidats seulement (critères propres d'un candidat). `beforeAi` (place du quota) n'est
  * appelé que s'il reste quelqu'un à juger ; son refus arrête tout. Une erreur d'un CV est comptée, jamais bloquante pour
  * les autres.
  */
 export async function judgeOnCriteria(
-  jobId: string, set: OfferCriteriaSet, scope: { tenantId: string; only?: string[] }, beforeAi?: () => Promise<string | null>,
+  jobId: string, set: OfferCriteriaSet, scope: { tenantId: string; only?: string[]; again?: boolean }, beforeAi?: () => Promise<string | null>,
 ): Promise<JudgeOutcome> {
   if (!isCriteriaJudgementsConfigured()) return { judged: 0, failed: 0, remaining: 0 }
   const offer = await offerOf(jobId, scope.tenantId)
   if (!offer) return { judged: 0, failed: 0, remaining: 0 }
   const fingerprint = criteriaFingerprint(set)
   const [done, all] = await Promise.all([loadJudgements(jobId, [fingerprint]), candidatesOf(jobId, scope.tenantId)])
-  const todo = all.filter(c => !done.has(judgementKey(fingerprint, c.key)) && (!scope.only || scope.only.includes(c.key)))
+  const todo = all.filter(c => (scope.again || !done.has(judgementKey(fingerprint, c.key))) && (!scope.only || scope.only.includes(c.key)))
   const batch = todo.slice(0, JUDGE_MAX)
   if (batch.length === 0) return { judged: 0, failed: 0, remaining: 0 }
   const refused = beforeAi ? await beforeAi() : null

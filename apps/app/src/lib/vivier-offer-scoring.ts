@@ -40,6 +40,8 @@ export interface VivierPassOptions {
   tenantId: string
   /** Place du quota prise avant l'appel d'IA de chaque CV (vivier-matching-quota.ts) ; un refus arrête le passage. */
   takeSlot: () => Promise<VivierSlotRefusal | null>
+  /** Ce CV seulement, même déjà noté (« Relever les passages du CV », ADR 0085) ; absent : ceux qui restent à noter. */
+  only?: string
   now?: Date
 }
 
@@ -124,9 +126,20 @@ async function generalVivierToScore(job: Models.Document, criteria: OfferCriteri
   return picked
 }
 
+/** Le CV demandé (`only`) : de l'organisation, du vivier de l'offre ou du vivier général, au profil créé. */
+async function chosenToScore(jobId: string, cvId: string, opts: VivierPassOptions): Promise<ToScore[]> {
+  const { documents } = await createAdminClient().databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
+    Query.equal('$id', cvId), ...ownerQueries(opts), Query.select(FIELDS), Query.limit(1),
+  ])
+  return documents.flatMap(doc => {
+    const profile = readyProfile(doc)
+    return profile && (!doc.jobId || doc.jobId === jobId) ? [{ doc, profile, general: !doc.jobId }] : []
+  })
+}
+
 /**
- * Note pour l'offre `jobId` les CV des viviers qui ne le sont pas encore (VIVIER_PASS_MAX au plus), enregistre leurs
- * scores et rend compte. Ne lève pas pour un CV (compté dans `failed`) ; lève si l'offre ou les viviers sont illisibles.
+ * Note pour l'offre `jobId` les CV des viviers qui ne le sont pas encore (VIVIER_PASS_MAX au plus), ou le seul CV
+ * `opts.only`, enregistre leurs scores et rend compte. Ne lève pas pour un CV (compté dans `failed`) ; lève si l'offre ou les viviers sont illisibles.
  */
 export async function scoreViviersForJob(jobId: string, opts: VivierPassOptions): Promise<VivierPassResult> {
   const now = opts.now ?? new Date()
@@ -150,9 +163,12 @@ export async function scoreViviersForJob(jobId: string, opts: VivierPassOptions)
 
   const criteria = await loadOfferCriteria(jobId)
   const fingerprint = criteria ? criteriaFingerprint(criteria) : null
-  const offerVivier = await offerVivierToScore(jobId, opts, fingerprint, now)
-  const general = await generalVivierToScore(job, criteria, opts, VIVIER_PASS_MAX - offerVivier.length, now)
-  const todo = [...offerVivier, ...general]
+  let todo: ToScore[]
+  if (opts.only) todo = await chosenToScore(jobId, opts.only, opts)
+  else {
+    const offerVivier = await offerVivierToScore(jobId, opts, fingerprint, now)
+    todo = [...offerVivier, ...await generalVivierToScore(job, criteria, opts, VIVIER_PASS_MAX - offerVivier.length, now)]
+  }
   if (todo.length === 0) return result
 
   // Même notation que la base candidats et le vivier de l'offre à l'import (ADR 0029, critères de l'offre : ADR 0061).

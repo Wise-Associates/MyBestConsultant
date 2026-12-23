@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { Check, ChevronLeft, FileText, Minus, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronLeft, FileText, Loader2, Minus, RotateCcw, X } from 'lucide-react'
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import type { CvTextResponse } from '@/app/api/recruiter/matching/[jobId]/cv/route'
 import type { PassagesResponse } from '@/app/api/recruiter/matching/[jobId]/passages/route'
@@ -134,24 +134,45 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
 const NO_PASSAGES: Record<JobMatchResult['source'], string> = {
   pool: 'Passages du CV pas encore relevés pour ce score. Ils s’ajoutent quand l’IA note de nouveau ce candidat : « Rafraîchir » le fait pour 120 candidats de la base au plus, sur les critères de l’offre.',
   application: 'Passages du CV pas encore relevés pour ce score. Ils s’ajoutent quand l’IA note de nouveau cette candidature : « Relancer le matching ».',
-  vivier: 'Passages du CV non disponibles : ce CV a été noté avant l’ajout de cette fonction, ou son score à l’import était inférieur à 65.',
+  vivier: 'Passages du CV pas encore relevés pour ce score.',
+}
+
+/** Adresse des passages d'un score affiché : GET les lit, POST fait noter de nouveau un CV de vivier (ADR 0085). */
+export const passagesUrl = (jobId: string, match: Pick<JobMatchResult, 'source' | 'id' | 'candidateId' | 'reason'>) =>
+  `/api/recruiter/matching/${encodeURIComponent(jobId)}/passages?candidat=${encodeURIComponent(candidateWeightsKey(match))}&base=${evidenceBasis(match.reason, match.source)}`
+
+/** Demande de relecture d'un CV de vivier déjà noté, que « Rafraîchir » ne renote pas. */
+export interface Reread { running: boolean; /** « Rafraîchir » en cours : ses résultats remplaceraient ceux-ci. */ blocked: boolean; start: () => void }
+
+function RereadButton({ running, blocked, start }: Reread) {
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <button type="button" onClick={start} disabled={running || blocked}
+        className={`min-h-11 sm:min-h-10 px-3.5 rounded-[10px] inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 disabled:cursor-default ${focusRing}`}
+        style={{ ...strong, background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+        {running ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+        {running ? 'Relecture du CV en cours…' : 'Relever les passages du CV'}
+      </button>
+      <p className="text-xs leading-snug" style={muted}>
+        {blocked && !running ? 'Possible à la fin du recalcul en cours (« Rafraîchir »).' : 'L’IA relit ce CV et le note de nouveau : son score peut changer.'}
+      </p>
+    </div>
+  )
 }
 
 /**
  * Détail d'un score, critère par critère, avec les passages du CV quand ils sont enregistrés. `enabled` : fonction mise en
- * place sur la plateforme ; sinon le détail seul.
+ * place sur la plateforme ; sinon le détail seul. `reread` : proposé pour un score sans passages ; absent : pas possible.
  */
-export function ScoreExplanation({ jobId, match, breakdown, criteriaBreakdown, enabled }: {
-  jobId: string; match: JobMatchResult & { score: number }; breakdown: ScoreBreakdown | null; criteriaBreakdown: CriteriaBreakdown | null; enabled: boolean
+export function ScoreExplanation({ jobId, match, breakdown, criteriaBreakdown, enabled, reread }: {
+  jobId: string; match: JobMatchResult & { score: number }; breakdown: ScoreBreakdown | null; criteriaBreakdown: CriteriaBreakdown | null; enabled: boolean; reread?: Reread
 }) {
-  const base = `/api/recruiter/matching/${encodeURIComponent(jobId)}`
-  const candidate = encodeURIComponent(candidateWeightsKey(match))
-  const { state, retry } = useRoute<PassagesResponse>(enabled ? `${base}/passages?candidat=${candidate}&base=${evidenceBasis(match.reason, match.source)}` : null)
+  const { state, retry } = useRoute<PassagesResponse>(enabled ? passagesUrl(jobId, match) : null)
   /** Passage ouvert dans le CV ; '' : le CV sans passage choisi ; null : fermé. */
   const [passage, setPassage] = useState<string | null>(null)
   // Lu à la première ouverture, puis gardé : comparer plusieurs passages ne relit pas le fichier.
   const [cvAsked, setCvAsked] = useState(false)
-  const cv = useRoute<CvTextResponse>(cvAsked ? `${base}/cv?candidat=${candidate}` : null)
+  const cv = useRoute<CvTextResponse>(cvAsked ? `/api/recruiter/matching/${encodeURIComponent(jobId)}/cv?candidat=${encodeURIComponent(candidateWeightsKey(match))}` : null)
   const chosen = useRef<HTMLElement>(null)
   const show = (key: string) => {
     setCvAsked(true)
@@ -170,7 +191,12 @@ export function ScoreExplanation({ jobId, match, breakdown, criteriaBreakdown, e
     <div className="flex flex-col gap-3">
       {enabled && state.status === 'loading' && <p role="status" className="text-xs animate-pulse motion-reduce:animate-none" style={muted}>Lecture des passages du CV…</p>}
       {enabled && state.status === 'error' && <LoadError message={state.message} onRetry={retry} />}
-      {enabled && state.status === 'ready' && !evidence && <p className="text-xs" style={muted}>{NO_PASSAGES[match.source]}</p>}
+      {enabled && state.status === 'ready' && !evidence && (
+        <>
+          <p className="text-xs" style={muted}>{NO_PASSAGES[match.source]}</p>
+          {reread && <RereadButton {...reread} />}
+        </>
+      )}
       {evidence && replaced && <p className="text-xs" style={{ color: '#b45309' }}>Le CV a été remplacé depuis cette notation : ces passages viennent de l’ancien.</p>}
       {evidence && (
         <button type="button" onClick={() => show('')}

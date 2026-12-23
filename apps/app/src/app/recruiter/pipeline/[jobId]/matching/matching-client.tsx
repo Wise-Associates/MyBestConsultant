@@ -10,6 +10,7 @@ import {
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { LocalTime } from '@/components/shared/local-time'
 import { getMatchesAction, refreshPoolMatchingAction, refreshVivierMatchingAction, addToFunnelAction, runApplicationMatchingAction, setMatchReviewAction } from '../matching-actions'
+import type { RereadResponse } from '@/app/api/recruiter/matching/[jobId]/passages/route'
 import type { JobMatchResult } from '@/lib/matching-core'
 import {
   EMPTY_MATCHING_FILTERS, filterPeople, isFilteringMatches, matchingFiltersFromSearchParams, reviewOf, withMatchingFilters,
@@ -21,7 +22,7 @@ import { scoreBreakdown, type ScoreBreakdown } from '@/lib/score-breakdown'
 import { DEFAULT_WEIGHTS, candidateWeightsKey, mergeOverride, withOverride, type RecruiterWeights, type ScaleWeights, type WeightsOverride } from '@/lib/scoring-weights'
 import type { ActiveScale } from '@/lib/match-scoring'
 import { ScoringGuide } from './score-detail'
-import { ScoreExplanation } from './score-passages'
+import { ScoreExplanation, passagesUrl } from './score-passages'
 import { RecruitmentHeader, StepFooter, type OfferHeader } from '@/components/recruiter/recruitment-header'
 import { PERSON_SOURCE_LABEL, groupByPerson, matchProfileHref, rowToAdd, type MatchPerson, type PersonSource } from '@/lib/found-people'
 import type { RecruitmentProgress } from '@/lib/recruitment-steps'
@@ -45,6 +46,7 @@ const WORK_LABELS = {
   recalcul: ['Recalcul en cours…', 'Recalcul…'],
   renotation: ['Renotation en cours…', 'Renotation…'],
   mine: ['Notation sur vos critères…', 'Notation…'],
+  relecture: ['Relecture du CV…', 'Relecture…'],
 } as const
 type Work = keyof typeof WORK_LABELS
 
@@ -313,9 +315,43 @@ export function MatchingClient({
     else setJudgingOwn(startWatch(Date.now(), true))
   }
 
+  // « Relever les passages du CV » d'un CV de vivier (ADR 0085), par candidat (candidateWeightsKey). Suivi ici et non dans
+  // le détail, démonté quand on passe au candidat suivant. `runs` : relectures finies, pour relire les passages d'un score
+  // resté le même.
+  const [rereads, setRereads] = useState<Record<string, { running: boolean; runs: number; done?: string; problem?: string }>>({})
+  async function rereadCv(m: JobMatchResult) {
+    const key = candidateWeightsKey(m)
+    setRereads(all => ({ ...all, [key]: { running: true, runs: all[key]?.runs ?? 0 } }))
+    const end = (result: { done: string } | { problem: string }) => {
+      setRereads(all => ({ ...all, [key]: { running: false, runs: (all[key]?.runs ?? 0) + 1, ...result } }))
+      // Aussi sur la page : le détail se ferme si le nouveau score sort du filtre, ou montre déjà un autre candidat.
+      setFlash(`${m.name} : ${'done' in result ? result.done : result.problem}`)
+    }
+    let reply: RereadResponse
+    try {
+      const res = await fetch(passagesUrl(jobId, m), { method: 'POST' })
+      const body = await res.json().catch(() => null) as (RereadResponse & { error?: string }) | null
+      if (!res.ok || !body) return end({ problem: body?.error ?? 'Le CV n’a pas pu être relu pour le moment : réessayez dans quelques minutes.' })
+      reply = body
+    } catch (err) {
+      console.error('[passages] relecture d’un CV sans réponse', err)
+      return end({ problem: 'Connexion au serveur interrompue : rechargez la page dans une minute, la relecture a pu aboutir.' })
+    }
+    try {
+      const list = await getMatchesAction(jobId)
+      const score = list.find(x => candidateWeightsKey(x) === key)?.score
+      setMatches(list)
+      end(reply.problem ? { problem: reply.problem }
+        : { done: score === m.score ? 'CV relu par l’IA, score inchangé.' : `CV relu par l’IA, score passé de ${m.score} à ${score ?? '« non noté »'}.` })
+    } catch (err) {
+      console.error('[passages] liste non relue après la relecture d’un CV', err)
+      end({ problem: 'CV relu par l’IA ; rechargez la page pour voir son score et ses passages.' })
+    }
+  }
+
   /** Notation en cours pour cette ligne, sinon null. */
   const workOf = (m: JobMatchResult): Work | null =>
-    analysing(m) || (m.applicationId && running.has(m.applicationId)) ? 'matching'
+    rereads[candidateWeightsKey(m)]?.running ? 'relecture' : analysing(m) || (m.applicationId && running.has(m.applicationId)) ? 'matching'
       : isRefreshing && m.source === 'pool' ? 'recalcul'
         : rescoringOn && m.criteriaStale ? 'renotation'
           : judgingOn && m.criteriaPending ? 'mine'
@@ -565,6 +601,7 @@ export function MatchingClient({
     const criteriaDetail = breakdown ? null : criteriaDetailOf(m)
     const reasonText = reasonOf(m, breakdown ?? criteriaDetail)
     const work = workOf(m)
+    const reread = rereads[candidateWeightsKey(m)]
     const cv = cvHref(m)
     const profile = matchProfileHref(m)
     const iconButton = `h-10 w-10 rounded-[10px] inline-flex items-center justify-center bg-transparent border-0 cursor-pointer disabled:opacity-30 disabled:cursor-default hover:bg-[color-mix(in_srgb,var(--color-text)_6%,transparent)] ${focusRing}`
@@ -616,9 +653,13 @@ export function MatchingClient({
           {reasonText && <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text)' }}>{reasonText}</p>}
           {/* Avant le détail : long, et complété après l'ouverture par les passages du CV, il déplacerait ces boutons. */}
           {m.source === 'pool' && reviewEnabled && <ReviewButtons m={m} busy={reviewing === m.id} onReview={status => void setReview(m, status)} />}
+          {/* Toujours présent : son texte est annoncé quand il change. */}
+          <p role="status" className={reread?.problem || reread?.done ? 'text-[13px]' : 'sr-only'} style={{ color: reread?.problem ? '#b45309' : '#047857' }}>{reread?.problem ?? reread?.done}</p>
           {m.score != null && (breakdown || criteriaDetail) && (
             // Remonté avec une autre notation : ses passages du CV sont relus.
-            <ScoreExplanation key={`${keyOf(m)} ${m.reason}`} jobId={jobId} match={{ ...m, score: m.score }} breakdown={breakdown} criteriaBreakdown={criteriaDetail} enabled={passagesEnabled} />
+            <ScoreExplanation key={`${keyOf(m)} ${reread?.runs ?? 0} ${m.reason}`} jobId={jobId} match={{ ...m, score: m.score }} breakdown={breakdown} criteriaBreakdown={criteriaDetail} enabled={passagesEnabled}
+              // Offre partagée par la plateforme : ses CV de vivier ne sont pas notés (scoreViviersForJob).
+              reread={m.source === 'vivier' && canEditCriteria ? { running: !!reread?.running, blocked: isRefreshing, start: () => void rereadCv(m) } : undefined} />
           )}
           {m.score != null && !breakdown && !criteriaDetail && (
             <p className="text-xs" style={muted}>

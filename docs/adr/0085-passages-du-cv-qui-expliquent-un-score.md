@@ -58,7 +58,7 @@ sur quoi le jugement repose) ; garder les citations 30 jours seulement (un score
   longues. MBC Search et le lot de 5 offres du vivier général gardent leurs consignes.
 - **Vivier général** : à l'import d'un CV, passages gardés seulement pour les offres à 65 ou plus, et pour le poste, les
   exigences et les compétences (le lot ne cite pas les autres critères). Un CV de vivier déjà noté n'est pas renoté par
-  « Rafraîchir » (ADR 0065) : il reste sans passages tant que les libellés de l'offre ne changent pas ; l'écran le dit.
+  « Rafraîchir » (ADR 0065) : ses passages se demandent un par un, voir le complément ci-dessous.
 - Scores enregistrés avant cette version : sans passages jusqu'à la notation suivante.
 - « Avis de l'IA » du funnel et « Réponse client » n'affichent pas les passages.
 - **Volume** : 2 à 7 Ko par candidat et par notation (mesuré sur des données fictives), sans purge dans le temps ; environ
@@ -66,6 +66,26 @@ sur quoi le jugement repose) ; garder les citations 30 jours seulement (un score
 - Jeux de données d'affinage (ADR 0063) : les consignes de notation entrent dans l'identifiant des exemples, l'enseignant
   répond à nouveau. Un Ministral 3B affiné avant ne cite pas les critères à une seule valeur : jugements et scores
   restent lus, ces passages manquent jusqu'à un nouvel affinage.
+
+## Complément du 2026-12-23 : « Relever les passages du CV »
+
+Demande de l'utilisateur, juste après la mise en production : « Rafraîchir » ne donnait pas les passages des CV de vivier
+notés avant. Le détail d'un CV de vivier sans passages propose un bouton : l'IA note de nouveau **ce CV**, et son score et
+ses passages sont remplacés ensemble (le score peut donc changer, l'écran le dit avant et après).
+
+- Un CV à la fois, à la demande, et non dans « Rafraîchir » : celui-ci ne prend que 10 CV par passage, d'abord ceux qui
+  n'ont aucun score, et renoter tous les autres ferait payer l'IA pour des candidats que personne n'ouvre et bouger tous
+  leurs scores.
+- Critères : ceux d'où vient le score affiché (`rereadPlan`, testé) — ceux du recruteur pour l'offre ou le candidat,
+  sinon ceux de l'offre en vigueur, ou le barème. Un CV noté sur le barème à son import passe donc sur les critères de
+  l'offre si elle en a : son score peut changer davantage. Si le recruteur a en plus ses propres libellés, le CV est noté
+  sur les deux (deux appels d'IA, une place du quota) : le score de l'offre seul resterait « en cours de notation ».
+- Passages relus après leur enregistrement : s'ils manquent, l'écran le dit au lieu d'annoncer un succès.
+- `POST /api/recruiter/matching/<offre>/passages` (`src/lib/vivier-reread.ts`) : même accès que la lecture, demande venue
+  d'une page du site, adresse vérifiée, une place du quota des comparaisons du vivier par CV, 3 relectures à la fois par
+  recruteur et par processus. Offres ouvertes de l'organisation (sauf score sur les critères propres du recruteur) ; pas
+  de bouton sur une offre partagée par la plateforme.
+- Aucune structure ni variable nouvelle.
 
 ## Mise en place
 
@@ -89,4 +109,4 @@ s'appliquent quand même.
 **Retour arrière**, dans cet ordre : 1. revenir au code précédent, ou retirer la variable et relancer l'application ; 2.
 supprimer la collection aussitôt après. L'inverse bloque les suppressions (collection absente) ; s'arrêter à la première
 étape laisse des extraits de CV que plus rien ne supprime avec l'offre, le compte, le CV ou la candidature. Aucun score n'en
-dépend, mais les passages des CV de vivier déjà notés ne reviennent pas : ces CV ne sont pas renotés.
+dépend ; les passages des CV de vivier déjà notés ne reviennent qu'un par un, à la demande.

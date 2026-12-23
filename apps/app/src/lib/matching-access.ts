@@ -77,14 +77,14 @@ const refuse = (error: string, status: number) => NextResponse.json({ error }, {
  * Appelant d'une route sur un candidat d'une offre : recruteur connecté qui ouvre l'offre, candidat que la page lui montre.
  * Une offre ou un candidat qu'il ne peut pas voir est « introuvable », comme s'il n'existait pas.
  */
-export async function matchingCandidateRequest(jobId: string, candidate: string | null): Promise<{ jobId: string; candidate: string; userId: string } | { refused: NextResponse }> {
+export async function matchingCandidateRequest(jobId: string, candidate: string | null): Promise<{ jobId: string; candidate: string; access: JobAccess } | { refused: NextResponse }> {
   const user = await getCurrentUser()
   if (!user) return { refused: refuse('Session expirée : rechargez la page pour vous reconnecter.', 401) }
   if (user.role !== 'recruiter' || !user.tenantId) return { refused: refuse('Accès refusé', 403) }
   if (!isDocumentId(jobId) || !isCandidateWeightsKey(candidate)) return { refused: refuse('Demande invalide.', 400) }
   const access = await jobAccessOf(user, jobId)
   if (!access || !await candidateOfJob(jobId, candidate, access)) return { refused: refuse('Candidat introuvable pour cette offre : rechargez la page.', 404) }
-  return { jobId, candidate, userId: user.userId }
+  return { jobId, candidate, access }
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
