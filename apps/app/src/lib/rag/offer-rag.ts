@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isDocumentId } from '@mbc/core/appwrite/document-id'
+import type { ZoneUrls } from '@mbc/core/zones'
 import { OBFUSCATED_EMAIL, namesToHide, removePersonalContacts } from '@/lib/ao/anonymize'
 import { parseOfferDate } from '@/lib/ao/dates'
 import { replaceNames, words } from '@/lib/ao/name-match'
@@ -11,6 +12,7 @@ import { cvTextForScoring } from '@/lib/match-scoring'
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
 import { PERSONAL_LINK, RAG_PAGE_DEFAULT, RAG_PAGE_MAX } from './cv-rag'
 import type { RagFields } from './rag-filter'
+import { aoPageUrl, jobPageUrl, originalAdUrl } from './rag-links'
 
 // Appels d'offres (AO) et offres publiques exposés au système de matching RAG (ADR 0071) : règles pures, testées dans
 // offer-rag.test.ts. Décisions de l'utilisateur du 2026-12-09 : AO de toutes les organisations (chacun porte son
@@ -174,7 +176,8 @@ export interface AoRagSource {
   offer: AoOffer
   /** E-mail d'origine ; null s'il est introuvable (loadAoRagPage écarte alors l'AO : organisation inconnue). */
   email: Pick<AoEmail, 'receivedAt' | 'deadline' | 'citedClients'> | null
-  details: { engagement: AoEngagement; technologies: string[]; channel: string } | null
+  /** `sourceUrl` : annonce d'origine citée par l'e-mail, '' sans lien. */
+  details: { engagement: AoEngagement; technologies: string[]; channel: string; sourceUrl: string } | null
   criteria: OfferCriteriaSet | null
   /** Organisation de la boîte qui a reçu l'AO (« admin » : la plateforme). */
   organisationId: string
@@ -201,6 +204,10 @@ export interface AoRagDocument {
   deadlineDate: string | null
   /** Offre publique créée à la publication (même identifiant que dans /api/rag/offres). */
   jobId: string | null
+  /** Page de l'AO dans MBC : connexion demandée, réservée à son organisation. */
+  url: string
+  /** Annonce ou avis d'origine sur le site du client ou du diffuseur ; null si l'e-mail n'en cite pas (originalAdUrl). */
+  sourceUrl: string | null
   hash: string
   metadata: {
     title: string
@@ -228,7 +235,8 @@ export interface AoRagDocument {
 
 /** Filtres de GET /api/rag/appels-offres : chaque champ d'AoRagDocument, par son chemin (comme CV_RAG_FIELDS). */
 export const AO_RAG_FIELDS: RagFields = {
-  id: 'id', kind: 'text', organisationId: 'id', status: 'text', updatedAt: 'date', receivedAt: 'date', jobId: 'id', hash: 'id',
+  id: 'id', kind: 'text', organisationId: 'id', status: 'text', updatedAt: 'date', receivedAt: 'date', jobId: 'id', url: 'id',
+  sourceUrl: 'id', hash: 'id',
   // Texte libre de l'AO ; la date lue est dans deadlineDate.
   deadline: 'text', deadlineDate: 'date',
   'metadata.title': 'text', 'metadata.client': 'text', 'metadata.citedClients': 'text', 'metadata.location': 'text',
@@ -244,7 +252,7 @@ export const AO_RAG_FIELDS: RagFields = {
 }
 
 /** Document d'un AO : résumé et description par section, client nommé, sans coordonnées ni nom de personne. */
-export function buildAoRagDocument(s: AoRagSource): AoRagDocument {
+export function buildAoRagDocument(s: AoRagSource, urls: ZoneUrls): AoRagDocument {
   const o = s.offer
   const people = personNames(s.senderNames, [o.companyName, ...(s.email?.citedClients ?? [])])
   // Pas removePersonalContacts sur un champ d'une ligne : il retire toute ligne qui commence par « Contact », « Mobile »,
@@ -290,6 +298,7 @@ export function buildAoRagDocument(s: AoRagSource): AoRagDocument {
   const head = {
     status: o.status, deadline, deadlineDate: deadlineDay ? deadlineDay.toISOString().slice(0, 10) : null, jobId: o.jobId,
     receivedAt, organisationId: s.organisationId,
+    url: aoPageUrl(o.$id, s.organisationId, urls), sourceUrl: originalAdUrl(s.details?.sourceUrl ?? '', people),
   }
   return {
     id: o.$id,
@@ -301,6 +310,8 @@ export function buildAoRagDocument(s: AoRagSource): AoRagDocument {
     deadline,
     deadlineDate: head.deadlineDate,
     jobId: o.jobId,
+    url: head.url,
+    sourceUrl: head.sourceUrl,
     hash: hashOf({ v: OFFER_RAG_FORMAT_VERSION, head, metadata, chunks: chunks.map(c => [c.id, c.hash]) }),
     metadata,
     chunks,
@@ -340,6 +351,8 @@ export interface JobRagDocument {
   expiresAt: string | null
   /** AO dont l'offre est la publication (même identifiant que dans /api/rag/appels-offres) ; null sinon. */
   aoId: string | null
+  /** Page publique de l'offre (www). */
+  url: string
   hash: string
   metadata: {
     title: string
@@ -355,7 +368,7 @@ export interface JobRagDocument {
 
 /** Filtres de GET /api/rag/offres : chaque champ de JobRagDocument, par son chemin (comme CV_RAG_FIELDS). */
 export const JOB_RAG_FIELDS: RagFields = {
-  id: 'id', kind: 'text', organisationId: 'id', updatedAt: 'date', createdAt: 'date', expiresAt: 'date', aoId: 'id', hash: 'id',
+  id: 'id', kind: 'text', organisationId: 'id', updatedAt: 'date', createdAt: 'date', expiresAt: 'date', aoId: 'id', url: 'id', hash: 'id',
   'metadata.title': 'text', 'metadata.company': 'text', 'metadata.location': 'text', 'metadata.contractType': 'text',
   'metadata.remote': 'text', 'metadata.amount': 'number', 'metadata.skills': 'skill',
   ...CHUNK_FIELDS,
@@ -367,8 +380,8 @@ export function isPublicJob(job: { isActive: boolean; expiresAt?: string | null 
   return !job.expiresAt || Date.parse(job.expiresAt) >= now.getTime()
 }
 
-/** Document d'une offre publique : résumé et description par section, sans coordonnées ni lien. */
-export function buildJobRagDocument(s: JobRagSource): JobRagDocument {
+/** Document d'une offre publique : résumé et description par section, sans coordonnées ni lien autre que sa page. */
+export function buildJobRagDocument(s: JobRagSource, urls: ZoneUrls): JobRagDocument {
   const metadata: JobRagDocument['metadata'] = {
     title: maskContacts(s.title),
     company: maskContacts(s.companyName ?? ''),
@@ -388,7 +401,7 @@ export function buildJobRagDocument(s: JobRagSource): JobRagDocument {
   ]) + amountText(metadata.amount, metadata.contractType)
   const chunks = [summaryChunk(s.$id, summary), ...descriptionChunks(s.$id, s.description ?? '', maskContacts)]
   const aoId = aoOfferIdOfJob(s.$id)
-  const head = { organisationId: s.tenantId, createdAt: s.createdAt, expiresAt: s.expiresAt ?? null, aoId }
+  const head = { organisationId: s.tenantId, createdAt: s.createdAt, expiresAt: s.expiresAt ?? null, aoId, url: jobPageUrl(s.$id, urls) }
   return {
     id: s.$id,
     kind: 'offre',
@@ -397,6 +410,7 @@ export function buildJobRagDocument(s: JobRagSource): JobRagDocument {
     createdAt: s.createdAt,
     expiresAt: head.expiresAt,
     aoId,
+    url: head.url,
     hash: hashOf({ v: OFFER_RAG_FORMAT_VERSION, head, metadata, chunks: chunks.map(c => [c.id, c.hash]) }),
     metadata,
     chunks,

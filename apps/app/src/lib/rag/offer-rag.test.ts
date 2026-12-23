@@ -8,6 +8,7 @@ import {
 } from './offer-rag'
 
 const NOW = new Date('2026-12-09T10:00:00Z')
+const URLS = { web: 'https://www.example.test', app: 'https://app.example.test' }
 
 const CRITERIA: OfferCriteriaSet = {
   version: 1,
@@ -54,7 +55,7 @@ function ao(overrides: Partial<AoRagSource> = {}, offer: Partial<AoOffer> = {}):
   return {
     offer: { ...OFFER, ...offer },
     email: { receivedAt: '2026-11-20T07:59:00.000Z', deadline: '27/11/2026 à 12:00', citedClients: ['Groupe Exemple'] },
-    details: { engagement: 'assistance', technologies: ['Snowflake'], channel: 'email' },
+    details: { engagement: 'assistance', technologies: ['Snowflake'], channel: 'email', sourceUrl: '' },
     criteria: CRITERIA,
     organisationId: 'org1',
     senderNames: ['Jeanne Durand', 'Paul Martin'],
@@ -79,10 +80,12 @@ const JOB: JobRagSource = {
   expiresAt: '2027-01-22T00:00:00.000Z',
 }
 
+const aoDoc = (source: AoRagSource) => buildAoRagDocument(source, URLS)
+const jobDoc = (source: JobRagSource) => buildJobRagDocument(source, URLS)
 const allText = (doc: unknown) => JSON.stringify(doc)
 
 describe('buildAoRagDocument', () => {
-  const doc = buildAoRagDocument(ao())
+  const doc = aoDoc(ao())
 
   it('garde le client et les clients cités, retire les coordonnées et les noms des personnes', () => {
     assert.equal(doc.metadata.client, 'Banque Exemple')
@@ -93,7 +96,7 @@ describe('buildAoRagDocument', () => {
 
   it('retire un nom écrit autrement : nom en tête, nom ou prénom seul', () => {
     const description = '### Contexte\nRépondre à DURAND Jeanne. Réponses à Mme Durand. Cordialement, Jeanne. Interlocuteur métier : MARTIN Paul.'
-    const text = allText(buildAoRagDocument(ao({}, { description })))
+    const text = allText(aoDoc(ao({}, { description })))
     assert.doesNotMatch(text, /Jeanne|Durand|Martin|Paul/i)
   })
 
@@ -102,13 +105,13 @@ describe('buildAoRagDocument', () => {
 Refonte du SI.
 Interlocuteur : Pierre Lefort, DSI adjoint
 Candidatures : pierre.lefort [at] banque-exemple [dot] fr ou calendly.com/plefort ; careers.banque-exemple.fr/offres/123`
-    const text = allText(buildAoRagDocument(ao({ senderNames: [] }, { description })))
+    const text = allText(aoDoc(ao({ senderNames: [] }, { description })))
     assert.doesNotMatch(text, /Lefort|\[at\]|calendly|careers\.banque/i)
     assert.match(text, /Refonte du SI/)
   })
 
   it('garde le client quand l\'expéditeur affiché porte son nom', () => {
-    const d = buildAoRagDocument(ao({ senderNames: ['Banque Exemple'] }, { title: 'Banque Exemple - Chef de projet' }))
+    const d = aoDoc(ao({ senderNames: ['Banque Exemple'] }, { title: 'Banque Exemple - Chef de projet' }))
     assert.match(d.metadata.title, /^Banque Exemple - Chef de projet$/)
     assert.match(allText(d), /Banque Exemple lance la refonte/)
     assert.doesNotMatch(allText(d), /\[nom\]/)
@@ -120,7 +123,7 @@ Candidatures : pierre.lefort [at] banque-exemple [dot] fr ou calendly.com/plefor
   })
 
   it('masque les coordonnées de la date limite et du client', () => {
-    const d = buildAoRagDocument(ao({ email: { receivedAt: '2026-10-20T08:00:00Z', deadline: '27/11/2026 12h à Jeanne Durand 06 12 34 56 78', citedClients: [] } }, { companyName: 'Client SAS (rh@client.fr)' }))
+    const d = aoDoc(ao({ email: { receivedAt: '2026-10-20T08:00:00Z', deadline: '27/11/2026 12h à Jeanne Durand 06 12 34 56 78', citedClients: [] } }, { companyName: 'Client SAS (rh@client.fr)' }))
     assert.doesNotMatch(allText(d), /Jeanne|06 12 34 56 78|rh@client\.fr/)
     assert.equal(d.deadlineDate, '2026-11-27')
     assert.match(d.metadata.client, /^Client SAS/)
@@ -134,7 +137,7 @@ Candidatures : pierre.lefort [at] banque-exemple [dot] fr ou calendly.com/plefor
     assert.equal(doc.deadline, '27/11/2026 à 12:00')
     assert.equal(doc.deadlineDate, '2026-11-27')
     assert.equal(doc.receivedAt, '2026-11-20T07:59:00.000Z')
-    const at = (deadline: string) => buildAoRagDocument(ao({ email: { receivedAt: '2026-10-20T08:00:00Z', deadline, citedClients: [] } })).deadlineDate
+    const at = (deadline: string) => aoDoc(ao({ email: { receivedAt: '2026-10-20T08:00:00Z', deadline, citedClients: [] } })).deadlineDate
     assert.equal(at('02/11'), '2026-11-02')
     assert.equal(at('30.10.26'), '2026-10-30')
     assert.equal(at('lundi 2 novembre'), '2026-11-02')
@@ -155,36 +158,52 @@ Candidatures : pierre.lefort [at] banque-exemple [dot] fr ou calendly.com/plefor
   it('reprend les critères de matching de l\'AO', () => {
     assert.deepEqual(doc.metadata.criteria?.criteria[1], { name: 'Compétences', weight: 40, labels: [{ label: 'Python', weight: 70, required: false }, { label: 'Airflow', weight: 30, required: false }] })
     assert.deepEqual(doc.metadata.criteria?.alternativeTitles, ['Data project manager'])
-    assert.equal(buildAoRagDocument(ao({ criteria: null })).metadata.criteria, null)
+    assert.equal(aoDoc(ao({ criteria: null })).metadata.criteria, null)
+  })
+
+  it('donne la page de l\'AO dans MBC et l\'annonce d\'origine quand l\'e-mail en cite une', () => {
+    assert.equal(doc.url, `https://app.example.test/recruiter/parametres/boites-ao/${OFFER.$id}`)
+    assert.equal(doc.sourceUrl, null)
+    assert.equal(aoDoc(ao({ details: null })).sourceUrl, null)
+    const details = (sourceUrl: string) => ({ engagement: 'assistance' as const, technologies: [], channel: 'email', sourceUrl })
+    const cited = aoDoc(ao({ organisationId: 'admin', details: details('https://www.exemple.fr/offres/123') }))
+    assert.equal(cited.url, `https://app.example.test/admin/candidats/${OFFER.$id}`)
+    assert.equal(cited.sourceUrl, 'https://www.exemple.fr/offres/123')
+    assert.equal(aoDoc(ao({ details: details('https://www.linkedin.com/in/jeanne-durand') })).sourceUrl, null)
+    // Annonce retrouvée après coup : le lecteur relit le document, sans revectoriser les textes.
+    const same = (sourceUrl: string) => aoDoc(ao({ details: details(sourceUrl) }))
+    assert.notEqual(same('https://www.exemple.fr/offres/123').hash, same('').hash)
+    assert.deepEqual(same('https://www.exemple.fr/offres/123').chunks, same('').chunks)
   })
 
   it('relie un AO publié à son offre publique', () => {
-    assert.equal(buildAoRagDocument(ao({}, { status: 'published', jobId: 'ao' + OFFER.$id })).jobId, 'ao' + OFFER.$id)
+    assert.equal(aoDoc(ao({}, { status: 'published', jobId: 'ao' + OFFER.$id })).jobId, 'ao' + OFFER.$id)
   })
 
   it('reste lisible sans e-mail ni détails, ne dépend que des données, change d\'empreinte avec le statut', () => {
-    const bare = buildAoRagDocument(ao({ email: null, details: null }))
+    const bare = aoDoc(ao({ email: null, details: null }))
     assert.equal(bare.deadline, '')
     assert.equal(bare.deadlineDate, null)
     assert.equal(bare.receivedAt, null)
-    assert.deepEqual(buildAoRagDocument(ao()), doc)
-    assert.notEqual(buildAoRagDocument(ao({}, { status: 'ignored' })).hash, doc.hash)
+    assert.deepEqual(aoDoc(ao()), doc)
+    assert.notEqual(aoDoc(ao({}, { status: 'ignored' })).hash, doc.hash)
   })
 })
 
 describe('buildJobRagDocument', () => {
-  const doc = buildJobRagDocument(JOB)
+  const doc = jobDoc(JOB)
 
   it('expose ce que montre l\'offre publique, relie l\'AO d\'origine, retire coordonnées et liens', () => {
     assert.equal(doc.kind, 'offre')
     assert.equal(doc.id, JOB.$id)
+    assert.equal(doc.url, `https://www.example.test/jobs/${JOB.$id}`)
     assert.equal(doc.aoId, OFFER.$id)
     assert.equal(doc.organisationId, 'admin')
     assert.equal(doc.metadata.company, 'Grand groupe bancaire')
     assert.equal('criteria' in doc.metadata, false)
     assert.doesNotMatch(allText(doc), /rh@exemple\.fr|www\.exemple\.fr/)
     assert.match(doc.chunks[0].text, /^Offre : Chef de projet data \(H\/F\)\. Entreprise : Grand groupe bancaire\./)
-    assert.equal(buildJobRagDocument({ ...JOB, $id: '6a1b2c3d4e5f60718293a4b6' }).aoId, null)
+    assert.equal(jobDoc({ ...JOB, $id: '6a1b2c3d4e5f60718293a4b6' }).aoId, null)
   })
 })
 
@@ -207,7 +226,7 @@ describe('descriptionChunks', () => {
   })
 
   it('nettoie avant de couper : un téléphone ou un e-mail à la limite reste masqué, un emoji reste entier', () => {
-    const mask = (t: string) => buildAoRagDocument(ao({ senderNames: [] }, { description: t })).chunks.slice(1).map(c => c.text).join(' | ')
+    const mask = (t: string) => aoDoc(ao({ senderNames: [] }, { description: t })).chunks.slice(1).map(c => c.text).join(' | ')
     assert.doesNotMatch(mask(`### Missions\n- ${'b '.repeat(745)}tel 06 12 34 56 78 fin`), /06 12|12 34 56 78/)
     assert.doesNotMatch(mask(`### Missions\n- ${'a'.repeat(1490)} jeanne.durand@banque-exemple.fr fin`), /jeanne\.|banque-exemple\.fr/)
     const emoji = descriptionChunks('doc', `### Missions\n- ${'😀'.repeat(900)}`, t => t)
@@ -217,9 +236,9 @@ describe('descriptionChunks', () => {
   it('reste rapide sur un texte hostile (une offre de 65 535 caractères, un AO de 20 000)', () => {
     const hostile = (n: number) => `### ${'a'.repeat(Math.floor(n / 2))}\n${Array.from({ length: 300 }, () => `- ${'b '.repeat(40)}`).join('\n')}`.slice(0, n)
     const t0 = Date.now()
-    buildJobRagDocument({ ...JOB, description: hostile(65535) })
-    buildAoRagDocument(ao({}, { description: hostile(20000) }))
-    buildJobRagDocument({ ...JOB, description: `- a${' '.repeat(65000)}b` })
+    jobDoc({ ...JOB, description: hostile(65535) })
+    aoDoc(ao({}, { description: hostile(20000) }))
+    jobDoc({ ...JOB, description: `- a${' '.repeat(65000)}b` })
     assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`)
   })
 

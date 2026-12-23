@@ -11,7 +11,7 @@ import {
   setSessionCookies,
   getOrCreateUserProfile,
 } from '@mbc/core/appwrite/auth'
-import { afterAuthPath } from '@/lib/dashboard-routes'
+import { afterAuthPath, afterSignUpPath } from '@/lib/dashboard-routes'
 import { isTenantDetailsConfigured } from '@mbc/core/appwrite/tenant-details'
 import { parseRecruiterOrganisation, roleHasOrganisation } from '@mbc/core/signup-organisation'
 import type { UserRole } from '@mbc/core/types'
@@ -65,8 +65,8 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     return { error: translateAuthError(err, 'login') }
   }
 
-  // Redirect outside try/catch (Next.js redirect throws internally). Retour à l'offre d'où vient le candidat, sinon
-  // son tableau de bord (afterAuthPath n'accepte qu'une page d'offre).
+  // Redirect outside try/catch (Next.js redirect throws internally). Retour à l'offre d'où vient le candidat, au CV ou
+  // à l'AO demandé par un lien, sinon son tableau de bord (afterAuthPath n'accepte que ces adresses).
   redirect(afterAuthPath(role, formData.get('redirect')))
 }
 
@@ -118,6 +118,6 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     return { error: translateAuthError(err, 'register') }
   }
 
-  redirect(afterAuthPath(parsed.data.role, formData.get('redirect')))
+  redirect(afterSignUpPath(parsed.data.role, formData.get('redirect')))
 }
 

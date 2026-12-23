@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
-import { afterAuthPath, offerReturnPath } from '@/lib/dashboard-routes'
+import { afterAuthPath, authReturnPath } from '@/lib/dashboard-routes'
 import { LoginForm } from './login-form'
 
 export default async function LoginPage({
@@ -18,7 +18,7 @@ export default async function LoginPage({
       linkedinUrl="/api/auth/oauth/start?provider=linkedin"
       oauthError={error === 'oauth'}
       oauthReason={reason}
-      returnTo={offerReturnPath(returnTo)}
+      returnTo={authReturnPath(returnTo)}
     />
   )
 }

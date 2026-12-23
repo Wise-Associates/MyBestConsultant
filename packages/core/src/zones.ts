@@ -10,7 +10,7 @@ export type Zone = 'web' | 'app'
 export const APP_PATHS = [
   '/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/rejoindre',
   '/candidate', '/recruiter', '/hunter', '/admin', '/api',
-  '/interview', '/recommandation', '/repondre', '/desabonnement',
+  '/interview', '/recommandation', '/repondre', '/desabonnement', '/cv',
 ] as const
 
 /** Site public : servi par web. Les pages construites dans l'admin (`/<slug>`) aussi (voir zoneOfPath). */

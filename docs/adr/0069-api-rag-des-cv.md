@@ -198,3 +198,40 @@ recherche, réservée à l'admin.
 **Conséquences.** L'API RAG est inchangée : elle ne renvoie toujours ni nom ni identifiant interne. Un identifiant
 introuvable vient d'un CV supprimé depuis ou d'une autre `RAG_ID_KEY` (autre environnement, clé changée). Les noms
 affichés ne doivent pas repartir vers le système de matching. Aucune structure ni variable nouvelle.
+
+## Addendum du 2026-12-23 : identifiant du CV dans MBC et lien vers l'original
+
+**Contexte.** Les utilisateurs du système de matching doivent ouvrir l'original d'un résultat. Demandes de l'utilisateur
+du 2026-12-23 : une adresse par document, sur les trois routes ; et pour les CV, l'identifiant d'origine, comme les AO et
+les offres.
+
+**Décision.**
+
+1. `id` = identifiant du document dans MBC : profil du candidat (`users`) ou CV du vivier (`vivier_cvs`), selon `kind`.
+   `ragDocumentId` (HMAC par `RAG_ID_KEY`) est supprimé. **`RAG_FORMAT_VERSION` passe à 3** : `id` change de sens.
+2. `url` = `/cv/<kind>/<id>` sur app (`cvLinkUrl`, `src/lib/rag/rag-links.ts`) ; `null` sans fichier. La page
+   (`src/app/(public)/cv/[kind]/[id]`) demande une session, vérifie les droits (`cvFileHref`, testé), puis renvoie vers la
+   route du fichier, qui les vérifie de nouveau : CV d'un candidat pour tout recruteur et l'admin (`/api/cv`), CV d'un
+   vivier pour son organisation seulement (`/api/vivier-cv`). Un candidat qui refuse d'être contacté n'est plus ouvert.
+   CV absent, d'une autre organisation ou lien faux : même page, qui ne dit pas si le CV existe.
+3. Après une connexion par mot de passe, retour au lien demandé (`authReturnPath`, `dashboard-routes.ts`) : `/cv/…` et les
+   pages d'AO seulement. L'inscription ne ramène toujours qu'à une offre.
+4. `/admin/cvtheque/rag` cherche directement l'identifiant parmi les profils et les CV des viviers ; `matchRagIds` et le
+   parcours des classifications sont supprimés.
+
+**Conséquence sur l'anonymat (annule le point « identifiants » de la revue de sécurité du 2026-12-09).** Les textes et
+métadonnées restent sans nom ni coordonnée, mais un CV n'est plus anonyme pour qui a un compte recruteur : l'identifiant
+d'un candidat figure dans l'adresse de sa fiche (`/recruiter/candidate-preview/pool/<id>`), qui montre son nom. Le système
+de matching garde donc des données pseudonymisées, au sens du RGPD des données personnelles : à traiter comme telles
+(accès, durée, suppression d'un CV absent d'un parcours), et un identifiant ou une `url` ne se publient pas. Un candidat
+copié du funnel dans un vivier (ADR 0077) y a un identifiant calculé depuis l'organisation et le candidat : qui a les deux
+peut rapprocher la copie du candidat.
+
+**`RAG_ID_KEY`** ne sert plus qu'à chiffrer le curseur ; toujours demandée par la route.
+
+**Mise en place.** 1. Déploiement ; 2. tout de suite après, un passage complet du lecteur qui accepte la disparition de tous
+les anciens identifiants. `matching_cv_offres` refuse par défaut de retirer plus de 10 % des CV en une fois
+(`PART_SUPPRESSIONS_MAX_CVS`) : sans dérogation, il garderait les anciens CV à côté des nouveaux. Pour ce seul passage :
+`python run_synchronisation.py --simulation --part-suppressions-max 1`, vérifier le rapport, puis la même commande sans
+`--simulation`. L'empreinte des textes (`chunks[].hash`) ne dépend pas de l'identifiant. Aucune structure ni variable
+nouvelle.

@@ -11,7 +11,7 @@ interface Props {
   linkedinUrl: string
   oauthError?: boolean
   oauthReason?: string
-  /** Page de l'offre d'où vient le candidat (« J'ai déjà un compte ») : il y revient une fois connecté. */
+  /** Page de l'offre d'où vient le candidat (« J'ai déjà un compte »), ou CV ou AO demandé par un lien : retour une fois connecté. */
   returnTo: string | null
 }
 

@@ -18,7 +18,7 @@ export function dashboardPathFor(role: string | null | undefined): string {
     : DASHBOARD_BY_ROLE.candidate
 }
 
-/** Page d'une offre publique (`/jobs/<identifiant>`), seule adresse de retour acceptée après connexion ou inscription. */
+/** Page d'une offre publique (`/jobs/<identifiant>`), seule adresse de retour acceptée après une inscription. */
 const OFFER_PATH = /^\/jobs\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/
 
 /**
@@ -30,9 +30,29 @@ export function offerReturnPath(raw: unknown): string | null {
 }
 
 /**
- * Page d'arrivée après connexion ou inscription : l'offre d'où vient le candidat (« Postuler maintenant », « J'ai déjà
- * un compte »), sinon son tableau de bord.
+ * Liens donnés par l'API RAG vers une page protégée (rag-links.ts) : un CV (`/cv/<kind>/<id>`), la page d'un AO. Qui les ouvre
+ * sans être connecté y revient ensuite ; la page vérifie ses droits.
+ */
+const PROTECTED_LINKS = [
+  /^\/cv\/(?:candidate|vivier)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/,
+  /^\/(?:admin\/candidats|recruiter\/parametres\/boites-ao)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/,
+]
+
+/** Adresse de retour acceptée après une connexion : la page d'une offre ou un lien de l'API RAG, sinon null. */
+export function authReturnPath(raw: unknown): string | null {
+  if (typeof raw === 'string' && PROTECTED_LINKS.some(link => link.test(raw))) return raw
+  return offerReturnPath(raw)
+}
+
+/** Page d'arrivée après une inscription : l'offre d'où vient le candidat (« Postuler maintenant »), sinon son tableau de bord. */
+export function afterSignUpPath(role: string | null | undefined, redirect: unknown): string {
+  return offerReturnPath(redirect) ?? dashboardPathFor(role)
+}
+
+/**
+ * Page d'arrivée après connexion : l'offre d'où vient le candidat (« J'ai déjà un compte »), le CV ou l'AO demandé par un
+ * lien, sinon le tableau de bord.
  */
 export function afterAuthPath(role: string | null | undefined, redirect: unknown): string {
-  return offerReturnPath(redirect) ?? dashboardPathFor(role)
+  return authReturnPath(redirect) ?? dashboardPathFor(role)
 }

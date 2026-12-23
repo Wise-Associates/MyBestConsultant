@@ -15,7 +15,7 @@ export default async function AdminRagLookupPage() {
         back={{ href: '/admin/cvtheque', label: 'CV Thèque' }} />
       <main className="max-w-5xl mx-auto px-4 sm:px-8 py-6 flex flex-col gap-5">
         <p className="text-sm text-admin-fg-muted max-w-3xl">
-          Le système de matching ne connaît les CV que par un identifiant anonyme (« cv » suivi de 32 caractères). Collez-en
+          Le système de matching désigne chaque CV par son identifiant dans MyBestConsultant, sans le nom. Collez-en
           jusqu&apos;à {RAG_LOOKUP_MAX}, un par ligne ou séparés par des espaces : la page donne le nom de la personne et
           l&apos;origine du CV. Ces noms ne doivent pas repartir vers le système de matching.
         </p>
