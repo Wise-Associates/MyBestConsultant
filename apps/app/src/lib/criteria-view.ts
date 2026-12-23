@@ -28,6 +28,19 @@ export function rowCriteria(ctx: Pick<CriteriaContext, 'general' | 'own' | 'cand
   return ctx.candidates[candidateWeightsKey(row)] ?? ctx.own ?? ctx.general
 }
 
+/**
+ * Notations à refaire pour qu'un candidat ait un score récent là où il est affiché (« Relever les passages du CV », ADR
+ * 0085) ; `basis` : notation du score affiché (evidenceBasis). `own` : critères du recruteur aux libellés autres que ceux
+ * de l'offre. Son score en vient déjà : eux seuls sont rejugés. Sinon (barème de l'import) : l'offre, puis eux, sans quoi
+ * le score de l'offre resterait « notation sur vos critères en cours » que rien ne termine.
+ */
+export function rereadPlan(ctx: Pick<CriteriaContext, 'general' | 'own' | 'candidates'> | null, row: WeightedCandidate, basis: string): { offer: boolean; own: OfferCriteriaSet | null } {
+  if (!ctx) return { offer: true, own: null }
+  const set = rowCriteria(ctx, row)
+  const fp = criteriaFingerprint(set)
+  return fp === criteriaFingerprint(ctx.general) ? { offer: true, own: null } : { offer: fp !== basis, own: set }
+}
+
 /** Empreintes de libellés à juger en plus de ceux de l'offre (critères du recruteur et de ses candidats), sans doublon. */
 export function extraFingerprints(ctx: Pick<CriteriaContext, 'general' | 'own' | 'candidates'>): string[] {
   const general = criteriaFingerprint(ctx.general)

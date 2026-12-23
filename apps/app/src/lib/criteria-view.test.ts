@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { criteriaSummary, type CriteriaJudgements } from './criteria-scoring'
-import { extraFingerprints, judgementKey, needsJudging, rescoreOnCriteria, rescoredStored, rowCriteria, type CriteriaContext } from './criteria-view'
+import { extraFingerprints, judgementKey, needsJudging, rereadPlan, rescoreOnCriteria, rescoredStored, rowCriteria, type CriteriaContext } from './criteria-view'
 import { criteriaFingerprint, type OfferCriteriaSet } from './offer-criteria'
 
 // Critères et candidats fictifs.
@@ -52,6 +52,23 @@ describe('critères d’un recruteur pour une offre et pour un candidat (ADR 006
     assert.equal(done.score, 82)
     assert.equal(done.reason, judged)
     assert.equal(done.criteriaPending, undefined)
+  })
+
+  it('relecture d’un CV : les critères d’où vient son score, et les miens après ceux de l’offre s’il n’y est pas noté', () => {
+    const cv = { source: 'vivier' as const, id: 'cv9' }
+    const general = criteriaFingerprint(GENERAL)
+    const mine = criteriaFingerprint(OWN_LABELS)
+    const offerOnly = { offer: true, own: null }
+    assert.deepEqual(rereadPlan(null, cv, 'matching'), offerOnly)
+    assert.deepEqual(rereadPlan(ctx(), cv, 'matching'), offerOnly)
+    // Mes poids seuls, ou les libellés d'un autre candidat : le jugement de l'offre suffit.
+    assert.deepEqual(rereadPlan(ctx({ own: OWN_WEIGHTS }), cv, general), offerOnly)
+    assert.deepEqual(rereadPlan(ctx({ candidates: { 'v:autre': OWN_LABELS } }), cv, general), offerOnly)
+    // Score déjà noté sur mes libellés : l'offre n'est pas renotée.
+    assert.deepEqual(rereadPlan(ctx({ own: OWN_LABELS }), cv, mine), { offer: false, own: OWN_LABELS })
+    assert.deepEqual(rereadPlan(ctx({ candidates: { 'v:cv9': OWN_LABELS } }), cv, mine), { offer: false, own: OWN_LABELS })
+    // Barème de l'import et mes libellés : les deux.
+    assert.deepEqual(rereadPlan(ctx({ own: OWN_LABELS }), cv, 'matching'), { offer: true, own: OWN_LABELS })
   })
 
   it('mes poids et un bonus de recommandations : bonus gardé sur mon score', () => {

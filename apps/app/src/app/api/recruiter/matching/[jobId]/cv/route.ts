@@ -18,7 +18,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ jobI
     if ('refused' in request) return request.refused
     const cv = await candidateCv(request.candidate)
     if (!cv) return NextResponse.json({ error: 'Candidat introuvable pour cette offre : rechargez la page.' }, { status: 404, headers })
-    const read = await readOneOf(request.userId, cv.text)
+    const read = await readOneOf(request.access.userId, cv.text)
     if (read.busy) return NextResponse.json({ error: 'Plusieurs CV sont déjà en cours de lecture : réessayez dans quelques secondes.' }, { status: 429, headers })
     return NextResponse.json({ text: read.value } satisfies CvTextResponse, { headers })
   } catch (err) {

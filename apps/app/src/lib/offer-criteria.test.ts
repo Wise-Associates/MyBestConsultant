@@ -109,6 +109,8 @@ describe('critères de matching d’une offre', () => {
 
   it('libellés sans les séparateurs du résumé des jugements', () => {
     assert.equal(cleanLabel('Java, Spring : expert · senior — 2026\n'), 'Java Spring expert senior 2026')
+    // Séparateurs de l'empreinte : un libellé ne se fait pas passer pour deux.
+    assert.equal(cleanLabel('Java\u0001Angular\u0002Kafka'), 'Java Angular Kafka')
     assert.equal(CriteriaSetSchema.parse({ ...javaAngular(), alternativeTitles: ['Ingénieur : Java'] }).alternativeTitles[0], 'Ingénieur Java')
   })
 

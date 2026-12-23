@@ -95,10 +95,11 @@ export const isCustomId = (id: string) => CUSTOM_ID.test(id)
 
 /**
  * Libellé ou nom tel qu'il est gardé : sans les séparateurs du résumé des jugements (« · », « : », « , », « — », retours
- * à la ligne), qui doit rester lisible et relu dans l'ordre (criteria-scoring.ts), espaces réduits, borné.
+ * à la ligne), qui doit rester lisible et relu dans l'ordre (criteria-scoring.ts), ni caractère de contrôle (ceux de
+ * criteriaFingerprint donneraient à un libellé l'empreinte de deux autres), espaces réduits, borné.
  */
 export function cleanLabel(text: string, max: number = CRITERIA_LIMITS.label): string {
-  return text.replace(/[·:,;—–|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
+  return text.replace(/[·:,;—–|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
 }
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
