@@ -8,7 +8,7 @@ interface Saved { userId: string; conversationId: string; question: string; answ
 /** Site fictif : conversations en mémoire, modèle et quotas simulés. */
 function fakeHost(opts: { user?: AssistantUser | null; quota?: QuotaCheck; answer?: string | Error; saved?: Saved[]; appendFails?: boolean } = {}) {
   const saved: Saved[] = opts.saved ?? []
-  const calls = { complete: [] as { system: string; messages: ChatMessage[] }[], handoff: [] as string[], quota: 0 }
+  const calls = { answer: [] as { user: AssistantUser; question: string; history: ChatMessage[] }[], handoff: [] as string[], quota: 0 }
   let next = 0
   const messagesOf = (userId: string, conversationId: string) =>
     saved.filter(s => s.userId === userId && s.conversationId === conversationId)
@@ -31,12 +31,11 @@ function fakeHost(opts: { user?: AssistantUser | null; quota?: QuotaCheck; answe
       deleteForUser: async () => undefined,
     },
     takeQuota: async () => { calls.quota++; return opts.quota ?? 'ok' },
-    complete: async (system, messages) => {
-      calls.complete.push({ system, messages })
+    answer: async (user, question, history) => {
+      calls.answer.push({ user, question, history })
       if (opts.answer instanceof Error) throw opts.answer
       return { text: opts.answer ?? 'Réponse.', provider: 'fake' }
     },
-    knowledge: user => `Aide pour ${user.role}`,
     handoff: async (_user, transcript) => { calls.handoff.push(transcript); return { ok: true, url: '/support/t1' } },
   }
   return { host, saved, calls }
@@ -50,29 +49,29 @@ describe('assistant : envoi d\'un message', () => {
     const r = await runTurn(host, { conversationId: null, text: ' Comment postuler ? ' }, NOW)
     assert.deepEqual(r, { ok: true, conversationId: 'conv1', answer: 'Réponse.', saved: true })
     assert.deepEqual(saved, [{ userId: 'u1', conversationId: 'conv1', question: 'Comment postuler ?', answer: 'Réponse.', provider: 'fake' }])
-    assert.match(calls.complete[0].system, /Aide pour candidate/)
-    assert.deepEqual(calls.complete[0].messages, [{ role: 'user', content: 'Comment postuler ?' }])
+    assert.deepEqual(calls.answer, [{ user: { id: 'u1', role: 'candidate' }, question: 'Comment postuler ?', history: [] }])
   })
 
-  it('envoie l\'historique de la conversation au modèle', async () => {
+  it('envoie l\'historique de la conversation avec la question', async () => {
     const { host, calls } = fakeHost({ saved: [{ userId: 'u1', conversationId: 'c9', question: 'q1', answer: 'r1', provider: 'fake' }] })
     const r = await runTurn(host, { conversationId: 'c9', text: 'q2' }, NOW)
     assert.equal(r.ok, true)
-    assert.deepEqual(calls.complete[0].messages.map(m => m.content), ['q1', 'r1', 'q2'])
+    assert.equal(calls.answer[0].question, 'q2')
+    assert.deepEqual(calls.answer[0].history.map(m => m.content), ['q1', 'r1'])
   })
 
   it('refuse un visiteur sans droit à l\'assistant, sans appeler le modèle ni compter de quota', async () => {
     const { host, calls } = fakeHost({ user: null })
     const r = await runTurn(host, { conversationId: null, text: 'Bonjour' }, NOW)
     assert.equal(r.ok === false && r.code, 'unauthorized')
-    assert.equal(calls.complete.length + calls.quota, 0)
+    assert.equal(calls.answer.length + calls.quota, 0)
   })
 
   it('traite la conversation d\'un autre utilisateur comme introuvable', async () => {
     const { host, saved, calls } = fakeHost({ saved: [{ userId: 'u2', conversationId: 'c9', question: 'secret', answer: 'r', provider: 'fake' }] })
     const r = await runTurn(host, { conversationId: 'c9', text: 'Et alors ?' }, NOW)
     assert.equal(r.ok === false && r.code, 'not_found')
-    assert.equal(calls.complete.length + calls.quota, 0)
+    assert.equal(calls.answer.length + calls.quota, 0)
     assert.equal(saved.length, 1)
   })
 
@@ -90,13 +89,13 @@ describe('assistant : envoi d\'un message', () => {
     const r = await runTurn(user.host, { conversationId: null, text: 'Bonjour' }, NOW)
     assert.equal(r.ok === false && r.code, 'quota')
     assert.ok(r.ok === false && /Vous avez atteint/.test(r.error))
-    assert.equal(user.calls.complete.length, 0)
+    assert.equal(user.calls.answer.length, 0)
 
     const site = fakeHost({ quota: 'site-limit' })
     const s = await runTurn(site.host, { conversationId: null, text: 'Bonjour' }, NOW)
     assert.equal(s.ok === false && s.code, 'quota')
     assert.ok(s.ok === false && /L’assistant a atteint/.test(s.error), 'pas « vous avez atteint » quand c’est la limite du site')
-    assert.equal(site.calls.complete.length, 0)
+    assert.equal(site.calls.answer.length, 0)
   })
 
   it('modèle en échec : erreur explicite, rien d\'enregistré', async () => {

@@ -1,19 +1,29 @@
 import 'server-only'
 import { ID, Query, type Models } from 'node-appwrite'
 import type { AssistantHost, ChatMessage, ConversationStore } from '@/assistant/core/types'
-import { retentionCutoff } from '@/assistant/core/rules'
+import { withoutModelLinks } from '@/assistant/core/links'
+import { buildSystemPrompt, retentionCutoff } from '@/assistant/core/rules'
 import { LLMHttpError, callLLM } from '@/lib/ai/llm-router'
+import { directCallRecord, outcomeOf } from '@/lib/ai/usage'
+import { recordLlmUsage } from '@/lib/ai/usage-store'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { purgeDailyState, takeDailySlot } from '@/lib/ao/state'
 import { createTicket } from '@mbc/core/support'
+import { siteUrls } from '@mbc/core/site-zone'
 import type { UserProfile } from '@mbc/core/types'
+import {
+  answerText, apiProviderName, apiRequestBody, askAssistantApi, assistantApiConfig, usesAssistantApi, withoutApiExchanges, type AssistantApiAnswer,
+} from './api'
 import { assistantKnowledge, ASSISTANT_RETENTION_DAYS } from './knowledge'
 
 // Branchement du module assistant (src/assistant, portable) sur MyBestConsultant : session Appwrite, collection
-// ASSISTANT_TURNS (sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, modèle de
-// Config IA, tickets du Help Desk. Décisions : docs/adr/0007-assistant-ia-portable.md.
+// ASSISTANT_TURNS (sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, réponses de
+// l'API de l'assistant (ou, tant qu'elle n'est pas réglée, du modèle de Config IA), tickets du Help Desk. Décisions :
+// docs/adr/0007-assistant-ia-portable.md, docs/adr/0086-assistant-api-de-reponses.md.
+
+const SITE_NAME = 'MyBestConsultant'
 
 /** Rôles qui ont l'assistant (v1) : ni les chasseurs, ni l'admin, ni les visiteurs. */
 const ASSISTANT_ROLES = new Set(['candidate', 'recruiter'])
@@ -40,6 +50,9 @@ export const isAssistantStorageConfigured = () => !!COLLECTIONS.ASSISTANT_TURNS
 export const isAssistantEnabled = () =>
   isAssistantStorageConfigured() && !!COLLECTIONS.AO_STATE && process.env.ASSISTANT_ENABLED === 'true'
 
+/** Les questions vont à l'API de l'assistant : aide, offres et, pour un recruteur, CV (ADR 0086). */
+export const isAssistantApiOn = () => usesAssistantApi(process.env)
+
 function collection(): string {
   if (!COLLECTIONS.ASSISTANT_TURNS) throw new Error('Assistant indisponible : créez la collection (npm run assistant:setup) et définissez APPWRITE_COLLECTION_ASSISTANT_TURNS.')
   return COLLECTIONS.ASSISTANT_TURNS
@@ -51,7 +64,7 @@ const typeOf = (err: unknown) => (err as { type?: string }).type
 
 /** Un document par échange (question + réponse) : enregistrés ensemble, jamais l'un sans l'autre. */
 function toMessages(docs: Models.Document[]): ChatMessage[] {
-  return docs.flatMap(d => [{ role: 'user' as const, content: str(d.question) }, { role: 'assistant' as const, content: str(d.answer) }])
+  return docs.flatMap(d => [{ role: 'user' as const, content: str(d.question) }, { role: 'assistant' as const, content: str(d.answer), provider: str(d.provider) }])
 }
 
 /**
@@ -105,7 +118,10 @@ const store: ConversationStore = {
       Query.equal('userId', userId), Query.orderDesc('$createdAt'), Query.select(['conversationId']), Query.limit(1),
     ])
     const conversationId = str(last.documents[0]?.conversationId)
-    return conversationId ? { conversationId, messages: await store.list(userId, conversationId, maxTurns) } : null
+    if (!conversationId) return null
+    // Affichée dans le navigateur : sans le modèle qui a répondu.
+    const messages = (await store.list(userId, conversationId, maxTurns)).map(({ role, content }) => ({ role, content }))
+    return { conversationId, messages }
   },
 
   async append(user, conversationId, question, answer, provider) {
@@ -153,11 +169,50 @@ export function deleteAssistantTurnsForUser(userId: string): Promise<void> {
   return store.deleteForUser(userId)
 }
 
-/** Un site hôte par requête : le profil lu par getUser sert ensuite au ticket de support, sans relire la session. */
+const usageOf = (profile: UserProfile) => ({ feature: 'assistant', tenantId: profile.tenantId })
+
+/** Réponse de l'API de l'assistant. En échec, une erreur : jamais de repli sur le modèle de Config IA (ADR 0086). */
+async function answerFromApi(profile: UserProfile, question: string, history: ChatMessage[]) {
+  const started = Date.now()
+  const record = (outcome: string, reply?: AssistantApiAnswer) => recordLlmUsage(directCallRecord(usageOf(profile), {
+    // Jetons et coût inconnus : l'API ne les donne pas.
+    provider: 'assistant-api', model: reply?.modele ?? '', durationMs: Date.now() - started, tokens: null, outcome, truncated: reply?.coupee,
+  }))
+  let reply: AssistantApiAnswer
+  try {
+    reply = await askAssistantApi(assistantApiConfig(process.env), apiRequestBody({ id: profile.userId, role: profile.role, tenantId: profile.tenantId }, question, history))
+  } catch (err) {
+    record(outcomeOf(err))
+    throw err
+  }
+  record('ok', reply)
+  const { text, droppedLinks } = answerText(reply, Object.values(siteUrls()))
+  if (droppedLinks > 0) console.warn('[assistant] liens écartés : adresses d’un autre site que celui-ci', droppedLinks)
+  return { text, provider: apiProviderName(reply.modele) }
+}
+
+/** Réponse du modèle de Config IA à partir du seul contenu d'aide : tant que l'API de l'assistant n'est pas réglée. */
+async function answerFromHelp(profile: UserProfile, question: string, history: ChatMessage[]) {
+  const past = withoutApiExchanges(history).map(({ role, content }) => ({ role, content }))
+  const system = buildSystemPrompt(SITE_NAME, assistantKnowledge(profile.role === 'recruiter' ? 'recruiter' : 'candidate', ASSISTANT_RETENTION_DAYS))
+  try {
+    // strict : pas de repli sur les autres modèles configurés, qui recevraient alors les conversations (ADR 0007).
+    // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0070).
+    const { content, provider } = await callLLM([...past, { role: 'user', content: question }], system, { module: 'assistant', strict: true, usage: usageOf(profile) })
+    return { text: withoutModelLinks(content), provider }
+  } catch (err) {
+    // Le corps d'une erreur HTTP peut recopier la requête (certains serveurs compatibles OpenAI), donc le texte de
+    // l'utilisateur : seul le statut est gardé pour les journaux.
+    if (err instanceof LLMHttpError) throw new Error(`Modèle IA : erreur HTTP ${err.status}`)
+    throw err
+  }
+}
+
+/** Un site hôte par requête : le profil lu par getUser sert ensuite à la réponse et au ticket de support, sans relire la session. */
 export function createAssistantHost(): AssistantHost {
   let profile: UserProfile | null = null
   return {
-    siteName: 'MyBestConsultant',
+    siteName: SITE_NAME,
 
     async getUser() {
       profile = await getCurrentUser()
@@ -179,21 +234,15 @@ export function createAssistantHost(): AssistantHost {
       return 'ok'
     },
 
-    async complete(system, messages) {
-      try {
-        // strict : pas de repli sur les autres modèles configurés, qui recevraient alors les conversations (ADR 0007).
-        // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0070).
-        const { content, provider } = await callLLM(messages, system, { module: 'assistant', strict: true, usage: { feature: 'assistant', tenantId: profile?.tenantId } })
-        return { text: content, provider }
-      } catch (err) {
-        // Le corps d'une erreur HTTP peut recopier la requête (certains serveurs compatibles OpenAI), donc le texte de
-        // l'utilisateur : seul le statut est gardé pour les journaux.
-        if (err instanceof LLMHttpError) throw new Error(`Modèle IA : erreur HTTP ${err.status}`)
-        throw err
+    async answer(user, question, history) {
+      // getUser vient de lire ce profil (le module l'appelle toujours d'abord) ; sinon, aucune question ne part.
+      if (!profile || profile.userId !== user.id) throw new Error('profil de la session absent')
+      if (isAssistantApiOn()) return answerFromApi(profile, question, history)
+      if (process.env.ASSISTANT_API_URL || process.env.ASSISTANT_API_TOKEN) {
+        console.warn('[assistant] API de l’assistant non utilisée : ASSISTANT_API_URL et ASSISTANT_API_TOKEN vont ensemble')
       }
+      return answerFromHelp(profile, question, history)
     },
-
-    knowledge: user => assistantKnowledge(user.role === 'recruiter' ? 'recruiter' : 'candidate', ASSISTANT_RETENTION_DAYS),
 
     async handoff(user, transcript) {
       // getUser vient de lire ce profil (le module l'appelle toujours d'abord) ; sinon, on ne crée rien.

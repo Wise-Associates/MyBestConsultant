@@ -60,7 +60,8 @@ export function trimHistory(messages: ChatMessage[], turns = HISTORY_TURNS): Cha
 /**
  * Consignes du modèle. Sans date ni identifiant : identiques d'un message à l'autre pour un même rôle, donc mises en
  * cache par les fournisseurs qui le font. Le contenu d'aide est la seule source admise : l'assistant n'a accès à
- * aucune donnée de l'utilisateur et ne peut rien modifier.
+ * aucune donnée de l'utilisateur et ne peut rien modifier. Pour un site qui appelle lui-même un modèle dans son
+ * `AssistantHost.answer` ; un site branché sur un service de réponses ne s'en sert pas.
  */
 export function buildSystemPrompt(siteName: string, knowledge: string): string {
   return `Vous êtes l'assistant de ${siteName}. Vous aidez les utilisateurs connectés à se servir du site.
@@ -80,10 +81,16 @@ ${knowledge}
 Rappel : toute la réponse dans la langue du dernier message de l'utilisateur (in English if the user wrote in English).`
 }
 
+/** Texte coupé au milieu d'un lien (links.ts) : le morceau d'adresse qui reste est retiré. */
+function withoutPartialLink(text: string): string {
+  const start = text.lastIndexOf('[')
+  return start >= 0 && /^\[[^\]\n]{0,60}(\](\([^)\s]*)?)?$/.test(text.slice(start)) ? text.slice(0, start).trimEnd() : text
+}
+
 /** Réponse du modèle : espaces autour retirés, coupée de façon visible au-delà de MAX_ANSWER_LENGTH. Vide si rien. */
 export function cleanAnswer(text: string): string {
   const answer = wellFormed(text).trim()
-  return answer.length > MAX_ANSWER_LENGTH ? `${cut(answer, MAX_ANSWER_LENGTH - 1)}…` : answer
+  return answer.length > MAX_ANSWER_LENGTH ? `${withoutPartialLink(cut(answer, MAX_ANSWER_LENGTH - 1))}…` : answer
 }
 
 const MAX_TRANSCRIPT_LINE = 1500

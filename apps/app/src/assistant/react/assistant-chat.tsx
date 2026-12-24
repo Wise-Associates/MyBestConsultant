@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { LifeBuoy, Loader2, MessageCircle, RotateCcw, Send, X } from 'lucide-react'
+import { splitLinks } from '../core/links'
 import { MAX_MESSAGE_LENGTH } from '../core/rules'
 import type { HandoffOutcome, LatestResult, TurnResult } from '../core/turn'
 import type { ChatMessage } from '../core/types'
@@ -18,6 +19,8 @@ export interface AssistantChatProps {
   welcome: string
   /** Durée de conservation des conversations, annoncée dans l'en-tête (information des personnes, RGPD). */
   retentionDays: number
+  /** Origines du site (« https://www.exemple.fr ») : seuls leurs liens s'affichent comme des liens (core/links.ts). */
+  linkOrigins?: string[]
   send(conversationId: string | null, text: string): Promise<TurnResult>
   loadLatest(): Promise<LatestResult>
   handoff(conversationId: string): Promise<HandoffOutcome>
@@ -66,7 +69,18 @@ function saveOffset(offset: LauncherOffset | null) {
   }
 }
 
-export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, send, loadLatest, handoff }: AssistantChatProps) {
+/** Texte d'une réponse, avec ses liens vers le site ; dans un nouvel onglet, pour garder la conversation. */
+function AnswerText({ text, origins }: { text: string; origins: string[] }) {
+  return splitLinks(text, origins).map((part, i) => part.href ? (
+    <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">
+      {part.text}<span className={styles.srOnly}> (nouvel onglet)</span>
+    </a>
+  ) : part.text)
+}
+
+const NO_ORIGINS: string[] = []
+
+export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, linkOrigins = NO_ORIGINS, send, loadLatest, handoff }: AssistantChatProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState<Loading>('idle')
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -76,7 +90,9 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [handoffState, setHandoffState] = useState<Handoff>({ step: 'idle' })
-  const [sending, startSending] = useTransition()
+  // Un état simple, pas une transition : React retient toutes les transitions de la page, changements de page de Next.js
+  // compris, tant qu'une transition asynchrone est en cours, et une réponse peut prendre deux minutes.
+  const [sending, setSending] = useState(false)
   const panelId = useId()
   const titleId = useId()
   const launcherRef = useRef<HTMLButtonElement>(null)
@@ -209,7 +225,7 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
   }, [draft, open])
 
-  function submit() {
+  async function submit() {
     const text = draft.trim()
     // Pas d'envoi tant que la conversation n'est pas chargée (en cours ou en échec) : la conversation reprise
     // remplacerait celle que l'envoi aurait créée.
@@ -222,26 +238,26 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
     // En cas d'échec, le texte revient dans la zone de saisie (sauf si une autre saisie a commencé entre-temps) :
     // l'utilisateur peut réessayer sans le retaper.
     const restoreDraft = () => setDraft(current => current || text)
-    startSending(async () => {
-      try {
-        const res = await send(conversationId, text)
-        if (res.ok) {
-          setConversationId(res.conversationId)
-          setMessages(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: res.answer }])
-          if (!res.saved) setNotice('Réponse affichée mais non enregistrée : elle ne sera ni reprise à la prochaine ouverture, ni transmise au support.')
-        } else {
-          if (res.code === 'not_found') { setConversationId(null); setMessages([]) }
-          restoreDraft()
-          setError(res.error)
-        }
-      } catch (err) {
-        console.error('[assistant] envoi en échec', err)
+    setSending(true)
+    try {
+      const res = await send(conversationId, text)
+      if (res.ok) {
+        setConversationId(res.conversationId)
+        setMessages(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: res.answer }])
+        if (!res.saved) setNotice('Réponse affichée mais non enregistrée : elle ne sera ni reprise à la prochaine ouverture, ni transmise au support.')
+      } else {
+        if (res.code === 'not_found') { setConversationId(null); setMessages([]) }
         restoreDraft()
-        setError('Votre message n’a pas pu être envoyé : connexion interrompue ou délai dépassé. Réessayez.')
-      } finally {
-        setPendingQuestion(null)
+        setError(res.error)
       }
-    })
+    } catch (err) {
+      console.error('[assistant] envoi en échec', err)
+      restoreDraft()
+      setError('Votre message n’a pas pu être envoyé : connexion interrompue ou délai dépassé. Réessayez.')
+    } finally {
+      setPendingQuestion(null)
+      setSending(false)
+    }
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -325,7 +341,8 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
             )}
             {messages.map((m, i) => (
               <p key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
-                <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>{m.content}
+                <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
+                {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
               </p>
             ))}
             {pendingQuestion && (
