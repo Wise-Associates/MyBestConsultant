@@ -3,7 +3,7 @@
 
 import { z } from 'zod'
 import {
-  DISPLAY_TURNS, HISTORY_TURNS, buildSystemPrompt, cleanAnswer, isConversationId, parseUserMessage, transcriptForSupport, trimHistory,
+  DISPLAY_TURNS, HISTORY_TURNS, cleanAnswer, isConversationId, parseUserMessage, transcriptForSupport, trimHistory,
 } from './rules'
 import type { AssistantHost, ChatMessage } from './types'
 
@@ -59,10 +59,9 @@ export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date)
   const quota = await host.takeQuota(user, now)
   if (quota !== 'ok') return quota === 'site-limit' ? ASSISTANT_ERRORS.siteQuota : ASSISTANT_ERRORS.userQuota
 
-  const system = buildSystemPrompt(host.siteName, host.knowledge(user))
   let reply: { text: string; provider: string }
   try {
-    reply = await host.complete(system, [...trimHistory(history), { role: 'user', content: message.text }])
+    reply = await host.answer(user, message.text, trimHistory(history))
   } catch (err) {
     // Panne, crédits épuisés, délai dépassé… : la cause va dans les journaux, jamais le texte de l'utilisateur.
     // Le quota pris n'est pas rendu (limite connue, ADR 0007) : il borne aussi les essais répétés pendant une panne.

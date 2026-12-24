@@ -105,6 +105,15 @@ describe('assistant : réponse du modèle', () => {
     assert.ok(answer.length <= MAX_ANSWER_LENGTH)
     assert.doesNotMatch(answer, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
   })
+
+  it('ne coupe jamais un lien en deux : le morceau est retiré', () => {
+    const link = '[CV 1](https://app.exemple.fr/cv/vivier/a1)'
+    for (let kept = 1; kept < link.length; kept++) {
+      const answer = cleanAnswer(`${'x'.repeat(MAX_ANSWER_LENGTH - 2 - kept)} ${link}${'y'.repeat(50)}`)
+      assert.match(answer, /^x+…$/, link.slice(0, kept))
+    }
+    assert.ok(cleanAnswer(`${'x'.repeat(MAX_ANSWER_LENGTH - 100)} ${link} ${'y'.repeat(100)}`).includes(link), 'un lien entier reste')
+  })
 })
 
 describe('assistant : conversation transmise au support', () => {

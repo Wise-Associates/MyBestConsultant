@@ -36,8 +36,9 @@ export const AI_MODULES: { id: AIModule; label: string; description: string; mod
   { id: 'interview', label: 'Entretiens IA', description: 'Questions, relances et analyse des entretiens' },
   // Toute notation d'un candidat pour une offre et MBC Search (SCORING_AI ; ADR 0029, qui a retiré la ligne « Screening CV »).
   { id: 'matching', label: 'Matching IA', description: 'Score des candidats pour une offre : candidatures (screening), base candidats, viviers ; MBC Search (critères, questions, message d’approche) — Claude si « Modèle par défaut »', moduleDefault: SCORING_AI.moduleDefault },
-  // Sans repli (callLLM strict, src/lib/assistant/host.ts) : les conversations ne partent que chez le modèle choisi ici.
-  { id: 'assistant', label: 'Assistant IA', description: 'Questions d’aide des candidats et recruteurs — sans repli : en cas de panne, l’assistant affiche une erreur' },
+  // Sans repli (callLLM strict, src/lib/assistant/host.ts) : les conversations ne partent que chez le modèle choisi ici,
+  // ou à l'API de l'assistant quand ses deux variables sont réglées (ADR 0086).
+  { id: 'assistant', label: 'Assistant IA', description: 'Questions d’aide des candidats et recruteurs — sans repli : en cas de panne, l’assistant affiche une erreur. Sans effet quand l’API de l’assistant est réglée sur le serveur : elle a son propre modèle' },
   // Sans repli (callLLM strict, src/lib/cv-export/export.ts) : le CV complet du candidat ne part que chez le modèle choisi ici.
   // Modèle CV déposé (template-upload.ts) : cartographié par Claude quand aucun modèle n'est choisi ici (moduleDefault).
   { id: 'cvExport', label: 'Export CV (format cabinet)', description: 'Dossier de compétences anonymisé FR / EN (contenu du CV recopié tel quel) depuis la CV Thèque et le vivier — sans repli : en cas de panne, l’export affiche une erreur. Analyse des modèles CV déposés : Claude si « Modèle par défaut »' },

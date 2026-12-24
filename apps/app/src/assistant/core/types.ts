@@ -1,5 +1,5 @@
 // Contrat entre le module assistant (portable : voir src/assistant/README.md) et le site qui l'accueille.
-// Le module n'importe rien du site : tout ce qui dépend du site (session, base, modèle IA, support, contenu d'aide)
+// Le module n'importe rien du site : tout ce qui dépend du site (session, base, réponses, support)
 // passe par AssistantHost.
 
 export type ChatRole = 'user' | 'assistant'
@@ -7,6 +7,8 @@ export type ChatRole = 'user' | 'assistant'
 export interface ChatMessage {
   role: ChatRole
   content: string
+  /** Réponse relue par `store.list` : ce qui a répondu (`answer().provider`). Le site peut s'en servir dans `answer`. */
+  provider?: string
 }
 
 /** Utilisateur de la session du site. */
@@ -47,10 +49,12 @@ export interface AssistantHost {
   store: ConversationStore
   /** Prend une place dans les quotas du jour (par utilisateur, pour tout le site…), ou dit lequel est atteint. */
   takeQuota(user: AssistantUser, now: Date): Promise<QuotaCheck>
-  /** Appel au modèle IA du site. `provider` : modèle qui a répondu, enregistré avec l'échange. */
-  complete(system: string, messages: ChatMessage[]): Promise<{ text: string; provider: string }>
-  /** Contenu d'aide du site pour le rôle de l'utilisateur : la seule source des réponses. */
-  knowledge(user: AssistantUser): string
+  /**
+   * Répond à la question avec le modèle ou le service du site. `history` : derniers échanges de la conversation, déjà
+   * bornés (trimHistory), du plus ancien au plus récent. `provider` : ce qui a répondu, enregistré avec l'échange. Une
+   * erreur levée ici va dans les journaux : son message ne contient jamais le texte de l'utilisateur.
+   */
+  answer(user: AssistantUser, question: string, history: ChatMessage[]): Promise<{ text: string; provider: string }>
   /** Transmet la conversation à une personne (ticket de support, e-mail…). */
   handoff(user: AssistantUser, transcript: string): Promise<HandoffResult>
 }
