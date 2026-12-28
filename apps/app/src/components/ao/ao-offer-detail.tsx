@@ -1259,6 +1259,7 @@ function Sourcing({ offerId, sourcing, version, onComputingChange, stopRef }: {
           </p>
         )}
         {result?.error && <p role="alert" className="text-sm mt-2" style={{ color: '#b91c1c' }}>{result.error}</p>}
+        {result?.notice && <p className="text-xs mt-2" style={{ color: 'var(--admin-fg-muted)' }}>{result.notice}</p>}
         {result && !result.error && (
           <p className="text-xs mt-2" style={{ color: 'var(--admin-fg-muted)' }}>
             {!computed

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import type { SearchableCandidate } from '@mbc/core/cvtheque-search'
 import { judgementSummary, type MatchJudgements } from './match-scoring'
 import {
-  AUTO_MATCH_MAX_ATTEMPTS, AUTO_MATCH_MAX_OFFERS, AUTO_MATCH_WINDOW_MS, autoMatchDecision, autoMatchTaskId, isAutoMatchable, matchHighlights,
-  pickOffersForCandidate, type AutoMatchTask,
+  AUTO_MATCH_ENGINE_WAIT_MS, AUTO_MATCH_MAX_ATTEMPTS, AUTO_MATCH_MAX_OFFERS, AUTO_MATCH_WINDOW_MS, autoMatchDecision, autoMatchTaskId,
+  isAutoMatchable, matchHighlights, offersToScore, pickOffersForCandidate, waitsForEngine, type AutoMatchTask,
 } from './ai-matches'
 import { parseMatchOrigin, parseReviewStatus } from './match-review'
 
@@ -54,6 +54,50 @@ describe('correspondances IA : offres comparées à un nouveau candidat', () => 
   it('ne propose rien pour un profil vide (extraction du CV en échec) plutôt que des appels au hasard', () => {
     const empty = { ...candidate, skills: [], experiences: [], desiredRoles: [] }
     assert.deepEqual(pickOffersForCandidate(empty, offers, new Set()), [])
+  })
+})
+
+describe('correspondances IA : offres choisies par le moteur de matching (ADR 0087)', () => {
+  const offers = [
+    offer('backend', 'Senior Backend Developer (H/F)', ['Node.js', 'NestJS', 'PostgreSQL']),
+    offer('compta', 'Comptable confirmé', ['Sage', 'Excel'], 'Marseille'),
+    offer('api', 'Concepteur de services web', ['REST'], 'Paris'),
+  ]
+  const ids = (ranking: Parameters<typeof offersToScore>[0], exclude = new Set<string>(), list = offers) =>
+    offersToScore(ranking, candidate, list, exclude).map(o => o.$id)
+
+  it('note d’abord ses choix, même sans mot commun avec le profil, puis ceux du préfiltre', () => {
+    assert.deepEqual(ids({ status: 'ranked', ids: ['api'] }), ['api', 'backend'])
+  })
+
+  it('écarte une offre fermée depuis (absente des offres actives) ou déjà liée au candidat', () => {
+    assert.deepEqual(ids({ status: 'ranked', ids: ['fermee', 'api', 'backend'] }, new Set(['api'])), ['backend'])
+  })
+
+  it('garde la limite d’offres notées par candidat', () => {
+    const many = Array.from({ length: 30 }, (_, i) => offer(`o${i}`, 'Développeur Backend Node.js', ['Node.js']))
+    const picked = ids({ status: 'ranked', ids: many.map(o => o.$id).reverse() }, new Set(), many)
+    assert.equal(picked.length, AUTO_MATCH_MAX_OFFERS)
+    assert.equal(picked[0], 'o29')
+  })
+
+  it('sans réponse du moteur : les offres du préfiltre, comme avant', () => {
+    for (const status of ['off', 'unknown', 'unsupported', 'unavailable'] as const) assert.deepEqual(ids({ status }), ['backend'], status)
+  })
+
+  it('attend une heure que le moteur connaisse le CV ou réponde de nouveau, puis se passe de lui', () => {
+    const queued = (ms: number) => new Date(now.getTime() - ms).toISOString()
+    for (const status of ['unknown', 'unavailable'] as const) {
+      assert.equal(waitsForEngine({ status }, queued(0), now), true, status)
+      assert.equal(waitsForEngine({ status }, queued(AUTO_MATCH_ENGINE_WAIT_MS - 1), now), true, status)
+      assert.equal(waitsForEngine({ status }, queued(AUTO_MATCH_ENGINE_WAIT_MS), now), false, status)
+    }
+  })
+
+  it('n’attend pas quand il a répondu, refusé le CV ou n’est pas réglé', () => {
+    for (const ranking of [{ status: 'ranked', ids: [] }, { status: 'unsupported' }, { status: 'off' }] as const) {
+      assert.equal(waitsForEngine(ranking as Parameters<typeof waitsForEngine>[0], now.toISOString(), now), false)
+    }
   })
 })
 

@@ -16,8 +16,9 @@ import { saveScoreEvidence } from '@/lib/score-evidence-store'
 import type { ScoreEvidence } from '@/lib/cv-evidence'
 import {
   AUTO_MATCH_DAILY_LIMIT, AUTO_MATCH_LEASE_MS, AUTO_MATCH_MIN_SCORE, autoMatchDecision, autoMatchTaskId, isAutoMatchable, matchHighlights,
-  parseAutoMatchState, pickOffersForCandidate, type AutoMatchState, type AutoMatchTask,
+  offersToScore, parseAutoMatchState, waitsForEngine, type AutoMatchState, type AutoMatchTask,
 } from '@/lib/ai-matches'
+import { rankOffersForCv } from '@/lib/matching-api'
 import type { ReviewStatus } from '@/lib/match-review'
 import { organisationOf } from '@/lib/ai/usage'
 
@@ -70,12 +71,15 @@ export async function queueAutoMatching(candidateId: string): Promise<boolean> {
   }
 }
 
-/** 'deferred' : quota du jour plein ; 'waiting' : adresse du candidat pas encore vérifiée (la tâche attend, sans essai compté). */
+/**
+ * 'deferred' : quota du jour plein ; 'waiting' : adresse du candidat pas encore vérifiée, ou CV pas encore connu du moteur de
+ * matching (la tâche attend, sans essai compté).
+ */
 export type AutoMatchOutcome = 'done' | 'failed' | 'deferred' | 'waiting' | 'skipped'
 
 /**
  * Exécute la tâche d'un candidat si elle est due (autoMatchDecision) : la tient AUTO_MATCH_LEASE_MS, compare le candidat
- * aux offres choisies par le préfiltre, associe celles notées AUTO_MATCH_MIN_SCORE ou plus, prévient leurs recruteurs.
+ * aux offres choisies par le moteur de matching et le préfiltre (offersToScore), associe celles notées AUTO_MATCH_MIN_SCORE ou plus, prévient leurs recruteurs.
  * Quota du jour plein : la tâche reste en file, sans essai compté. Ne lève jamais.
  */
 export async function runAutoMatching(candidateId: string, now: Date = new Date()): Promise<AutoMatchOutcome> {
@@ -108,9 +112,9 @@ export async function runAutoMatching(candidateId: string, now: Date = new Date(
       holder: 'running' satisfies AutoMatchState, count: attempts, expiresAt: new Date(now.getTime() + AUTO_MATCH_LEASE_MS).toISOString(),
     })
 
-    const result = await compareWithOffers(candidateId, now)
+    const result = await compareWithOffers(candidateId, task.createdAt, now)
     if (result === 'deferred' || result === 'waiting') {
-      // Essai non compté : la tâche attend une place du quota, ou que le candidat vérifie son adresse.
+      // Essai non compté : la tâche attend une place du quota, que le candidat vérifie son adresse, ou le moteur de matching.
       await setState('pending', { count: attempts - 1, expiresAt: null })
       return result
     }
@@ -124,7 +128,7 @@ export async function runAutoMatching(candidateId: string, now: Date = new Date(
 }
 
 /** Comparaison elle-même ; 'done' aussi quand il n'y avait rien à comparer (profil vide, aucune offre proche). */
-async function compareWithOffers(candidateId: string, now: Date): Promise<'done' | 'failed' | 'deferred' | 'waiting'> {
+async function compareWithOffers(candidateId: string, queuedAt: string, now: Date): Promise<'done' | 'failed' | 'deferred' | 'waiting'> {
   const { databases, users } = createAdminClient()
   const doc = await readCandidate(candidateId)
   // Compte supprimé, autre rôle, CV retiré, candidat désinscrit des sollicitations : rien à comparer.
@@ -139,6 +143,11 @@ async function compareWithOffers(candidateId: string, now: Date): Promise<'done'
   })
   if (!auth || auth.status === false) return 'done'
   if (auth.emailVerification !== true) return 'waiting'
+  const ranking = await rankOffersForCv(candidateId)
+  if (waitsForEngine(ranking, queuedAt, now)) return 'waiting'
+  if (ranking.status !== 'ranked' && ranking.status !== 'off') {
+    console.warn('[correspondances IA] offres choisies sans le moteur de matching', ranking.status, candidateId)
+  }
   const cvFileId = str(doc.cvFileId)
   const candidate = searchableCandidateOf(doc as unknown as Record<string, unknown>)
 
@@ -161,7 +170,7 @@ async function compareWithOffers(candidateId: string, now: Date): Promise<'done'
     .filter(d => d.origin === 'auto' && typeof d.score === 'number' && offersById.has(str(d.jobId)))
     .map(d => ({ jobId: str(d.jobId), score: d.score as number, reason: str(d.reason) }))
   const exclude = new Set([...applications, ...existing].map(d => str(d.jobId)))
-  const picked = pickOffersForCandidate(candidate, offers, exclude)
+  const picked = offersToScore(ranking, candidate, offers, exclude)
   if (picked.length === 0) {
     await alertIdealCandidates(earlier.map(alertFor))
     return 'done'
@@ -262,12 +271,15 @@ export async function sweepAutoMatching(now: Date, budgetMs: number): Promise<{ 
   if (!isAutoMatchingEnabled()) return { processed: 0, pending: 0 }
   const started = Date.now()
   const { databases } = createAdminClient()
+  // Les moins récemment vérifiées d'abord : une tâche qui attend (adresse non vérifiée, CV pas encore connu du moteur de
+  // matching) est réécrite à chaque passage et repart à la fin. Dans l'ordre d'arrivée, 100 comptes jamais vérifiés auraient
+  // occupé tous les passages pendant 72 h (revue de sécurité du 2026-12-28).
   const docs = (await databases.listDocuments(DB_ID, COLLECTIONS.AO_STATE, [
-    Query.equal('kind', TASK_KIND), Query.equal('holder', ['pending', 'running', 'failed']), Query.orderAsc('$createdAt'), Query.limit(100),
+    Query.equal('kind', TASK_KIND), Query.equal('holder', ['pending', 'running', 'failed']), Query.orderAsc('$updatedAt'), Query.limit(100),
   ])).documents
   let processed = 0
   for (const doc of docs) {
-    // Une analyse prend jusqu'à 2 minutes : pas de nouvelle tâche si elle risque de dépasser la durée de la route.
+    // Une analyse prend jusqu'à 2 minutes (3 avec le moteur de matching) : pas de nouvelle tâche si elle risque de dépasser la durée de la route.
     if (Date.now() - started > budgetMs) break
     const task = taskOf(doc)
     if (!task.candidateId || autoMatchDecision(task, now) === 'wait') continue

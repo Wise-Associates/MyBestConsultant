@@ -86,7 +86,7 @@ const RESCORE_MAX = 120
 // scoring, for the AI usage log (ADR 0070); default: the job's.
 export async function runPoolMatching(
   jobId: string, computed?: MatchResult, mode: PoolMatchingMode = 'all', tenantId?: string,
-): Promise<{ matched: number; error?: string }> {
+): Promise<{ matched: number; error?: string; notice?: string }> {
   try {
     const { databases } = createAdminClient()
     const job = await databases.getDocument(DB_ID, COLLECTIONS.JOBS, jobId)
@@ -113,9 +113,9 @@ export async function runPoolMatching(
       result = await matchCandidatesForJob(jobId, { tenantId })
       scope = new Set()
     }
-    const { matches, error } = result
+    const { matches, error, notice } = result
     // Aucun CV noté (IA indisponible…) : les notes d'avant restent telles quelles.
-    if (matches.length === 0) return { matched: 0, error }
+    if (matches.length === 0) return { matched: 0, error, notice }
 
     const considered = new Set(result.considered ?? matches.map(m => m.candidateId))
     const plan = planPoolRows(existing.map(d => ({ id: d.$id, candidateId: d.candidateId as string })), matches, scope, considered)
@@ -148,7 +148,7 @@ export async function runPoolMatching(
     await alertIdealCandidates(matches.map(m => ({ jobId, source: 'base' as const, subjectId: m.candidateId, score: m.score })))
 
     // Une partie des CV non notés (IA indisponible, réponse illisible) : dit, les autres sont enregistrés.
-    return { matched: matches.length, error }
+    return { matched: matches.length, error, notice }
   } catch (e) {
     return { matched: 0, error: e instanceof Error ? e.message : 'Erreur inconnue' }
   }

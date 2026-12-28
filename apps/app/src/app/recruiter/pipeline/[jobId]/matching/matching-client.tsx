@@ -428,7 +428,7 @@ export function MatchingClient({
         const rescored = await refreshPoolMatchingAction(jobId, 'all')
         // Premier passage en échec complet (IA indisponible, aucun CV) : le second échouerait de même. Les viviers passent
         // quand même : une base candidats vide n'empêche pas de noter mes CV.
-        let added: { matched?: number; error?: string } = {}
+        let added: { matched?: number; error?: string; notice?: string } = {}
         if (rescored.matched || !rescored.error) added = await refreshPoolMatchingAction(jobId, 'new')
         const viviers = await refreshVivierMatchingAction(jobId)
         const s = (n: number) => (n > 1 ? 's' : '')
@@ -437,7 +437,9 @@ export function MatchingClient({
           added.matched ? `${added.matched} nouveau${added.matched > 1 ? 'x' : ''} candidat${s(added.matched)} noté${s(added.matched)}` : '',
           viviers.done ?? '',
         ].filter(Boolean).join(', ')
-        setFlash([done && `${done}.`, rescored.error, added.error, viviers.error].filter(Boolean).join(' ') || null)
+        // Même explication pour la base candidats et les viviers : dite une fois.
+        const notices = new Set([rescored.notice, added.notice, viviers.notice])
+        setFlash([done && `${done}.`, rescored.error, added.error, viviers.error, ...notices].filter(Boolean).join(' ') || null)
         setMatches(await getMatchesAction(jobId))
         setLimit(PAGE_SIZE)
       } catch (e) {

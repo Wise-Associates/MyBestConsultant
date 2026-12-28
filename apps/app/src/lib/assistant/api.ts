@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { formatLink, isSiteLink, stripLinks, withoutModelLinks } from '@/assistant/core/links'
 import type { ChatMessage } from '@/assistant/core/types'
+import { serverApiOrigin } from '@/lib/server-api-url'
 import { withPageLinks } from './pages'
 
 // API de l'assistant (dépôt mbc-assistant, docs/api.md ; ADR 0086) : elle cherche dans l'aide, les offres et, pour un
@@ -26,21 +27,10 @@ export const usesAssistantApi = (env: Env) => !!env.ASSISTANT_API_URL && !!env.A
 
 /** Réglages vérifiés ; lève une erreur qui nomme la variable en cause, sans sa valeur. */
 export function assistantApiConfig(env: Env): AssistantApiConfig {
-  let url: URL
-  try {
-    url = new URL(env.ASSISTANT_API_URL ?? '')
-  } catch {
-    throw new Error('ASSISTANT_API_URL : adresse illisible')
-  }
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
-  // Le jeton et les questions partent à cette adresse : jamais en clair, sauf vers la machine elle-même (essais).
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('ASSISTANT_API_URL : https attendu')
-  if (url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
-    throw new Error('ASSISTANT_API_URL : adresse du serveur seule attendue, sans chemin')
-  }
+  const origin = serverApiOrigin('ASSISTANT_API_URL', env.ASSISTANT_API_URL)
   const token = env.ASSISTANT_API_TOKEN ?? ''
   if (token.length < MIN_TOKEN_LENGTH) throw new Error(`ASSISTANT_API_TOKEN : ${MIN_TOKEN_LENGTH} caractères au moins`)
-  return { endpoint: `${url.origin}/v1/reponses`, token }
+  return { endpoint: `${origin}/v1/reponses`, token }
 }
 
 /** Utilisateur de la session. */

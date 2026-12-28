@@ -37,6 +37,8 @@ export interface VivierPassResult {
    * — les scores du vivier général n'y sont pas gardés, mergeOfferScores), ou collection vivier_offer_matches absente.
    */
   skipped?: 'not-own-open-offer' | 'not-configured'
+  /** Pourquoi le moteur de matching n'a pas choisi les CV du vivier général (rankingNotice, ADR 0087). */
+  notice?: string
 }
 
 /** Compte rendu du passage pour le recruteur (« Rafraîchir », sourcing d'un AO) : ce qui a été noté, puis ce qui manque. */

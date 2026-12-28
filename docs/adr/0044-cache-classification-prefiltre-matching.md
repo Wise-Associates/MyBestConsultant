@@ -3,6 +3,7 @@
 - Statut : accepté (phases 1 à 3 faites ; restent le texte gardé des CV et la recherche par le sens)
 - Date : 2026-11-18
 - Complète : [0029](0029-une-seule-notation.md) (une seule notation), [0036](0036-matching-et-score-final.md) (deux barèmes)
+- Complété par : [0087](0087-moteur-de-matching-choix-des-cv.md) (CV choisis d'abord par le moteur de matching, puis par ce préfiltre)
 
 ## Contexte
 

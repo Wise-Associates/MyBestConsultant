@@ -9,6 +9,7 @@ import { mapLimit } from '@/lib/concurrency'
 import { rescoredStored } from '@/lib/criteria-view'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import { offerDetails } from '@/lib/match-scoring'
+import { matchingOfferIds, rankCvsForOffer, rankedFirst, rankingNotice } from '@/lib/matching-api'
 import { vivierCvText } from '@/lib/matching-core'
 import { criteriaFingerprint, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
@@ -22,10 +23,10 @@ import { VIVIER_PASS_MAX, isSettled, type VivierPassResult, type VivierSlotRefus
 // Viviers dans le matching d'une offre (ADR 0065) : chaque lancement du matching d'une offre (publication, « Rafraîchir »
 // du Matching IA, « Recalculer » d'un AO, critères changés) note aussi les CV des viviers qui ne le sont pas encore pour
 // elle — d'abord ceux du vivier de l'offre restés sans score (notation de l'import en échec), puis ceux du vivier général
-// les plus proches de l'offre d'après l'index de recherche, avec le filtre des statistiques des CV (préfiltre de la base
-// candidats, prefilter.ts), revérifiés dans Appwrite. Même notation que la base candidats (matchingScorer : critères de
-// l'offre s'il y en a) ; scores du vivier général enregistrés comme à l'import (saveVivierOfferScores), toutes les notes
-// comprises, et lus par le Matching IA (getJobMatches). Règles pures : vivier-offer-pass.ts, needsOfferScoring.
+// les plus proches de l'offre d'après le moteur de matching (ADR 0087), puis d'après l'index de recherche avec le filtre des
+// statistiques des CV (préfiltre de la base candidats, prefilter.ts), revérifiés dans Appwrite. Même notation que la base
+// candidats (matchingScorer : critères de l'offre s'il y en a) ; scores du vivier général enregistrés comme à l'import
+// (saveVivierOfferScores), toutes les notes comprises, et lus par le Matching IA (getJobMatches). Règles pures : vivier-offer-pass.ts, needsOfferScoring.
 
 /** Appels d'IA simultanés, comme la base candidats (SCORING_CONCURRENCY de sourcing-core.ts). */
 const CONCURRENCY = 5
@@ -76,13 +77,16 @@ async function offerVivierToScore(jobId: string, opts: VivierPassOptions, finger
 }
 
 /**
- * Vivier général : `max` CV à noter pour l'offre, les plus proches d'abord (index de recherche, filtre des critères de
- * l'offre) ; sans index (non configuré, en panne) ou s'il ne connaît aucun CV de ces viviers pour l'offre, les plus récents
- * (MAX_RECENT_READ relus au plus). Comme pour la base candidats, seuls les CV que l'index trouve proches de l'offre sont
- * notés quand il en trouve : une fois tous notés, un passage n'en prend pas d'autres (pas de complément par les récents).
+ * Vivier général : `max` CV à noter pour l'offre, les plus proches d'abord : choix du moteur de matching, puis de l'index de
+ * recherche (filtre des critères de l'offre). Sans index (non configuré, en panne) ou s'il ne connaît aucun CV de ces
+ * viviers pour l'offre, les plus récents complètent (MAX_RECENT_READ relus au plus). Comme pour la base candidats, quand
+ * l'index trouve des CV proches de l'offre, un passage n'en prend pas d'autres (pas de complément par les récents).
+ * `notice` : pourquoi le moteur n'a pas choisi.
  */
-async function generalVivierToScore(job: Models.Document, criteria: OfferCriteriaSet | null, opts: VivierPassOptions, max: number, now: Date): Promise<ToScore[]> {
-  if (max <= 0) return []
+async function generalVivierToScore(
+  job: Models.Document, criteria: OfferCriteriaSet | null, opts: VivierPassOptions, max: number, now: Date,
+): Promise<{ picked: ToScore[]; notice?: string }> {
+  if (max <= 0) return { picked: [] }
   const { databases } = createAdminClient()
   const fingerprint = criteria ? criteriaFingerprint(criteria) : null
   const base = [Query.isNull('jobId'), ...ownerQueries(opts), Query.select([...FIELDS, 'offerMatchesJson'])]
@@ -95,21 +99,24 @@ async function generalVivierToScore(job: Models.Document, criteria: OfferCriteri
 
   const scope: VivierSearchScope = { tenantId: opts.tenantId }
   const offer = { title: String(job.title ?? ''), skills: (job.skills as string[]) ?? [], location: offerLocation(offerDetails(job)) }
-  const filtered = await prefilterVivier(offer, scope, criteria)
-  if (filtered && filtered.found > 0) {
-    // L'index a choisi : seuls ses CV valent un appel d'IA (même règle que la base candidats), revérifiés ici — organisation,
-    // recruteur, vivier général : le document de l'index peut avoir un jour de retard (synchronisation de nuit).
-    for (let i = 0; i < filtered.ids.length && picked.length < max; i += READ_CHUNK) {
-      const chunk = filtered.ids.slice(i, i + READ_CHUNK)
-      const byId = new Map((await listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', chunk, base)).map(d => [d.$id, d]))
-      for (const id of chunk) {
-        const doc = byId.get(id)
-        if (doc) consider(doc)
-        if (picked.length === max) break
-      }
+  const [ranking, filtered] = await Promise.all([rankCvsForOffer(matchingOfferIds(job.$id)), prefilterVivier(offer, scope, criteria)])
+  const notice = rankingNotice(ranking)
+  const ids = rankedFirst(ranking, filtered?.ids ?? [])
+  // Le moteur et l'index ont choisi : ces CV valent un appel d'IA (même règle que la base candidats), revérifiés ici —
+  // organisation, vivier général : le document de l'index peut avoir un jour de retard (synchronisation de nuit), et le
+  // classement du moteur contient aussi des CV de la base candidats.
+  for (let i = 0; i < ids.length && picked.length < max; i += READ_CHUNK) {
+    const chunk = ids.slice(i, i + READ_CHUNK)
+    const byId = new Map((await listAllByValues(databases, DB_ID, COLLECTIONS.VIVIER_CVS, '$id', chunk, base)).map(d => [d.$id, d]))
+    for (const id of chunk) {
+      const doc = byId.get(id)
+      if (doc) consider(doc)
+      if (picked.length === max) break
     }
-    return picked
   }
+  // Le moteur seul ne dispense pas de compléter : son classement peut ne contenir aucun CV de vivier à noter (ADR 0087).
+  if (picked.length === max || (filtered && filtered.found > 0)) return { picked, notice }
+  const chosen = new Set(picked.map(p => p.doc.$id))
   let cursor: string | undefined
   for (let read = 0; read < MAX_RECENT_READ;) {
     const { documents } = await databases.listDocuments(DB_ID, COLLECTIONS.VIVIER_CVS, [
@@ -117,13 +124,13 @@ async function generalVivierToScore(job: Models.Document, criteria: OfferCriteri
     ])
     read += documents.length
     for (const doc of documents) {
-      consider(doc)
-      if (picked.length === max) return picked
+      if (!chosen.has(doc.$id)) consider(doc)
+      if (picked.length === max) return { picked, notice }
     }
-    if (documents.length < 100) return picked
+    if (documents.length < 100) return { picked, notice }
     cursor = documents[documents.length - 1].$id
   }
-  return picked
+  return { picked, notice }
 }
 
 /** Le CV demandé (`only`) : de l'organisation, du vivier de l'offre ou du vivier général, au profil créé. */
@@ -167,7 +174,9 @@ export async function scoreViviersForJob(jobId: string, opts: VivierPassOptions)
   if (opts.only) todo = await chosenToScore(jobId, opts.only, opts)
   else {
     const offerVivier = await offerVivierToScore(jobId, opts, fingerprint, now)
-    todo = [...offerVivier, ...await generalVivierToScore(job, criteria, opts, VIVIER_PASS_MAX - offerVivier.length, now)]
+    const general = await generalVivierToScore(job, criteria, opts, VIVIER_PASS_MAX - offerVivier.length, now)
+    todo = [...offerVivier, ...general.picked]
+    result.notice = general.notice
   }
   if (todo.length === 0) return result
 
