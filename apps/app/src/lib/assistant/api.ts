@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { formatLink, isSiteLink, stripLinks, withoutModelLinks } from '@/assistant/core/links'
 import type { ChatMessage } from '@/assistant/core/types'
+import { withPageLinks } from './pages'
 
 // API de l'assistant (dépôt mbc-assistant, docs/api.md ; ADR 0086) : elle cherche dans l'aide, les offres et, pour un
 // recruteur, les CV, puis rédige la réponse. Appelée par le serveur seulement (host.ts) : son jeton permet de se déclarer
@@ -63,7 +64,7 @@ const isApiAnswer = (message: ChatMessage | undefined) => message?.role === 'ass
 export const withoutApiExchanges = (history: ChatMessage[]) =>
   history.filter((message, i) => !isApiAnswer(message.role === 'user' ? history[i + 1] : message))
 
-/** Corps de la demande. L'historique part sans les liens des réponses passées. */
+/** Corps de la demande. L'historique part sans les adresses des réponses passées ; les libellés (« CV 4 ») y restent. */
 export function apiRequestBody(user: AssistantApiUser, question: string, history: ChatMessage[]) {
   const exchanges: { question: string; reponse: string }[] = []
   history.forEach((message, i) => {
@@ -155,29 +156,45 @@ export async function askAssistantApi(
 /** Libellé d'une référence de CV (« C1 ») ou d'offre (« O1 ») ; les autres lettres (aide, comptage) n'ouvrent rien. */
 const LINK_NAMES: Partial<Record<string, string>> = { C: 'CV', O: 'Offre' }
 const CITATION = / ?\[([CO])(\d{1,3})\]/g
-/** Références d'aide et de comptage, avec la virgule et l'espace qui les séparent de ce qui précède. */
-const OTHER_CITATIONS = /(?:[,;]? ?\[[A-BD-NP-Z]\d{1,3}\])+/g
+/** Références d'aide et de comptage, avec ce qui les sépare du texte : virgule, espace, parenthèses qu'elles rempliraient seules. */
+const OTHER_CITATIONS = / ?\(\[[A-BD-NP-Z]\d{1,3}\](?:[,;]? ?\[[A-BD-NP-Z]\d{1,3}\])*\)|(?:[,;]? ?\[[A-BD-NP-Z]\d{1,3}\])+/g
+/** Fin de ce qui précède une référence sans avoir besoin d'une espace : début de texte, espace, parenthèse, élision (« l'[O1] »), gras qui s'ouvre. */
+const OPENING = /(?:^|[\s(«]|[ldLD]['’])(?:\*\*)?$/
+
+export interface DisplayedAnswer {
+  text: string
+  /** Adresses écartées parce qu'elles ne sont pas du site. */
+  droppedLinks: number
+  /** CV et offres cités dont l'API n'a pas donné l'adresse. */
+  withoutAddress: number
+}
 
 /**
- * Texte à enregistrer et à afficher. Les références de CV et d'offres deviennent des liens vers le site (« CV 1 »), ou
- * restent un simple libellé quand il n'y a rien à ouvrir (CV sans fichier) ; celles de l'aide et des comptages sont
- * retirées. `droppedLinks` : adresses écartées parce qu'elles ne sont pas du site.
+ * Texte à enregistrer et à afficher ; la fenêtre met en forme les listes, le gras et les titres (rich-text.ts). Les
+ * références de CV et d'offres deviennent des liens vers le site (« CV 1 »), ou restent un simple libellé quand il n'y a
+ * rien à ouvrir (CV sans fichier) ; celles de l'aide et des comptages sont retirées. Une page de l'application citée par
+ * son adresse devient aussi un lien (pages.ts).
  */
-export function answerText(answer: AssistantApiAnswer, origins: readonly string[]): { text: string; droppedLinks: number } {
+export function answerText(answer: AssistantApiAnswer, sites: { web: string; app: string }): DisplayedAnswer {
+  const origins = Object.values(sites)
   const urls = new Map(answer.sources.map(s => [s.etiquette, s.url]))
-  // La fenêtre affiche du texte simple : les marques de gras et de titre d'un modèle s'y verraient. Retirées avant de
-  // couper les liens du modèle : « [Voir]**(https://…) » en redeviendrait un.
-  const plain = withoutModelLinks(answer.texte.replaceAll('**', '').replace(/^#{1,6} +/gm, '')).replace(OTHER_CITATIONS, '')
-  let droppedLinks = 0
+  // Les liens du modèle sont coupés après ce retrait, qui en reformerait un (« [Voir]([D1])(https://…) »). Ensuite, seul
+  // formatLink en écrit.
+  const cited = withoutModelLinks(answer.texte.replace(OTHER_CITATIONS, ''))
+  const plain = withPageLinks(cited, sites)
+  const dropped = new Set<string>()
+  const unknown = new Set<string>()
   const text = plain.replace(CITATION, (match, letter: string, number: string, at: number) => {
-    const label = `${LINK_NAMES[letter]} ${number}`
+    // Espace insécable : « CV » et son numéro restent sur la même ligne.
+    const label = `${LINK_NAMES[letter]}\u00a0${number}`
     const url = urls.get(letter + number)
     const onSite = !!url && isSiteLink(url, origins)
-    if (url && !onSite) droppedLinks++
+    if (!url) unknown.add(label)
+    else if (!onSite) dropped.add(label)
     // L'API colle les références qui se suivent (« [C1][C2] ») et parfois la première au mot qui la précède.
-    const before = plain[at - 1] ?? ''
-    const space = match.startsWith(' ') ? ' ' : before === ']' ? ', ' : /[^\s(«]/.test(before) ? ' ' : ''
+    const before = plain.slice(Math.max(0, at - 3), at)
+    const space = match.startsWith(' ') ? ' ' : before.endsWith(']') ? ', ' : OPENING.test(before) ? '' : ' '
     return space + (onSite ? formatLink(label, url) : label)
   })
-  return { text: answer.coupee ? `${text.trimEnd()}…` : text, droppedLinks }
+  return { text: answer.coupee ? `${text.trimEnd()}…` : text, droppedLinks: dropped.size, withoutAddress: unknown.size }
 }

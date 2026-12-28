@@ -77,8 +77,20 @@
   font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .user { align-self: flex-end; background: var(--_accent); color: var(--_accent-fg); border-bottom-right-radius: 6px; }
-.assistant { align-self: flex-start; background: var(--_muted); color: var(--_text); border: 1px solid var(--_border); border-bottom-left-radius: 6px; }
-.assistant a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.assistant { align-self: flex-start; max-width: 94%; background: var(--_muted); color: var(--_text); border: 1px solid var(--_border); border-bottom-left-radius: 6px; }
+
+/* Réponse mise en forme. Puces et marges posées ici : le site hôte peut les avoir remises à zéro. */
+.answer { display: flex; flex-direction: column; gap: 8px; }
+.answer p { margin: 0; }
+.answer strong, .answerHeading { font-weight: 700; }
+.answerHeading:not(:first-child) { margin-top: 4px; }
+.answer ul, .answer ol { margin: 0; padding: 0 0 0 20px; list-style: disc outside; }
+.answer ol { list-style-type: decimal; }
+.answer li { padding-left: 2px; }
+.answer li + li, .answer li > ul, .answer li > ol { margin-top: 5px; }
+.answer li::marker { color: var(--_text-muted); }
+.answer a { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.answer a:hover { text-decoration-thickness: 2px; }
 .pending { opacity: 0.7; }
 
 .typing { align-self: flex-start; display: inline-flex; gap: 4px; padding: 13px 14px; }
@@ -146,6 +158,7 @@
   .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .iconButton { width: 44px; height: 44px; }
   .bubble { max-width: 90%; }
+  .assistant { max-width: 96%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

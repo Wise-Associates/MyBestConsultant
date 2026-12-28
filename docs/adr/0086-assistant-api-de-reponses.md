@@ -48,8 +48,8 @@ organisation.
   des comptages, qui n'ouvrent rien, sont retirées. Les pages visées revérifient la session et les droits : le lien ne
   donne aucun accès.
 - **Aucun changement de base** : les liens sont dans le texte enregistré (`assistant_turns.answer`), sous la forme
-  `[CV 1](https://…)`. Ils sont retirés de l'historique renvoyé à l'API : ils désignaient les résultats d'une autre
-  question.
+  `[CV 1](https://…)`. L'historique renvoyé à l'API n'en garde que le libellé (« CV 1 » ; modifié le 2026-12-28, voir
+  l'addendum).
 - **Consommation** (ADR 0070) : chaque appel est noté (`assistant-api`, modèle, durée, résultat), **sans jetons ni
   coût**, que l'API ne donne pas.
 
@@ -87,3 +87,28 @@ organisation.
 
 **Retour arrière** : retirer les deux variables et redéployer. Les conversations enregistrées restent lisibles, avec
 leurs liens ; les échanges auxquels l'API a répondu ne sont pas envoyés au modèle de Config IA (`withoutApiExchanges`).
+
+## Addendum du 2026-12-28 : mise en forme et liens
+
+Retour de l'utilisateur sur la production : les références s'affichaient sans lien, les adresses de pages
+(« /recruiter/vivier ») en texte, et les listes sans mise en forme.
+
+- **Mise en forme** : la fenêtre affiche les paragraphes, les titres, les listes (un niveau d'imbrication), le gras et les
+  liens d'une réponse (`src/assistant/core/rich-text.ts`, testé). Règles écrites dans le module plutôt qu'une bibliothèque
+  Markdown : il en faut très peu, la sortie est faite d'éléments React (aucun HTML du texte n'est lu), et la règle « seuls
+  les liens de nos deux sites s'ouvrent » reste à un seul endroit. Tableaux et blocs de code ne sont pas mis en forme ; les
+  consignes de l'API demandent au modèle de ne pas en écrire. Le texte est enregistré avec ses marques (`**`, `##`), retirées
+  de la conversation transmise au support, qui affiche du texte brut.
+- **Pages du site** : une page citée par son adresse devient un lien, sur son nom quand il la précède (« Viviers »).
+  Listes fermées (`src/lib/assistant/pages.ts`, app et www ; un test vérifie que chaque page existe) : une adresse inventée
+  ou soufflée par un CV reste du texte. **Nouvelle page citée dans l'aide : l'ajouter à ces listes** (vérifié pour
+  `knowledge.ts`, pas pour l'aide du dépôt `mbc-assistant`).
+- **Historique** : il garde le libellé des références (« CV 4 ») sans leur adresse ; sans lui, le modèle ne pouvait pas
+  comprendre « donnez-moi le lien du CV 4 ».
+- **Répétitions** (« CV 1, … CV 1 ») : réglées par les consignes du modèle (dépôt `mbc-assistant`), pas ici. Retirer une
+  référence du texte changerait le sens de certaines phrases (« choisissez CV 1 »).
+- **Référence sans lien** : c'est que l'API n'a pas donné d'adresse. Normal pour un CV sans fichier ; si cela touche toutes
+  les réponses, l'index lu par l'API a été rempli avant que MyBestConsultant ne donne les adresses (2026-12-23). Journal :
+  « CV ou offres cités sans adresse ». Vérifier que `/etc/mbc-assistant/assistant.env` et
+  `/etc/matching-cv-offres/matching.env` nomment les mêmes collections Qdrant, et que la synchronisation de matching passe
+  (son `docs/deploiement-vps.md`).
