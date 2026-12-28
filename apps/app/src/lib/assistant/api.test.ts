@@ -7,11 +7,13 @@ import {
   AssistantApiError, answerText, apiProviderName, apiRequestBody, askAssistantApi, assistantApiConfig, usesAssistantApi, withoutApiExchanges,
   type AssistantApiAnswer,
 } from './api'
-import { splitLinks } from '@/assistant/core/links'
+import { parseAnswer } from '@/assistant/core/rich-text'
 
 const TOKEN = 'jeton-fictif-de-test-0123456789abcdef'
 const URL_OK = 'https://assistant.exemple.fr'
-const ORIGINS = ['https://app.exemple.fr', 'https://www.exemple.fr']
+const SITES = { app: 'https://app.exemple.fr', web: 'https://www.exemple.fr' }
+const ORIGINS = Object.values(SITES)
+const NBSP = '\u00a0'
 const recruiter = { id: 'u1', role: 'recruiter', tenantId: 'org1' }
 
 describe('API de l\'assistant : réglages', () => {
@@ -45,12 +47,12 @@ describe('API de l\'assistant : demande', () => {
     assert.deepEqual(apiRequestBody({ id: 'u2', role: 'candidate', tenantId: 'org1' }, 'Q ?', []).utilisateur, { id: 'u2', role: 'candidate', langue: 'fr' })
   })
 
-  it('envoie les échanges passés par paires, sans les liens des réponses', () => {
+  it('envoie les échanges passés par paires, sans les adresses des réponses', () => {
     const body = apiRequestBody(recruiter, 'q3', [
       { role: 'user', content: 'q1' }, { role: 'assistant', content: 'r1 [CV 1](https://app.exemple.fr/cv/vivier/a1).' },
       { role: 'user', content: 'q2' }, { role: 'assistant', content: 'r2' },
     ])
-    assert.deepEqual(body.historique, [{ question: 'q1', reponse: 'r1.' }, { question: 'q2', reponse: 'r2' }])
+    assert.deepEqual(body.historique, [{ question: 'q1', reponse: 'r1 CV 1.' }, { question: 'q2', reponse: 'r2' }])
   })
 })
 
@@ -73,45 +75,57 @@ describe('API de l\'assistant : texte affiché', () => {
     ], ...over,
   })
 
+  const cv = (n: number) => `CV${NBSP}${n}`
+  const cv1 = `[${cv(1)}](https://app.exemple.fr/cv/vivier/a1)`
+
   it('change les références de CV et d\'offres en liens et retire celles de l\'aide et des comptages', () => {
-    assert.deepEqual(answerText(answer('Deux profils [C1][C2], une offre [C1][O1]. Il y a 12 CV [N1]. Ouvrez « Viviers » [D1].'), ORIGINS), {
-      text: 'Deux profils [CV 1](https://app.exemple.fr/cv/vivier/a1), CV 2, une offre [CV 1](https://app.exemple.fr/cv/vivier/a1), [Offre 1](https://www.exemple.fr/jobs/j1). Il y a 12 CV. Ouvrez « Viviers ».',
-      droppedLinks: 0,
+    assert.deepEqual(answerText(answer('Deux profils [C1][C2], une offre [C1][O1]. Il y a 12 CV [N1]. Ouvrez « Viviers » [D1].'), SITES), {
+      text: `Deux profils ${cv1}, ${cv(2)}, une offre ${cv1}, [Offre${NBSP}1](https://www.exemple.fr/jobs/j1). Il y a 12 CV. Ouvrez « Viviers ».`,
+      droppedLinks: 0, withoutAddress: 1,
     })
   })
 
   it('ne laisse ni virgule orpheline ni mot collé autour d\'une référence', () => {
-    const cv1 = '[CV 1](https://app.exemple.fr/cv/vivier/a1)'
     for (const [texte, expected] of [
-      ['Voir [C1], [C2].', `Voir ${cv1}, CV 2.`],
-      ['- [C2] Développeur Java\n- [C1] Data engineer', `- CV 2 Développeur Java\n- ${cv1} Data engineer`],
+      ['Voir [C1], [C2].', `Voir ${cv1}, ${cv(2)}.`],
+      ['- [C2] Développeur Java\n- [C1] Data engineer', `- ${cv(2)} Développeur Java\n- ${cv1} Data engineer`],
       ['Ouvrez « Viviers » [D1], [N1].', 'Ouvrez « Viviers ».'],
       ['Un profil[C1].', `Un profil ${cv1}.`],
-      ['Un profil [D1][C1] ([C2])', `Un profil ${cv1} (CV 2)`],
+      ['Un profil [D1][C1] ([C2])', `Un profil ${cv1} (${cv(2)})`],
+      ['**[C1]** et **Développeur**[C1]', `**${cv1}** et **Développeur** ${cv1}`],
+      ['Ouvrez la page ([D1]), puis validez ([D1][N1]).', 'Ouvrez la page, puis validez.'],
+      ['Une fonction ([D1]) et l\'[O1]', `Une fonction et l'[Offre${NBSP}1](https://www.exemple.fr/jobs/j1)`],
+      ['- [C1] a 5 ans, contre 8 ans pour [C2], et [C1] parle anglais.', `- ${cv1} a 5 ans, contre 8 ans pour ${cv(2)}, et ${cv1} parle anglais.`],
       ['[D1]', ''],
-    ]) assert.equal(answerText(answer(texte), ORIGINS).text, expected, texte)
+    ]) assert.equal(answerText(answer(texte), SITES).text, expected, texte)
   })
 
-  it('n\'ouvre pas une adresse qui n\'est pas du site, et la compte', () => {
-    assert.deepEqual(answerText(answer('Une offre [O2].'), ORIGINS), { text: 'Une offre Offre 2.', droppedLinks: 1 })
+  it('n\'ouvre pas une adresse qui n\'est pas du site, et la compte une fois', () => {
+    assert.deepEqual(answerText(answer('Une offre [O2]. La même [O2].'), SITES), { text: `Une offre Offre${NBSP}2. La même Offre${NBSP}2.`, droppedLinks: 1, withoutAddress: 0 })
   })
 
   it('ne laisse pas passer un lien écrit par le modèle', () => {
-    const { text } = answerText(answer('Voyez [CV 9](https://app.exemple.fr/piege) et [C1](https://pirate.example).'), ORIGINS)
-    assert.equal(text, 'Voyez [CV 9] (https://app.exemple.fr/piege) et [CV 1](https://app.exemple.fr/cv/vivier/a1) (https://pirate.example).')
-    // Un lien coupé par ce que l'on retire (gras, référence) ne se reforme pas.
-    for (const between of ['**', '****', '[D1]', '**[D1]**', ' [N1]']) {
-      const kept = answerText(answer(`[Voir]${between}(https://app.exemple.fr/piege)`), ORIGINS).text
-      assert.ok(splitLinks(kept, ORIGINS).every(part => !part.href), `${between} → ${kept}`)
+    const { text } = answerText(answer('Voyez [CV 9](https://app.exemple.fr/piege) et [C1](https://pirate.example).'), SITES)
+    assert.equal(text, `Voyez [CV 9] (https://app.exemple.fr/piege) et ${cv1} (https://pirate.example).`)
+    // Un lien coupé par ce que l'on retire ou met en forme (gras, référence) ne se reforme pas.
+    for (const between of ['**', '****', '[D1]', '**[D1]**', ' [N1]', '[C1]', '([D1])', ' ([D1])', '([N1][D1])', '([D1])[N1]']) {
+      for (const lead of ['', '- [C1] ']) {
+        const kept = answerText(answer(`${lead}[Voir]${between}(https://app.exemple.fr/piege)`), SITES).text
+        const shown = JSON.stringify(parseAnswer(kept, ORIGINS))
+        assert.ok(!shown.includes('"href":"https://app.exemple.fr/piege"'), `${lead}${between} → ${kept}`)
+      }
     }
   })
 
-  it('retire les marques de gras et de titre, garde les listes', () => {
-    assert.equal(answerText(answer('## Étapes\n1. Ouvrez **Mes offres**\n- puis **Publier**'), ORIGINS).text, 'Étapes\n1. Ouvrez Mes offres\n- puis Publier')
+  it('garde la mise en forme, et ouvre les pages citées par leur adresse', () => {
+    assert.equal(
+      answerText(answer('## Étapes\n1. Ouvrez **« Viviers »** (/recruiter/vivier) [D1]\n- puis **Publier**'), SITES).text,
+      '## Étapes\n1. Ouvrez **[« Viviers »](https://app.exemple.fr/recruiter/vivier)**\n- puis **Publier**',
+    )
   })
 
   it('signale une réponse coupée', () => {
-    assert.equal(answerText(answer('Début de rép', { coupee: true }), ORIGINS).text, 'Début de rép…')
+    assert.equal(answerText(answer('Début de rép', { coupee: true }), SITES).text, 'Début de rép…')
   })
 })
 

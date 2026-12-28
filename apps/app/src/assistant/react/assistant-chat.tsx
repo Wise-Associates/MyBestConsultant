@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { LifeBuoy, Loader2, MessageCircle, RotateCcw, Send, X } from 'lucide-react'
-import { splitLinks } from '../core/links'
+import type { AnswerPart } from '../core/links'
+import { parseAnswer, type AnswerList } from '../core/rich-text'
 import { MAX_MESSAGE_LENGTH } from '../core/rules'
 import type { HandoffOutcome, LatestResult, TurnResult } from '../core/turn'
 import type { ChatMessage } from '../core/types'
@@ -69,13 +70,36 @@ function saveOffset(offset: LauncherOffset | null) {
   }
 }
 
-/** Texte d'une réponse, avec ses liens vers le site ; dans un nouvel onglet, pour garder la conversation. */
+/** Texte, gras et liens vers le site ; dans un nouvel onglet, pour garder la conversation. */
+function AnswerParts({ parts }: { parts: AnswerPart[] }) {
+  return parts.map((part, i) => {
+    const content = part.href ? (
+      <a href={part.href} target="_blank" rel="noopener noreferrer">
+        {part.text}<span className={styles.srOnly}> (nouvel onglet)</span>
+      </a>
+    ) : part.text
+    return part.bold ? <strong key={i}>{content}</strong> : <Fragment key={i}>{content}</Fragment>
+  })
+}
+
+function AnswerItems({ list }: { list: AnswerList }) {
+  const items = list.items.map((item, i) => (
+    <li key={i}><AnswerParts parts={item.parts} />{item.sub && <AnswerItems list={item.sub} />}</li>
+  ))
+  return list.ordered ? <ol start={list.start}>{items}</ol> : <ul>{items}</ul>
+}
+
+/** Réponse mise en forme (core/rich-text.ts), en éléments React seulement : aucun HTML n'est lu dans le texte. */
 function AnswerText({ text, origins }: { text: string; origins: string[] }) {
-  return splitLinks(text, origins).map((part, i) => part.href ? (
-    <a key={i} href={part.href} target="_blank" rel="noopener noreferrer">
-      {part.text}<span className={styles.srOnly}> (nouvel onglet)</span>
-    </a>
-  ) : part.text)
+  const blocks = useMemo(() => parseAnswer(text, origins), [text, origins])
+  return (
+    <div className={styles.answer}>
+      {blocks.map((block, i) => {
+        if (block.kind === 'list') return <AnswerItems key={i} list={block} />
+        return <p key={i} className={block.kind === 'heading' ? styles.answerHeading : undefined}><AnswerParts parts={block.parts} /></p>
+      })}
+    </div>
+  )
 }
 
 const NO_ORIGINS: string[] = []
@@ -340,10 +364,10 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
               <p className={styles.empty}><span className={styles.emptyTitle}>Bonjour !</span>{welcome}</p>
             )}
             {messages.map((m, i) => (
-              <p key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
+              <div key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
                 <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
                 {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
-              </p>
+              </div>
             ))}
             {pendingQuestion && (
               <>

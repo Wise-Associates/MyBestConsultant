@@ -1,5 +1,6 @@
 // Règles du module assistant : pures (ni réseau ni base), testées dans rules.test.ts.
 
+import { withoutMarks } from './rich-text'
 import type { ChatMessage } from './types'
 
 export const MAX_MESSAGE_LENGTH = 2000
@@ -105,7 +106,9 @@ const OMITTED = '(premiers messages omis)'
 export function transcriptForSupport(messages: ChatMessage[], siteName: string, maxLength = 4500): string {
   const header = `Conversation avec l'assistant IA de ${siteName}, transmise par l'utilisateur. Les réponses « Assistant » sont générées par l'IA et n'engagent pas l'équipe.`
   const lines = messages.map(m => {
-    const content = m.content.length > MAX_TRANSCRIPT_LINE ? `${cut(m.content, MAX_TRANSCRIPT_LINE - 1)}…` : m.content
+    // La demande de support affiche du texte brut ; ce qu'a écrit l'utilisateur reste tel quel.
+    const plain = m.role === 'user' ? m.content : withoutMarks(m.content)
+    const content = plain.length > MAX_TRANSCRIPT_LINE ? `${cut(plain, MAX_TRANSCRIPT_LINE - 1)}…` : plain
     return `${m.role === 'user' ? 'Utilisateur' : 'Assistant'} : ${content.replace(/\n/g, '\n› ')}`
   })
   const kept: string[] = []

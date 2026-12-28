@@ -17,6 +17,7 @@ import {
   answerText, apiProviderName, apiRequestBody, askAssistantApi, assistantApiConfig, usesAssistantApi, withoutApiExchanges, type AssistantApiAnswer,
 } from './api'
 import { assistantKnowledge, ASSISTANT_RETENTION_DAYS } from './knowledge'
+import { withPageLinks } from './pages'
 
 // Branchement du module assistant (src/assistant, portable) sur MyBestConsultant : session Appwrite, collection
 // ASSISTANT_TURNS (sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, réponses de
@@ -186,8 +187,10 @@ async function answerFromApi(profile: UserProfile, question: string, history: Ch
     throw err
   }
   record('ok', reply)
-  const { text, droppedLinks } = answerText(reply, Object.values(siteUrls()))
+  const { text, droppedLinks, withoutAddress } = answerText(reply, siteUrls())
   if (droppedLinks > 0) console.warn('[assistant] liens écartés : adresses d’un autre site que celui-ci', droppedLinks)
+  // Normal pour un CV sans fichier. Sur toutes les réponses : l'index de recherche n'a pas les adresses (ADR 0086).
+  if (withoutAddress > 0) console.warn('[assistant] CV ou offres cités sans adresse, affichés sans lien', withoutAddress)
   return { text, provider: apiProviderName(reply.modele) }
 }
 
@@ -199,7 +202,7 @@ async function answerFromHelp(profile: UserProfile, question: string, history: C
     // strict : pas de repli sur les autres modèles configurés, qui recevraient alors les conversations (ADR 0007).
     // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0070).
     const { content, provider } = await callLLM([...past, { role: 'user', content: question }], system, { module: 'assistant', strict: true, usage: usageOf(profile) })
-    return { text: withoutModelLinks(content), provider }
+    return { text: withPageLinks(withoutModelLinks(content), siteUrls()), provider }
   } catch (err) {
     // Le corps d'une erreur HTTP peut recopier la requête (certains serveurs compatibles OpenAI), donc le texte de
     // l'utilisateur : seul le statut est gardé pour les journaux.

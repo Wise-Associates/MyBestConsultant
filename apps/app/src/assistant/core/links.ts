@@ -1,14 +1,15 @@
 // Liens d'une réponse : écrits par le serveur du site dans le texte enregistré, « [libellé](https://…) », et affichés par
-// la fenêtre seulement s'ils mènent au site. Tout le reste du texte est affiché tel quel, jamais lu comme du HTML ou du
-// Markdown. Règles pures, testées dans links.test.ts.
+// la fenêtre seulement s'ils mènent au site. Mise en forme du reste du texte : rich-text.ts. Règles pures, testées dans
+// links.test.ts.
 
 /** Morceau d'une réponse affichée : du texte, ou un lien vers une page du site. */
 export interface AnswerPart {
   text: string
   href?: string
+  bold?: boolean
 }
 
-const LINK = / ?\[([^[\]\n]{1,60})\]\((https?:\/\/[^\s()]{1,500})\)/g
+const LINK = /\[([^[\]\n]{1,60})\]\((https?:\/\/[^\s()]{1,500})\)/g
 
 /** Adresse complète d'une des origines du site (« https://www.exemple.fr »), sans identifiant ni parenthèse ou espace. */
 export function isSiteLink(url: string, origins: readonly string[]): boolean {
@@ -34,8 +35,7 @@ export function splitLinks(text: string, origins: readonly string[]): AnswerPart
   for (const match of text.matchAll(LINK)) {
     const [whole, label, href] = match
     if (!isSiteLink(href, origins)) continue
-    const before = text.slice(shown, match.index) + (whole.startsWith(' ') ? ' ' : '')
-    if (before) parts.push({ text: before })
+    if (match.index > shown) parts.push({ text: text.slice(shown, match.index) })
     parts.push({ text: label, href })
     shown = match.index + whole.length
   }
@@ -43,5 +43,8 @@ export function splitLinks(text: string, origins: readonly string[]): AnswerPart
   return parts
 }
 
-/** Réponse sans ses liens, pour l'historique renvoyé au modèle : ils désignaient les résultats d'une autre question. */
-export const stripLinks = (text: string) => text.replace(LINK, '')
+/**
+ * Réponse dont les liens redeviennent leur libellé, pour l'historique renvoyé au modèle : l'adresse ne lui sert pas, le
+ * libellé (« CV 4 ») lui dit de quoi parle l'utilisateur dans sa question suivante.
+ */
+export const stripLinks = (text: string) => text.replace(LINK, '$1')

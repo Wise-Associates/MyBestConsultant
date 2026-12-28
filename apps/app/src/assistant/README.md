@@ -9,6 +9,7 @@ Décisions : `docs/adr/0007-assistant-ia-portable.md`, `docs/adr/0086-assistant-
 core/types.ts            contrat AssistantHost (ce que le site fournit)
 core/rules.ts            règles pures : saisie, historique, consignes du modèle, transcription, conservation
 core/links.ts            liens d'une réponse vers le site : écriture, affichage, retrait (règles pures)
+core/rich-text.ts        mise en forme d'une réponse : paragraphes, titres, listes, gras (règles pures)
 core/turn.ts             points d'entrée : runTurn, loadLatest, handoffToSupport
 core/*.test.ts           tests (node:test), avec un site fictif
 react/assistant-chat.tsx fenêtre de chat (React, sans Next.js) et sa feuille de style (.module.css)
@@ -65,4 +66,5 @@ react/launcher-position.ts place du bouton rond déplaçable (règles pures, tes
 - Un message refusé par une panne du modèle compte dans les quotas (pas de restitution).
 - Le module n'a lui-même ni outil ni accès aux données : ce que l'assistant sait chercher dépend de `answer()`, qui doit
   limiter la recherche aux droits de l'utilisateur.
-- Texte simple : la réponse n'est jamais interprétée comme du HTML ou du Markdown, sauf les liens vers le site.
+- Mise en forme limitée : paragraphes, titres (en gras), listes à puces ou numérotées avec un niveau d'imbrication,
+  `**gras**` et liens vers le site. Tableaux, code et HTML s'affichent tels quels.

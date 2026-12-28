@@ -29,8 +29,8 @@ describe('assistant : liens des réponses', () => {
     }
   })
 
-  it('retire les liens de l\'historique', () => {
-    assert.equal(stripLinks('Un profil [CV 1](https://app.exemple.fr/cv/vivier/a1) senior [CV 2](https://app.exemple.fr/cv/vivier/b2).'), 'Un profil senior.')
+  it('ne garde que le libellé des liens dans l\'historique', () => {
+    assert.equal(stripLinks('Un profil [CV 1](https://app.exemple.fr/cv/vivier/a1) senior, [CV 2](https://app.exemple.fr/cv/vivier/b2).'), 'Un profil CV 1 senior, CV 2.')
     assert.equal(stripLinks('Rien à retirer [D1].'), 'Rien à retirer [D1].')
   })
 
