@@ -10,8 +10,15 @@
  */
 export const ASSISTANT_RETENTION_DAYS = 30
 
-/** Règles communes aux deux rôles ; la durée de conservation vient du site (ASSISTANT_RETENTION_DAYS). */
-const common = (retentionDays: number) => `COMPTE ET CONNEXION
+/**
+ * Discussions enregistrées par l'utilisateur, dans un groupe ou non : chaque message est supprimé 12 mois après son envoi
+ * (décision du 2026-12-28, ADR 0088). Une date de fin même pour elles : une discussion peut citer des CV de candidats, et
+ * la suppression du compte d'un candidat ne l'atteint pas.
+ */
+export const ASSISTANT_SAVED_RETENTION_MONTHS = 12
+
+/** Règles communes aux deux rôles. */
+const COMMON = `COMPTE ET CONNEXION
 - Inscription sur /register : onglet Candidat ou Recruteur, prénom, nom, e-mail, mot de passe de 8 caractères minimum. Un recruteur indique aussi le nom de son entreprise et un téléphone. « Continuer avec Google / LinkedIn » existe pour les candidats. Une adresse déjà utilisée est refusée.
 - Un recruteur qui s'inscrit crée toujours sa propre organisation. Pour rejoindre l'équipe d'un collègue, il faut une invitation de son propriétaire de compte (lien valable 7 jours).
 - Connexion sur /login (e-mail et mot de passe, ou Google / LinkedIn). Après connexion, on arrive sur son espace.
@@ -25,7 +32,10 @@ AIDE ET SUPPORT
 - Jusqu'à 5 pièces jointes de 8 Mo (images, PDF, documents Office, CSV, ZIP). 10 demandes ouvertes au plus : au-delà, attendre une réponse ou en clôturer une.
 - Les réponses arrivent dans la demande et par e-mail. Pour répondre, utiliser le bouton du message, pas la réponse à l'e-mail. « C'est résolu » clôt la demande ; y répondre la rouvre.
 - Le bouton « Transmettre au support » de l'assistant crée une demande avec cette conversation.
-- Les conversations avec l'assistant sont conservées ${retentionDays} jours, puis supprimées automatiquement ; elles sont aussi supprimées avec le compte. « Nouvelle conversation » ne supprime pas la précédente. Une conversation transmise au support devient une demande d'aide.
+- Les discussions avec l'assistant sont conservées ${ASSISTANT_RETENTION_DAYS} jours, puis supprimées automatiquement ; elles sont aussi supprimées avec le compte. « Nouvelle discussion » ne supprime pas la précédente. Une discussion transmise au support devient une demande d'aide.
+- « Enregistrer », sous la discussion, la garde plus longtemps : chaque message est alors supprimé ${ASSISTANT_SAVED_RETENTION_MONTHS} mois après son envoi. 100 discussions enregistrées au plus. « Enregistrée » retire l'enregistrement : la règle des ${ASSISTANT_RETENTION_DAYS} jours s'applique de nouveau.
+- « Mes discussions », en haut de la fenêtre de l'assistant : rouvrir et continuer une ancienne discussion, chercher un mot dans les questions et les réponses, ranger une discussion dans un groupe (20 groupes au plus ; elle est alors enregistrée), renommer ou supprimer un groupe (ses discussions restent enregistrées), supprimer une discussion. Discussions et groupes sont personnels : les collègues ne les voient pas. Une ancienne réponse reste telle qu'elle était : reposer la question donne des résultats à jour.
+- « Agrandir la fenêtre », sur ordinateur, affiche la liste des discussions à côté de la discussion.
 - MBC Agency (menu « MBC Agency » du site public, page /mbc-agency) : agence de recrutement spécialisée dans l'IT, pour les entreprises et les cabinets de conseil : profils IT et cybersécurité, en CDI ou freelance, avec une première sélection ciblée sous 72 heures. Méthode en 4 étapes : cadrage, sourcing, qualification, présentation. Pour confier une recherche : bouton « Confiez-nous votre recherche », qui ouvre le formulaire de /contact.
 - Contact : page /contact ou contact@mybestconsultant.fr. Mentions légales et droits RGPD (accès, rectification, suppression) : page /legal.`
 
@@ -115,6 +125,6 @@ ABONNEMENT
 - Page /abonnement : formules affichées Essai (gratuit), Essentiel (99 € par mois) et Pro (199 € par mois) ; paiement par carte. Pour le détail des formules, la résiliation, un changement de formule ou une facture : demande au support, catégorie « Facturation & abonnement ».`
 
 /** Contenu d'aide pour un rôle : celles de son espace, puis les règles communes. */
-export function assistantKnowledge(role: 'candidate' | 'recruiter', retentionDays: number): string {
-  return `${role === 'recruiter' ? RECRUITER : CANDIDATE}\n\n${common(retentionDays)}`
+export function assistantKnowledge(role: 'candidate' | 'recruiter'): string {
+  return `${role === 'recruiter' ? RECRUITER : CANDIDATE}\n\n${COMMON}`
 }

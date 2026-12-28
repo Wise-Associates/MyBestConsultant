@@ -46,13 +46,23 @@
   border: 1px solid var(--_border); border-radius: 20px;
   box-shadow: 0 24px 56px -24px rgba(0, 0, 0, 0.35);
 }
+/* Agrandi : presque toute la hauteur sous la barre fixe du site, avec la liste des discussions à gauche. */
+.wide {
+  width: min(1000px, calc(100vw - 48px));
+  height: calc(100vh - var(--assistant-top-inset, 0px) - 40px); max-height: none;
+}
+
+.body { flex: 1; display: flex; min-height: 0; }
+.chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.side { flex: 1; display: flex; min-width: 0; }
+.side:not(:last-child) { flex: 0 0 300px; border-right: 1px solid var(--_border); }
 
 .header {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  padding: 14px 12px 12px 18px; background: var(--_header-bg); color: var(--_header-fg);
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px;
+  padding: 8px 12px 12px 18px; background: var(--_header-bg); color: var(--_header-fg);
 }
 .headerTitle { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
-.headerNote { margin: 3px 0 0; font-size: 11.5px; line-height: 1.4; opacity: 0.72; }
+.headerNote { grid-column: 1 / -1; margin: 2px 0 0; font-size: 11.5px; line-height: 1.4; opacity: 0.72; }
 .headerActions { display: flex; gap: 2px; flex-shrink: 0; }
 
 .iconButton {
@@ -60,6 +70,7 @@
   border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; opacity: 0.8;
 }
 .iconButton:hover { opacity: 1; background: rgba(255, 255, 255, 0.1); }
+.iconButton[aria-pressed='true'] { opacity: 1; background: rgba(255, 255, 255, 0.16); }
 .iconButton:disabled { opacity: 0.35; cursor: default; background: transparent; }
 
 /* ── Conversation ── */
@@ -69,6 +80,7 @@
 }
 
 .empty { margin: auto 0; text-align: center; color: var(--_text-muted); font-size: 13.5px; line-height: 1.55; padding: 0 8px; }
+.omitted { margin: 0; text-align: center; color: var(--_text-muted); font-size: 12.5px; }
 .emptyTitle { display: block; margin-bottom: 4px; color: var(--_text); font-size: 15px; font-weight: 700; }
 
 .bubble {
@@ -78,6 +90,9 @@
 }
 .user { align-self: flex-end; background: var(--_accent); color: var(--_accent-fg); border-bottom-right-radius: 6px; }
 .assistant { align-self: flex-start; max-width: 94%; background: var(--_muted); color: var(--_text); border: 1px solid var(--_border); border-bottom-left-radius: 6px; }
+
+/* Fenêtre agrandie : lignes de longueur lisible. */
+.wide .bubble { max-width: min(85%, 640px); }
 
 /* Réponse mise en forme. Puces et marges posées ici : le site hôte peut les avoir remises à zéro. */
 .answer { display: flex; flex-direction: column; gap: 8px; }
@@ -132,6 +147,7 @@
 .sendButton:disabled { opacity: 0.45; cursor: default; }
 
 .composerMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 20px; }
+.composerActions { display: flex; flex-wrap: wrap; gap: 2px; }
 .counter { font-size: 11.5px; color: var(--_text-muted); }
 .counterOver { color: var(--_danger); font-weight: 700; }
 
@@ -154,11 +170,13 @@
 /* Téléphone : panneau plein écran, au-dessus de la barre de navigation fixe du site ; bouton plus près du bord. */
 @media (max-width: 640px) {
   .launcher { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .panel { inset: 0; width: auto; height: auto; max-height: none; border: 0; border-radius: 0; z-index: 9500; }
+  .panel, .wide { inset: 0; width: auto; height: auto; max-height: none; border: 0; border-radius: 0; z-index: 9500; }
+  .resize { display: none; }
   .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .iconButton { width: 44px; height: 44px; }
   .bubble { max-width: 90%; }
   .assistant { max-width: 96%; }
+  .textButton { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

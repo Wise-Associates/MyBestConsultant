@@ -141,9 +141,10 @@ export async function deleteAccountCascade(authId: string, profileId: string | n
   // Compte déjà supprimé (reprise d'une suppression interrompue après lui) : on continue le nettoyage.
   await users.delete(authId).catch((e: unknown) => { if (!(e instanceof AppwriteException && e.code === 404)) throw e })
   // Second passage, sessions désormais révoquées : un message envoyé pendant la suppression a pu être enregistré.
-  // Un échec ici est journalisé ; la purge quotidienne (ASSISTANT_RETENTION_DAYS) supprimera ce reste.
+  // Un échec ici est journalisé : la purge quotidienne supprimera ce reste après 30 jours, mais 12 mois seulement dans une
+  // discussion enregistrée (ADR 0088) ; à supprimer alors à la main (documents assistant_turns de ce compte).
   if (isAssistantStorageConfigured()) {
-    await deleteAssistantTurnsForUser(authId).catch(e => { leftovers.push('assistant'); console.error('[assistant] second passage de suppression en échec', e instanceof Error ? e.message : String(e)) })
+    await deleteAssistantTurnsForUser(authId).catch(e => { leftovers.push('assistant'); console.error('[assistant] second passage de suppression en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)) })
   }
   // Même raison pour une personne enregistrée dans MBC Search pendant la suppression (gardée sans limite de durée :
   // un échec ici laisse des documents mbc_saved_people de ce compte, à supprimer à la main).

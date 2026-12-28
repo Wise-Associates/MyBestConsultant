@@ -45,8 +45,8 @@ const DB = env.APPWRITE_DB_ID
 const SCHEMA = [
   {
     // Un document par échange : la question et la réponse sont enregistrées ensemble. Données personnelles
-    // possibles (texte libre) : supprimées après ASSISTANT_RETENTION_DAYS (src/lib/assistant/host.ts, 30 jours) par
-    // /api/cron/assistant-purge, et avec le compte.
+    // possibles (texte libre) : supprimées après 30 jours, ou 12 mois dans une discussion enregistrée (durées :
+    // src/lib/assistant/knowledge.ts), par /api/cron/assistant-purge, et avec le compte.
     id: 'assistant_turns',
     name: 'Assistant turns',
     attributes: [
@@ -57,6 +57,11 @@ const SCHEMA = [
       ['string', 'answer', { size: 8000, required: true }],
       // Modèle qui a répondu (Config IA), pour le suivi de la qualité et des coûts.
       ['string', 'provider', { size: 60 }],
+      // Discussion enregistrée par l'utilisateur (ADR 0088) : date de l'enregistrement, vide sinon, et son groupe
+      // (MAX_GROUP_NAME_LENGTH de src/assistant/core/conversations.ts). La purge quotidienne lit savedAt : à créer
+      // AVANT de déployer le code qui s'en sert.
+      ['datetime', 'savedAt', {}],
+      ['string', 'groupName', { size: 60 }],
     ],
     indexes: [['userid', 'key', ['userId']], ['conversationid', 'key', ['conversationId']]],
   },
@@ -70,6 +75,7 @@ function createAttribute(collection, [type, key, o]) {
   const required = o.required ?? false
   const def = required ? undefined : o.default
   if (type === 'string') return db.createStringAttribute(DB, collection, key, o.size, required, def, o.array ?? false)
+  if (type === 'datetime') return db.createDatetimeAttribute(DB, collection, key, required, def, o.array ?? false)
   throw new Error(`type inconnu : ${type}`)
 }
 

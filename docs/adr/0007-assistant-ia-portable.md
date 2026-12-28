@@ -1,6 +1,7 @@
 # 0007 — Assistant IA : module portable, réponses d'aide seulement, un seul modèle
 
-- Statut : accepté ; réponses par l'API de l'assistant quand elle est réglée : ADR 0086 (2026-12-24)
+- Statut : accepté ; réponses par l'API de l'assistant quand elle est réglée : ADR 0086 (2026-12-24) ; discussions
+  enregistrées gardées 12 mois : ADR 0088 (2026-12-28)
 - Date : 2026-10-22
 
 ## Contexte

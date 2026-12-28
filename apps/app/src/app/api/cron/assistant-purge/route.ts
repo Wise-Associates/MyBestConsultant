@@ -3,8 +3,8 @@ import { isAuthorizedCronRequest } from '@/lib/cron-auth'
 import { isAssistantStorageConfigured, purgeExpiredAssistantTurns, purgeOldAssistantQuotaSlots } from '@/lib/assistant/host'
 import { isLlmUsageConfigured, purgeExpiredLlmUsage } from '@/lib/ai/usage-store'
 
-// Purges quotidiennes. Conversations avec l'assistant IA : ASSISTANT_RETENTION_DAYS (ADR 0007), et places de quota de plus
-// de 7 jours. Journal de consommation de l'IA : LLM_USAGE_RETENTION_DAYS (ADR 0070), même sans nouvel appel d'IA (la
+// Purges quotidiennes. Discussions avec l'assistant IA : ASSISTANT_RETENTION_DAYS (ADR 0007), ou
+// ASSISTANT_SAVED_RETENTION_MONTHS si elles sont enregistrées (ADR 0088), et places de quota de plus de 7 jours. Journal de consommation de l'IA : LLM_USAGE_RETENTION_DAYS (ADR 0070), même sans nouvel appel d'IA (la
 // purge au fil des écritures ne suffit pas toujours). Appelée chaque jour (deploy/crontab, Vercel Cron) ; un passage
 // interrompu reprend au suivant. Chaque purge est faite même si l'autre échoue.
 export const maxDuration = 300
