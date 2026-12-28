@@ -3863,6 +3863,23 @@
                     "size": 60,
                     "default": null,
                     "encrypt": false
+                },
+                {
+                    "key": "savedAt",
+                    "type": "datetime",
+                    "required": false,
+                    "array": false,
+                    "format": "",
+                    "default": null
+                },
+                {
+                    "key": "groupName",
+                    "type": "string",
+                    "required": false,
+                    "array": false,
+                    "size": 60,
+                    "default": null,
+                    "encrypt": false
                 }
             ],
             "indexes": [

@@ -1,8 +1,7 @@
 import 'server-only'
-import { ID, Query, type Models } from 'node-appwrite'
-import type { AssistantHost, ChatMessage, ConversationStore } from '@/assistant/core/types'
+import type { AssistantHost, ChatMessage } from '@/assistant/core/types'
 import { withoutModelLinks } from '@/assistant/core/links'
-import { buildSystemPrompt, retentionCutoff } from '@/assistant/core/rules'
+import { buildSystemPrompt, monthsCutoff, retentionCutoff } from '@/assistant/core/rules'
 import { LLMHttpError, callLLM } from '@/lib/ai/llm-router'
 import { directCallRecord, outcomeOf } from '@/lib/ai/usage'
 import { recordLlmUsage } from '@/lib/ai/usage-store'
@@ -16,13 +15,15 @@ import type { UserProfile } from '@mbc/core/types'
 import {
   answerText, apiProviderName, apiRequestBody, askAssistantApi, assistantApiConfig, usesAssistantApi, withoutApiExchanges, type AssistantApiAnswer,
 } from './api'
-import { assistantKnowledge, ASSISTANT_RETENTION_DAYS } from './knowledge'
+import { assistantKnowledge, ASSISTANT_RETENTION_DAYS, ASSISTANT_SAVED_RETENTION_MONTHS } from './knowledge'
 import { withPageLinks } from './pages'
+import { createConversationStore } from './store'
 
 // Branchement du module assistant (src/assistant, portable) sur MyBestConsultant : session Appwrite, collection
-// ASSISTANT_TURNS (sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, réponses de
+// ASSISTANT_TURNS (store.ts ; sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, réponses de
 // l'API de l'assistant (ou, tant qu'elle n'est pas réglée, du modèle de Config IA), tickets du Help Desk. Décisions :
-// docs/adr/0007-assistant-ia-portable.md, docs/adr/0086-assistant-api-de-reponses.md.
+// docs/adr/0007-assistant-ia-portable.md, docs/adr/0086-assistant-api-de-reponses.md,
+// docs/adr/0088-assistant-discussions-enregistrees.md.
 
 const SITE_NAME = 'MyBestConsultant'
 
@@ -30,7 +31,7 @@ const SITE_NAME = 'MyBestConsultant'
 const ASSISTANT_ROLES = new Set(['candidate', 'recruiter'])
 
 // Durée de conservation des conversations : définie avec le contenu d'aide (knowledge.ts), qui l'annonce.
-export { ASSISTANT_RETENTION_DAYS }
+export { ASSISTANT_RETENTION_DAYS, ASSISTANT_SAVED_RETENTION_MONTHS }
 
 /** Messages par jour (UTC) : par utilisateur, et pour toute la plateforme (plafond de coût). */
 export const ASSISTANT_DAILY_LIMITS = { perUser: 30, platform: 1000 } as const
@@ -59,95 +60,15 @@ function collection(): string {
   return COLLECTIONS.ASSISTANT_TURNS
 }
 
-const str = (v: unknown) => (typeof v === 'string' ? v : '')
-const codeOf = (err: unknown) => (err as { code?: number }).code
-const typeOf = (err: unknown) => (err as { type?: string }).type
-
-/** Un document par échange (question + réponse) : enregistrés ensemble, jamais l'un sans l'autre. */
-function toMessages(docs: Models.Document[]): ChatMessage[] {
-  return docs.flatMap(d => [{ role: 'user' as const, content: str(d.question) }, { role: 'assistant' as const, content: str(d.answer), provider: str(d.provider) }])
-}
+/** Discussions dans la collection Appwrite, avec la clé serveur. */
+const conversationStore = () => createConversationStore(createAdminClient().databases, DB_ID, collection())
 
 /**
- * Supprime par lots de 100 les documents qui répondent à `queries`, jusqu'à `deadline` (ms) ; `done: false` s'il en
- * reste. Collection absente (variable définie avant sa création) : rien n'est stocké, donc rien à supprimer.
+ * Purge quotidienne : échanges de plus de ASSISTANT_RETENTION_DAYS jours, ou de plus de ASSISTANT_SAVED_RETENTION_MONTHS mois
+ * dans une discussion enregistrée ; renvoie leur nombre.
  */
-async function deleteAll(queries: string[], deadline: number): Promise<{ deleted: number; done: boolean }> {
-  const { databases } = createAdminClient()
-  let deleted = 0
-  for (;;) {
-    let page: Models.DocumentList<Models.Document>
-    try {
-      page = await databases.listDocuments(DB_ID, collection(), [...queries, Query.select(['$id']), Query.limit(100)])
-    } catch (err) {
-      if (typeOf(err) !== 'collection_not_found') throw err
-      console.warn('[assistant] collection des conversations absente : rien à supprimer')
-      return { deleted, done: true }
-    }
-    let progress = 0
-    for (const doc of page.documents) {
-      try {
-        await databases.deleteDocument(DB_ID, collection(), doc.$id)
-        progress++
-      } catch (err) {
-        // 404 : déjà supprimé par un autre passage (purge et suppression de compte simultanées).
-        if (codeOf(err) !== 404) throw err
-      }
-    }
-    deleted += progress
-    if (page.documents.length < 100) return { deleted, done: true }
-    // Aucun progrès (lot entièrement déjà supprimé) ou temps écoulé : on s'arrête, le passage suivant reprendra.
-    if (progress === 0 || Date.now() > deadline) return { deleted, done: false }
-  }
-}
-
-const store: ConversationStore = {
-  newId: () => ID.unique(),
-
-  async list(userId, conversationId, maxTurns) {
-    const { databases } = createAdminClient()
-    // userId dans la requête : la conversation d'un autre utilisateur ne renvoie rien (« introuvable »).
-    const res = await databases.listDocuments(DB_ID, collection(), [
-      Query.equal('userId', userId), Query.equal('conversationId', conversationId), Query.orderDesc('$createdAt'), Query.limit(maxTurns),
-    ])
-    return toMessages(res.documents.reverse())
-  },
-
-  async latest(userId, maxTurns) {
-    const { databases } = createAdminClient()
-    const last = await databases.listDocuments(DB_ID, collection(), [
-      Query.equal('userId', userId), Query.orderDesc('$createdAt'), Query.select(['conversationId']), Query.limit(1),
-    ])
-    const conversationId = str(last.documents[0]?.conversationId)
-    if (!conversationId) return null
-    // Affichée dans le navigateur : sans le modèle qui a répondu.
-    const messages = (await store.list(userId, conversationId, maxTurns)).map(({ role, content }) => ({ role, content }))
-    return { conversationId, messages }
-  },
-
-  async append(user, conversationId, question, answer, provider) {
-    const { databases } = createAdminClient()
-    await databases.createDocument(DB_ID, collection(), ID.unique(), {
-      conversationId, userId: user.id, question, answer, provider: provider.slice(0, 60),
-    })
-  },
-
-  async purgeBefore(cutoff) {
-    // 4 min au plus (la route en a 5) : un passage interrompu reprend au suivant, rien n'est perdu.
-    const { deleted, done } = await deleteAll([Query.lessThan('$createdAt', cutoff.toISOString())], Date.now() + 240_000)
-    if (!done) console.warn('[assistant] purge incomplète, suite au prochain passage', deleted)
-    return deleted
-  },
-
-  async deleteForUser(userId) {
-    const { done } = await deleteAll([Query.equal('userId', userId)], Date.now() + 120_000)
-    if (!done) throw new Error('Suppression des conversations avec l’assistant inachevée : recommencez.')
-  },
-}
-
-/** Purge quotidienne des conversations de plus de ASSISTANT_RETENTION_DAYS jours ; renvoie le nombre d'échanges supprimés. */
 export function purgeExpiredAssistantTurns(now: Date): Promise<number> {
-  return store.purgeBefore(retentionCutoff(now, ASSISTANT_RETENTION_DAYS))
+  return conversationStore().purgeBefore({ unsaved: retentionCutoff(now, ASSISTANT_RETENTION_DAYS), saved: monthsCutoff(now, ASSISTANT_SAVED_RETENTION_MONTHS) })
 }
 
 /**
@@ -167,7 +88,7 @@ export async function purgeOldAssistantQuotaSlots(now: Date, deadline: number): 
 
 /** Suppression d'un compte (admin, retrait d'un membre d'équipe) : ses conversations avec l'assistant partent avec lui. */
 export function deleteAssistantTurnsForUser(userId: string): Promise<void> {
-  return store.deleteForUser(userId)
+  return conversationStore().deleteForUser(userId)
 }
 
 const usageOf = (profile: UserProfile) => ({ feature: 'assistant', tenantId: profile.tenantId })
@@ -197,7 +118,7 @@ async function answerFromApi(profile: UserProfile, question: string, history: Ch
 /** Réponse du modèle de Config IA à partir du seul contenu d'aide : tant que l'API de l'assistant n'est pas réglée. */
 async function answerFromHelp(profile: UserProfile, question: string, history: ChatMessage[]) {
   const past = withoutApiExchanges(history).map(({ role, content }) => ({ role, content }))
-  const system = buildSystemPrompt(SITE_NAME, assistantKnowledge(profile.role === 'recruiter' ? 'recruiter' : 'candidate', ASSISTANT_RETENTION_DAYS))
+  const system = buildSystemPrompt(SITE_NAME, assistantKnowledge(profile.role === 'recruiter' ? 'recruiter' : 'candidate'))
   try {
     // strict : pas de repli sur les autres modèles configurés, qui recevraient alors les conversations (ADR 0007).
     // Organisation du recruteur ; aucune pour un candidat (journal de consommation, ADR 0070).
@@ -225,7 +146,7 @@ export function createAssistantHost(): AssistantHost {
       return { id: profile.userId, role: profile.role }
     },
 
-    store,
+    store: conversationStore(),
 
     async takeQuota(user, now) {
       // Quota de l'utilisateur d'abord : celui qui a épuisé le sien ne prend plus de place sur celui de la plateforme.

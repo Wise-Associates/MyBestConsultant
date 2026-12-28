@@ -38,7 +38,7 @@ const FAMILIES = {
   scoring: async (project: string) => (await import('../src/lib/finetune/collect-scoring')).collectScoring(project, { matching: 160, final: 120, criteria: 80, vivierBatch: 60 }),
   // --cv-limit N : CV par projet (50 pour la v3 ; davantage pour un affinage qui manque de dossiers, ADR 0063).
   'cv-export': async (project: string) => (await import('../src/lib/finetune/collect-cv')).collectCvExport(project, cvLimit()),
-  assistant: async (project: string) => (await import('../src/lib/finetune/collect-assistant')).collectAssistant(project),
+  assistant: async (project: string) => (await import('../src/lib/finetune/collect-assistant')).collectAssistant(project, new Date()),
   interviews: async (project: string) => (await import('../src/lib/finetune/collect-interviews')).collectInterviews(project),
   jobs: async (project: string) => (await import('../src/lib/finetune/collect-jobs')).collectJobs(project),
   content: async (project: string) => (await import('../src/lib/finetune/collect-content')).collectContent(project, { cvProfile: 60, social: 60 }),

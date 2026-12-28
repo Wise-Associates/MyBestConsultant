@@ -8,8 +8,10 @@ export const MAX_MESSAGE_LENGTH = 2000
 export const HISTORY_TURNS = 10
 /** Taille totale de cet historique : 10 réponses longues coûteraient bien plus que 10 échanges courts. */
 export const MAX_HISTORY_CHARS = 12_000
-/** Échanges affichés à la reprise d'une conversation et transmis au support. */
-export const DISPLAY_TURNS = 25
+/** Échanges affichés à l'ouverture d'une discussion ; au-delà, la fenêtre dit que les premiers ne sont pas affichés. */
+export const DISPLAY_TURNS = 100
+/** Échanges relus pour le support : la transcription en garde ceux qui tiennent dans la demande. */
+export const SUPPORT_TURNS = 25
 /** Au-delà, la réponse est coupée de façon visible (« … ») : c'est la taille du champ en base. */
 export const MAX_ANSWER_LENGTH = 8000
 
@@ -32,8 +34,12 @@ export function parseUserMessage(raw: unknown): { ok: true; text: string } | { o
   if (typeof raw !== 'string') return { ok: false, error: 'Message invalide.' }
   const text = wellFormed(raw).replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   if (!text) return { ok: false, error: 'Écrivez votre question avant de l’envoyer.' }
-  if (text.length > MAX_MESSAGE_LENGTH) return { ok: false, error: `Message trop long : ${MAX_MESSAGE_LENGTH} caractères au plus.` }
-  return { ok: true, text }
+  const tooLong = { ok: false as const, error: `Message trop long : ${MAX_MESSAGE_LENGTH} caractères au plus.` }
+  // Avant normalize, lent sur une longue suite d'accents. Enregistré sous une seule forme (NFC), le texte se relit vite :
+  // la recherche dans les discussions la redemande pour chaque message.
+  if (text.length > MAX_MESSAGE_LENGTH) return tooLong
+  const composed = text.normalize('NFC')
+  return composed.length > MAX_MESSAGE_LENGTH ? tooLong : { ok: true, text: composed }
 }
 
 // Format des identifiants générés par les bases courantes (Appwrite ID.unique(), UUID) : rien qui serve de chemin.
@@ -125,4 +131,11 @@ export function transcriptForSupport(messages: ChatMessage[], siteName: string, 
 /** Date avant laquelle les échanges sont supprimés. */
 export function retentionCutoff(now: Date, days: number): Date {
   return new Date(now.getTime() - days * 86_400_000)
+}
+
+/** Même date, pour une durée en mois ; un jour qui n'existe pas ce mois-là (29 février) passe au suivant. */
+export function monthsCutoff(now: Date, months: number): Date {
+  const cutoff = new Date(now)
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months)
+  return cutoff
 }

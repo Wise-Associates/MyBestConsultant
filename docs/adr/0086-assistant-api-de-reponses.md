@@ -62,7 +62,8 @@ organisation.
   fournisseur. Les quotas (30 messages par utilisateur, 1 000 pour la plateforme et par jour) s'appliquent toujours.
 - Des extraits de CV partent chez le fournisseur du modèle de l'API pour rédiger la réponse. Les conversations d'un
   recruteur peuvent donc citer des candidats, ce qui n'arrivait pas avant. **La suppression du compte d'un candidat ne
-  les atteint pas** : elles restent 30 jours au plus dans `assistant_turns` et, si le recruteur les transmet au support,
+  les atteint pas** : elles restent 30 jours au plus dans `assistant_turns` (12 mois par message si le recruteur enregistre
+  la discussion, ADR 0088) et, si le recruteur les transmet au support,
   dans le ticket (sans règle de suppression à ce jour) et dans l'e-mail de notification du support (ses 1 500 premiers
   caractères). Durée de conservation des tickets à fixer avant la mise en service.
 - L'assistant dépend d'un serveur de plus (`wise-rag`) : arrêté, il affiche une erreur ; le reste du site n'est pas

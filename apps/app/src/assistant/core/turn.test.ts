@@ -1,45 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { handoffToSupport, loadLatest, runTurn } from './turn'
-import type { AssistantHost, AssistantUser, ChatMessage, QuotaCheck } from './types'
-
-interface Saved { userId: string; conversationId: string; question: string; answer: string; provider: string }
-
-/** Site fictif : conversations en mémoire, modèle et quotas simulés. */
-function fakeHost(opts: { user?: AssistantUser | null; quota?: QuotaCheck; answer?: string | Error; saved?: Saved[]; appendFails?: boolean } = {}) {
-  const saved: Saved[] = opts.saved ?? []
-  const calls = { answer: [] as { user: AssistantUser; question: string; history: ChatMessage[] }[], handoff: [] as string[], quota: 0 }
-  let next = 0
-  const messagesOf = (userId: string, conversationId: string) =>
-    saved.filter(s => s.userId === userId && s.conversationId === conversationId)
-      .flatMap(s => [{ role: 'user' as const, content: s.question }, { role: 'assistant' as const, content: s.answer }])
-  const host: AssistantHost = {
-    siteName: 'Site test',
-    getUser: async () => (opts.user === undefined ? { id: 'u1', role: 'candidate' } : opts.user),
-    store: {
-      newId: () => `conv${++next}`,
-      list: async (userId, conversationId, maxTurns) => messagesOf(userId, conversationId).slice(-maxTurns * 2),
-      latest: async (userId, maxTurns) => {
-        const last = saved.filter(s => s.userId === userId).at(-1)
-        return last ? { conversationId: last.conversationId, messages: messagesOf(userId, last.conversationId).slice(-maxTurns * 2) } : null
-      },
-      append: async (user, conversationId, question, answer, provider) => {
-        if (opts.appendFails) throw new Error('Appwrite indisponible')
-        saved.push({ userId: user.id, conversationId, question, answer, provider })
-      },
-      purgeBefore: async () => 0,
-      deleteForUser: async () => undefined,
-    },
-    takeQuota: async () => { calls.quota++; return opts.quota ?? 'ok' },
-    answer: async (user, question, history) => {
-      calls.answer.push({ user, question, history })
-      if (opts.answer instanceof Error) throw opts.answer
-      return { text: opts.answer ?? 'Réponse.', provider: 'fake' }
-    },
-    handoff: async (_user, transcript) => { calls.handoff.push(transcript); return { ok: true, url: '/support/t1' } },
-  }
-  return { host, saved, calls }
-}
+import { DISPLAY_TURNS } from './rules'
+import { fakeHost, turnOf } from './fake-host'
 
 const NOW = new Date('2026-10-22T10:00:00Z')
 
@@ -48,12 +11,15 @@ describe('assistant : envoi d\'un message', () => {
     const { host, saved, calls } = fakeHost()
     const r = await runTurn(host, { conversationId: null, text: ' Comment postuler ? ' }, NOW)
     assert.deepEqual(r, { ok: true, conversationId: 'conv1', answer: 'Réponse.', saved: true })
-    assert.deepEqual(saved, [{ userId: 'u1', conversationId: 'conv1', question: 'Comment postuler ?', answer: 'Réponse.', provider: 'fake' }])
+    assert.equal(saved.length, 1)
+    const { userId, conversationId, question, answer, provider } = saved[0]
+    assert.deepEqual({ userId, conversationId, question, answer, provider },
+      { userId: 'u1', conversationId: 'conv1', question: 'Comment postuler ?', answer: 'Réponse.', provider: 'fake' })
     assert.deepEqual(calls.answer, [{ user: { id: 'u1', role: 'candidate' }, question: 'Comment postuler ?', history: [] }])
   })
 
   it('envoie l\'historique de la conversation avec la question', async () => {
-    const { host, calls } = fakeHost({ saved: [{ userId: 'u1', conversationId: 'c9', question: 'q1', answer: 'r1', provider: 'fake' }] })
+    const { host, calls } = fakeHost({ saved: [turnOf('u1', 'c9', 1, { question: 'q1', answer: 'r1' })] })
     const r = await runTurn(host, { conversationId: 'c9', text: 'q2' }, NOW)
     assert.equal(r.ok, true)
     assert.equal(calls.answer[0].question, 'q2')
@@ -68,7 +34,7 @@ describe('assistant : envoi d\'un message', () => {
   })
 
   it('traite la conversation d\'un autre utilisateur comme introuvable', async () => {
-    const { host, saved, calls } = fakeHost({ saved: [{ userId: 'u2', conversationId: 'c9', question: 'secret', answer: 'r', provider: 'fake' }] })
+    const { host, saved, calls } = fakeHost({ saved: [turnOf('u2', 'c9', 1, { question: 'secret', answer: 'r' })] })
     const r = await runTurn(host, { conversationId: 'c9', text: 'Et alors ?' }, NOW)
     assert.equal(r.ok === false && r.code, 'not_found')
     assert.equal(calls.answer.length + calls.quota, 0)
@@ -119,19 +85,48 @@ describe('assistant : envoi d\'un message', () => {
     assert.deepEqual(await runTurn(created.host, { conversationId: null, text: 'Bonjour' }, NOW),
       { ok: true, conversationId: null, answer: 'Réponse.', saved: false }, 'nouvelle conversation : aucun identifiant, elle n’existe pas en base')
 
-    const existing = fakeHost({ appendFails: true, saved: [{ userId: 'u1', conversationId: 'c9', question: 'q1', answer: 'r1', provider: 'fake' }] })
+    const existing = fakeHost({ appendFails: true, saved: [turnOf('u1', 'c9', 1, { question: 'q1', answer: 'r1' })] })
     assert.deepEqual(await runTurn(existing.host, { conversationId: 'c9', text: 'q2' }, NOW),
       { ok: true, conversationId: 'c9', answer: 'Réponse.', saved: false })
+  })
+
+  it('discussion supprimée pendant la réponse : elle ne réapparaît pas', async () => {
+    const { host, saved } = fakeHost({ saved: [turnOf('u1', 'c9', 1)] })
+    const answer = host.answer
+    host.answer = async (...args) => { await host.store.remove('u1', 'c9'); return answer(...args) }
+    assert.deepEqual(await runTurn(host, { conversationId: 'c9', text: 'q2' }, NOW), { ok: true, conversationId: 'c9', answer: 'Réponse.', saved: false })
+    assert.equal(saved.length, 0)
+  })
+
+  it('discussion enregistrée pendant la réponse : le nouvel échange est enregistré avec elle', async () => {
+    const { host, saved } = fakeHost({ saved: [turnOf('u1', 'c9', 1)] })
+    const answer = host.answer
+    host.answer = async (...args) => { await host.store.file('u1', 'c9', { saved: true, group: 'Java' }, NOW); return answer(...args) }
+    await runTurn(host, { conversationId: 'c9', text: 'q2' }, NOW)
+    assert.deepEqual(saved.map(s => [s.saved, s.group]), [[true, 'Java'], [true, 'Java']])
   })
 })
 
 describe('assistant : reprise de la dernière conversation', () => {
   it('renvoie la dernière conversation de l\'utilisateur, jamais celle d\'un autre', async () => {
     const { host } = fakeHost({ saved: [
-      { userId: 'u1', conversationId: 'c1', question: 'q1', answer: 'r1', provider: 'fake' },
-      { userId: 'u2', conversationId: 'c2', question: 'q2', answer: 'r2', provider: 'fake' },
+      turnOf('u1', 'c1', 1, { question: 'q1', answer: 'r1' }),
+      turnOf('u2', 'c2', 1, { question: 'q2', answer: 'r2' }),
     ] })
-    assert.deepEqual(await loadLatest(host), { ok: true, conversation: { conversationId: 'c1', messages: [{ role: 'user', content: 'q1' }, { role: 'assistant', content: 'r1' }] } })
+    assert.deepEqual(await loadLatest(host), { ok: true, conversation: {
+      conversationId: 'c1', messages: [{ role: 'user', content: 'q1' }, { role: 'assistant', content: 'r1' }], omitted: false, saved: false, group: null,
+    } })
+  })
+
+  it('discussion plus longue que l\'affichage : les derniers échanges, en le disant', async () => {
+    const turns = Array.from({ length: DISPLAY_TURNS + 3 }, (_, i) => turnOf('u1', 'c1', i))
+    const long = await loadLatest(fakeHost({ saved: turns }).host)
+    assert.ok(long.ok && long.conversation)
+    assert.equal(long.conversation.messages.length, DISPLAY_TURNS * 2)
+    assert.equal(long.conversation.messages[0].content, 'q3')
+    assert.equal(long.conversation.omitted, true)
+    const exact = await loadLatest(fakeHost({ saved: turns.slice(0, DISPLAY_TURNS) }).host)
+    assert.equal(exact.ok && exact.conversation?.omitted, false)
   })
 
   it('aucune conversation : null ; visiteur sans droit : refusé', async () => {
@@ -143,13 +138,13 @@ describe('assistant : reprise de la dernière conversation', () => {
 
 describe('assistant : transmission au support', () => {
   it('transmet la conversation de l\'utilisateur', async () => {
-    const { host, calls } = fakeHost({ saved: [{ userId: 'u1', conversationId: 'c1', question: 'Ma question', answer: 'Ma réponse', provider: 'fake' }] })
+    const { host, calls } = fakeHost({ saved: [turnOf('u1', 'c1', 1, { question: 'Ma question', answer: 'Ma réponse' })] })
     assert.deepEqual(await handoffToSupport(host, 'c1'), { ok: true, url: '/support/t1' })
     assert.match(calls.handoff[0], /Utilisateur : Ma question/)
   })
 
   it('refuse la conversation d\'un autre, un identifiant invalide ou un visiteur sans droit', async () => {
-    const saved = [{ userId: 'u2', conversationId: 'c1', question: 'q', answer: 'r', provider: 'fake' }]
+    const saved = [turnOf('u2', 'c1', 1, { question: 'q', answer: 'r' })]
     const other = fakeHost({ saved })
     assert.equal((await handoffToSupport(other.host, 'c1')).ok, false)
     assert.equal(other.calls.handoff.length, 0)

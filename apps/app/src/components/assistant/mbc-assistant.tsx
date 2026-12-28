@@ -1,5 +1,5 @@
 import { siteUrls } from '@mbc/core/site-zone'
-import { ASSISTANT_RETENTION_DAYS, isAssistantApiOn, isAssistantEnabled } from '@/lib/assistant/host'
+import { ASSISTANT_RETENTION_DAYS, ASSISTANT_SAVED_RETENTION_MONTHS, isAssistantApiOn, isAssistantEnabled } from '@/lib/assistant/host'
 import { MbcAssistantChat } from './mbc-assistant-chat'
 
 /** Aide seule (modèle de Config IA) : questions d'utilisation. */
@@ -24,7 +24,8 @@ export function MbcAssistant({ role, verified }: { role: keyof typeof WELCOME_HE
   const welcome = isAssistantApiOn() ? WELCOME_SEARCH[role] : WELCOME_HELP[role]
   return (
     <div className="mbc-assistant">
-      <MbcAssistantChat welcome={welcome} retentionDays={ASSISTANT_RETENTION_DAYS} linkOrigins={Object.values(siteUrls())} />
+      <MbcAssistantChat welcome={welcome} retentionDays={ASSISTANT_RETENTION_DAYS} savedRetentionMonths={ASSISTANT_SAVED_RETENTION_MONTHS}
+        linkOrigins={Object.values(siteUrls())} />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HISTORY_TURNS, MAX_ANSWER_LENGTH, MAX_HISTORY_CHARS, MAX_MESSAGE_LENGTH, buildSystemPrompt, cleanAnswer, isConversationId,
-  parseUserMessage, retentionCutoff, transcriptForSupport, trimHistory,
+  monthsCutoff, parseUserMessage, retentionCutoff, transcriptForSupport, trimHistory,
 } from './rules'
 import type { ChatMessage } from './types'
 
@@ -147,8 +147,21 @@ describe('assistant : conversation transmise au support', () => {
   })
 })
 
+describe('assistant : accents du message', () => {
+  it('enregistrés sous une seule forme : la recherche n\'a pas à les recomposer à chaque fois', () => {
+    assert.deepEqual(parseUserMessage('De\u0301veloppeur'), { ok: true, text: 'Développeur' })
+    // Rare : la forme composée de certains caractères est plus longue, la limite vaut aussi pour elle.
+    assert.equal(parseUserMessage('\u0958'.repeat(MAX_MESSAGE_LENGTH)).ok, false)
+  })
+})
+
 describe('assistant : durée de conservation', () => {
   it('date limite = maintenant moins le nombre de jours', () => {
     assert.equal(retentionCutoff(new Date('2026-10-22T10:00:00Z'), 90).toISOString(), '2026-07-24T10:00:00.000Z')
+  })
+
+  it('en mois : même jour de l\'année précédente, et le 1er mars pour un 29 février', () => {
+    assert.equal(monthsCutoff(new Date('2026-12-28T02:00:00Z'), 12).toISOString(), '2025-12-28T02:00:00.000Z')
+    assert.equal(monthsCutoff(new Date('2028-02-29T02:00:00Z'), 12).toISOString(), '2027-03-01T02:00:00.000Z')
   })
 })

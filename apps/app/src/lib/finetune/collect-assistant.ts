@@ -1,7 +1,9 @@
 import { Query } from 'node-appwrite'
+import { retentionCutoff } from '../../assistant/core/rules'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { listAllByValues, listAllDocuments } from '@mbc/core/appwrite/list-all'
+import { ASSISTANT_RETENTION_DAYS } from '../assistant/knowledge'
 import { ASSISTANT_QUESTIONS, assistantSystemPrompt } from './assistant-questions'
 import { ASSISTANT_QUESTIONS_EN } from './assistant-questions-en'
 import type { CollectStats } from './collect-scoring'
@@ -26,9 +28,14 @@ function assistantItem(project: string, role: 'candidate' | 'recruiter', questio
   }
 }
 
-export async function collectAssistant(project: string): Promise<{ items: DatasetItem[]; stats: CollectStats }> {
+/** 30 derniers jours seulement : une discussion enregistrée est gardée 12 mois pour son auteur, pas pour l'affinage (ADR 0088). */
+export const recentTurnsQueries = (now: Date) => [
+  Query.greaterThanEqual('$createdAt', retentionCutoff(now, ASSISTANT_RETENTION_DAYS).toISOString()), Query.select(['$id', 'userId', 'question']),
+]
+
+export async function collectAssistant(project: string, now: Date): Promise<{ items: DatasetItem[]; stats: CollectStats }> {
   const { databases } = createAdminClient()
-  const turns = await listAllDocuments(databases, DB_ID, COLLECTIONS.ASSISTANT_TURNS, [Query.select(['$id', 'userId', 'question'])])
+  const turns = await listAllDocuments(databases, DB_ID, COLLECTIONS.ASSISTANT_TURNS, recentTurnsQueries(now))
   const users = await listAllByValues(databases, DB_ID, COLLECTIONS.USERS, 'userId', turns.map(t => str(t.userId)), [Query.select(['$id', 'userId', 'role'])])
   const roleOf = new Map(users.map(u => [str(u.userId), str(u.role)]))
   const real = turns.flatMap(t => {

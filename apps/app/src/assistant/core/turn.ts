@@ -3,9 +3,9 @@
 
 import { z } from 'zod'
 import {
-  DISPLAY_TURNS, HISTORY_TURNS, cleanAnswer, isConversationId, parseUserMessage, transcriptForSupport, trimHistory,
+  DISPLAY_TURNS, HISTORY_TURNS, SUPPORT_TURNS, cleanAnswer, isConversationId, parseUserMessage, transcriptForSupport, trimHistory,
 } from './rules'
-import type { AssistantHost, ChatMessage } from './types'
+import type { AssistantHost, ChatMessage, Filing } from './types'
 
 export type AssistantErrorCode = 'unauthorized' | 'invalid' | 'not_found' | 'quota' | 'unavailable' | 'refused'
 export type AssistantError = { ok: false; code: AssistantErrorCode; error: string }
@@ -15,14 +15,16 @@ export type AssistantError = { ok: false; code: AssistantErrorCode; error: strin
  * facturé), sans pouvoir être reprise ni transmise ; `conversationId` est alors null pour une nouvelle conversation.
  */
 export type TurnResult = { ok: true; conversationId: string | null; answer: string; saved: boolean } | AssistantError
-export type LatestResult = { ok: true; conversation: { conversationId: string; messages: ChatMessage[] } | null } | AssistantError
+/** Discussion affichée ; `omitted` : ses premiers messages ne sont pas affichés (DISPLAY_TURNS). */
+export interface OpenConversation extends Filing { conversationId: string; messages: ChatMessage[]; omitted: boolean }
+export type LatestResult = { ok: true; conversation: OpenConversation | null } | AssistantError
 export type HandoffOutcome = { ok: true; url: string } | AssistantError
 
-const fail = (code: AssistantErrorCode, error: string): AssistantError => ({ ok: false, code, error })
+export const fail = (code: AssistantErrorCode, error: string): AssistantError => ({ ok: false, code, error })
 
 export const ASSISTANT_ERRORS = {
   unauthorized: fail('unauthorized', 'Connectez-vous pour utiliser l’assistant.'),
-  notFound: fail('not_found', 'Cette conversation est introuvable. Commencez-en une nouvelle.'),
+  notFound: fail('not_found', 'Cette discussion est introuvable. Commencez-en une nouvelle.'),
   userQuota: fail('quota', 'Vous avez atteint le nombre de messages autorisés aujourd’hui. Réessayez demain, ou contactez le support.'),
   siteQuota: fail('quota', 'L’assistant a atteint sa limite de messages pour aujourd’hui. Réessayez demain, ou contactez le support.'),
   unavailable: fail('unavailable', 'L’assistant ne peut pas répondre pour le moment. Réessayez plus tard, ou contactez le support.'),
@@ -48,13 +50,12 @@ export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date)
   if (!message.ok) return fail('invalid', message.error)
 
   // Une conversation est toujours relue avec l'identifiant de l'utilisateur : celle d'un autre est « introuvable ».
-  let conversationId = input.data.conversationId
+  const isNew = input.data.conversationId === null
+  const conversationId = input.data.conversationId ?? host.store.newId()
   let history: ChatMessage[] = []
-  if (conversationId) {
+  if (!isNew) {
     history = await host.store.list(user.id, conversationId, HISTORY_TURNS)
     if (history.length === 0) return ASSISTANT_ERRORS.notFound
-  } else {
-    conversationId = host.store.newId()
   }
   const quota = await host.takeQuota(user, now)
   if (quota !== 'ok') return quota === 'site-limit' ? ASSISTANT_ERRORS.siteQuota : ASSISTANT_ERRORS.userQuota
@@ -76,7 +77,7 @@ export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date)
   }
   // Enregistré seulement après la réponse : une question sans réponse ne reste jamais en base.
   try {
-    await host.store.append(user, conversationId, message.text, answer, reply.provider)
+    await host.store.append(user, { conversationId, isNew, question: message.text, answer, provider: reply.provider })
   } catch (err) {
     console.error('[assistant] réponse du modèle non enregistrée', reply.provider, errorText(err))
     return { ok: true, conversationId: input.data.conversationId, answer, saved: false }
@@ -88,15 +89,28 @@ export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date)
 export async function loadLatest(host: AssistantHost): Promise<LatestResult> {
   const user = await host.getUser()
   if (!user) return ASSISTANT_ERRORS.unauthorized
-  return { ok: true, conversation: await host.store.latest(user.id, DISPLAY_TURNS) }
+  const conversationId = await host.store.latestId(user.id)
+  return { ok: true, conversation: conversationId ? await readConversation(host, user.id, conversationId) : null }
+}
+
+/** Discussion de l'utilisateur, prête à afficher ; null si elle est introuvable ou à quelqu'un d'autre. */
+export async function readConversation(host: AssistantHost, userId: string, conversationId: string): Promise<OpenConversation | null> {
+  // Un échange de plus que l'affichage : il dit s'il en reste avant.
+  const [turns, filing] = await Promise.all([
+    host.store.list(userId, conversationId, DISPLAY_TURNS + 1), host.store.filing(userId, conversationId),
+  ])
+  if (turns.length === 0 || !filing) return null
+  // Affichée dans le navigateur : sans le modèle qui a répondu.
+  const messages = turns.slice(-DISPLAY_TURNS * 2).map(({ role, content }) => ({ role, content }))
+  return { conversationId, messages, omitted: turns.length > messages.length, ...filing }
 }
 
 /** Transmet une conversation de l'utilisateur à une personne (ticket de support…), à sa demande. */
 export async function handoffToSupport(host: AssistantHost, rawConversationId: unknown): Promise<HandoffOutcome> {
   const user = await host.getUser()
   if (!user) return ASSISTANT_ERRORS.unauthorized
-  if (!isConversationId(rawConversationId)) return fail('invalid', 'Conversation invalide.')
-  const messages = await host.store.list(user.id, rawConversationId, DISPLAY_TURNS)
+  if (!isConversationId(rawConversationId)) return fail('invalid', 'Discussion invalide.')
+  const messages = await host.store.list(user.id, rawConversationId, SUPPORT_TURNS)
   if (messages.length === 0) return ASSISTANT_ERRORS.notFound
   const result = await host.handoff(user, transcriptForSupport(messages, host.siteName))
   return result.ok ? result : fail('refused', result.error)

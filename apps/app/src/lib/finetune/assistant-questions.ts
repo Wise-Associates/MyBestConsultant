@@ -1,16 +1,16 @@
 // Questions d'utilisateurs inventées pour les exemples de l'assistant IA (ADR 0063) : l'assistant n'a que quelques
-// échanges réels (conservés 30 jours). Écrites d'après son contenu d'aide (src/lib/assistant/knowledge.ts) : questions
+// échanges réels (ceux des 30 derniers jours). Écrites d'après son contenu d'aide (src/lib/assistant/knowledge.ts) : questions
 // couvertes, questions hors du contenu (la bonne réponse est « je ne sais pas » et le support), situations personnelles
 // (orienter vers le support), fautes de frappe et style oral, et des suites de conversation (`followUps`).
 
 import { buildSystemPrompt } from '../../assistant/core/rules'
-import { ASSISTANT_RETENTION_DAYS, assistantKnowledge } from '../assistant/knowledge'
+import { assistantKnowledge } from '../assistant/knowledge'
 
 const SITE_NAME = 'MyBestConsultant'
 
 /** Consignes de l'assistant pour un rôle, comme l'application les construit (host.ts) : exemples et mesure. */
 export function assistantSystemPrompt(role: 'candidate' | 'recruiter'): string {
-  return buildSystemPrompt(SITE_NAME, assistantKnowledge(role, ASSISTANT_RETENTION_DAYS))
+  return buildSystemPrompt(SITE_NAME, assistantKnowledge(role))
 }
 
 export interface AssistantQuestion {

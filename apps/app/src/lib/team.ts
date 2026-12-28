@@ -256,7 +256,12 @@ export async function removeMember(params: { tenantId: string; userId: string })
     if (admins?.includes(params.userId)) {
       await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, params.tenantId, { adminUserIds: withRole(admins, params.userId, 'member') })
     }
-    // Second passage, sessions révoquées : une personne enregistrée dans MBC Search pendant la suppression (gardée sans
+    // Second passage, sessions révoquées : un message envoyé à l'assistant pendant la suppression a pu être enregistré. Un
+    // échec laisse des documents assistant_turns de ce compte, à supprimer à la main (12 mois dans une discussion enregistrée).
+    if (isAssistantStorageConfigured()) {
+      await deleteAssistantTurnsForUser(params.userId).catch(e => console.error('[assistant] second passage de suppression en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)))
+    }
+    // Même raison pour une personne enregistrée dans MBC Search pendant la suppression (gardée sans
     // limite de durée ; un échec laisse des documents mbc_saved_people de ce compte, à supprimer à la main).
     await deleteSavedPeopleForUser(params.userId).catch(e => console.error('[mbc-search] second passage de suppression des personnes enregistrées en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)))
     await deleteSavedSearchesOf(profile.$id).catch(e => console.error('[recherches] second passage de suppression en échec, à supprimer à la main', e instanceof Error ? e.message : String(e)))

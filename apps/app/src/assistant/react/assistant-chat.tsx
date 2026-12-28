@@ -1,14 +1,18 @@
 'use client'
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { LifeBuoy, Loader2, MessageCircle, RotateCcw, Send, X } from 'lucide-react'
+import { Bookmark, History, LifeBuoy, Loader2, Maximize2, MessageCircle, Minimize2, Send, SquarePen, X } from 'lucide-react'
 import type { AnswerPart } from '../core/links'
 import { parseAnswer, type AnswerList } from '../core/rich-text'
 import { MAX_MESSAGE_LENGTH } from '../core/rules'
-import type { HandoffOutcome, LatestResult, TurnResult } from '../core/turn'
-import type { ChatMessage } from '../core/types'
+import { NOT_FILED } from '../core/conversations'
+import type { HandoffOutcome, LatestResult, OpenConversation, TurnResult } from '../core/turn'
+import type { ChatMessage, Filing } from '../core/types'
 import styles from './assistant-chat.module.css'
+import { DiscussionList } from './discussion-list'
 import { clampOffset, isDrag, parseOffset, type LauncherOffset } from './launcher-position'
+import { useDiscussions, type DiscussionActions } from './use-discussions'
+import { readWide, saveWide, useSplitScreen } from './window-size'
 
 // Fenêtre de l'assistant IA (bouton flottant + panneau). Portable : le site lui passe ses actions serveur (qui
 // vérifient l'utilisateur) et la stylise par ses variables --assistant-* (assistant-chat.module.css).
@@ -20,11 +24,15 @@ export interface AssistantChatProps {
   welcome: string
   /** Durée de conservation des conversations, annoncée dans l'en-tête (information des personnes, RGPD). */
   retentionDays: number
+  /** Durée de conservation d'un message dans une discussion enregistrée, annoncée au même endroit. */
+  savedRetentionMonths: number
   /** Origines du site (« https://www.exemple.fr ») : seuls leurs liens s'affichent comme des liens (core/links.ts). */
   linkOrigins?: string[]
   send(conversationId: string | null, text: string): Promise<TurnResult>
   loadLatest(): Promise<LatestResult>
   handoff(conversationId: string): Promise<HandoffOutcome>
+  /** « Mes discussions » : liste, ouverture, enregistrement, groupes, suppression, recherche. */
+  discussions: DiscussionActions
 }
 
 type Loading = 'idle' | 'loading' | 'ready' | 'error'
@@ -104,11 +112,24 @@ function AnswerText({ text, origins }: { text: string; origins: string[] }) {
 
 const NO_ORIGINS: string[] = []
 
-export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, linkOrigins = NO_ORIGINS, send, loadLatest, handoff }: AssistantChatProps) {
+/** Un bouton de confirmation prend le focus quand il apparaît. */
+const focusOnMount = (el: HTMLElement | null) => el?.focus()
+
+export function AssistantChat({
+  title = 'Assistant IA', welcome, retentionDays, savedRetentionMonths, linkOrigins = NO_ORIGINS, send, loadLatest, handoff, discussions: actions,
+}: AssistantChatProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState<Loading>('idle')
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  /** Les premiers messages de la discussion ne sont pas affichés (DISPLAY_TURNS). */
+  const [omitted, setOmitted] = useState(false)
+  /** Rangement lu à l'ouverture de la discussion ; la liste, une fois chargée, est plus à jour (`filing`). */
+  const [openedFiling, setOpenedFiling] = useState<Filing>(NOT_FILED)
+  const discussions = useDiscussions(actions)
+  const [view, setView] = useState<'chat' | 'list'>('chat')
+  const [wide, setWide] = useState(false)
+  const [confirmUnsave, setConfirmUnsave] = useState(false)
   const [draft, setDraft] = useState('')
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -117,11 +138,17 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
   // Un état simple, pas une transition : React retient toutes les transitions de la page, changements de page de Next.js
   // compris, tant qu'une transition asynchrone est en cours, et une réponse peut prendre deux minutes.
   const [sending, setSending] = useState(false)
+  /** Fenêtre agrandie et écran assez large : la liste à côté de la discussion. */
+  const split = useSplitScreen() && wide
+  const showList = split || view === 'list'
+  const showChat = split || view === 'chat'
   const panelId = useId()
   const titleId = useId()
   const launcherRef = useRef<HTMLButtonElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
+  /** La discussion prend le focus à son retour à l'écran, au lieu de la saisie. */
+  const focusLog = useRef(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
   // Le bouton d'ouverture ne reprend le focus qu'après une fermeture, pas au premier affichage de la page.
   const wasOpen = useRef(false)
@@ -209,30 +236,90 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
     try {
       const res = await loadLatest()
       if (!res.ok) { setError(res.error); setLoading('error'); return }
-      setConversationId(res.conversation?.conversationId ?? null)
-      setMessages(res.conversation?.messages ?? [])
+      if (res.conversation) show(res.conversation)
       setLoading('ready')
     } catch (err) {
       // Action serveur injoignable (réseau, déploiement en cours…).
-      console.error('[assistant] chargement de la conversation en échec', err)
-      setError('Impossible de charger la conversation : connexion interrompue ou délai dépassé. Réessayez.')
+      console.error('[assistant] chargement de la discussion en échec', err)
+      setError('Impossible de charger la discussion : connexion interrompue ou délai dépassé. Réessayez.')
       setLoading('error')
     }
   }
 
+  function show(conversation: OpenConversation) {
+    setConversationId(conversation.conversationId)
+    setMessages(conversation.messages)
+    setOmitted(conversation.omitted)
+    setOpenedFiling({ saved: conversation.saved, group: conversation.group })
+  }
+
+  /** Oublie ce qui concernait la discussion affichée jusqu'ici. */
+  function clearNotices() {
+    setError(null)
+    setNotice(null)
+    setConfirmUnsave(false)
+    setHandoffState({ step: 'idle' })
+    discussions.clearError()
+  }
+
   function openPanel() {
+    const isWide = readWide()
     setOpen(true)
+    setWide(isWide)
     if (loading === 'idle') void load()
+    if (isWide || view === 'list') void discussions.refresh()
+  }
+
+  function toggleWide() {
+    if (!wide) void discussions.refresh()
+    setView('chat')
+    setWide(!wide)
+    saveWide(!wide)
+  }
+
+  function toggleList() {
+    if (view === 'chat') void discussions.refresh()
+    setView(view === 'chat' ? 'list' : 'chat')
+  }
+
+  async function openDiscussion(id: string) {
+    // Pendant l'ouverture, rien ne peut être envoyé dans la discussion affichée jusqu'ici ; en échec, elle le reste.
+    const before = loading
+    setLoading('loading')
+    const conversation = await discussions.open(id)
+    if (!conversation) { setLoading(before); return }
+    setLoading('ready')
+    clearNotices()
+    show(conversation)
+    // Une ancienne discussion se lit d'abord : pas de focus dans la saisie, qui ouvrirait le clavier d'un téléphone.
+    focusLog.current = true
+    setView('chat')
+    if (split) { focusLog.current = false; logRef.current?.focus() }
+  }
+
+  async function setSaved(saved: boolean) {
+    if (!conversationId) return
+    setError(null)
+    setNotice(null)
+    setConfirmUnsave(false)
+    if (!(await discussions.file(conversationId, { saved }))) return
+    setNotice(saved
+      ? `Discussion enregistrée : chaque message est gardé ${savedRetentionMonths} mois. Vous pouvez la ranger dans un groupe depuis « Mes discussions ».`
+      : `Discussion retirée des enregistrées : ses messages sont supprimés après ${retentionDays} jours.`)
   }
 
   useEffect(() => {
-    if (open) { wasOpen.current = true; textareaRef.current?.focus() }
-    else if (wasOpen.current) launcherRef.current?.focus()
-  }, [open])
+    if (!open) { if (wasOpen.current) launcherRef.current?.focus(); return }
+    wasOpen.current = true
+    if (view === 'list') return
+    if (focusLog.current) logRef.current?.focus()
+    else textareaRef.current?.focus()
+    focusLog.current = false
+  }, [open, view])
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
-  }, [messages, pendingQuestion, open])
+  }, [messages, pendingQuestion, open, view, loading])
 
   // Le focus ne doit jamais retomber sur la page quand un bouton disparaît (sinon Échap ne ferme plus le panneau) :
   // la confirmation prend le focus, et il revient à la zone de saisie ensuite.
@@ -247,16 +334,14 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-  }, [draft, open])
+  }, [draft, open, view])
 
   async function submit() {
     const text = draft.trim()
     // Pas d'envoi tant que la conversation n'est pas chargée (en cours ou en échec) : la conversation reprise
     // remplacerait celle que l'envoi aurait créée.
     if (!text || text.length > MAX_MESSAGE_LENGTH || sending || loading !== 'ready') return
-    setError(null)
-    setNotice(null)
-    setHandoffState({ step: 'idle' })
+    clearNotices()
     setPendingQuestion(text)
     setDraft('')
     // En cas d'échec, le texte revient dans la zone de saisie (sauf si une autre saisie a commencé entre-temps) :
@@ -268,9 +353,10 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
       if (res.ok) {
         setConversationId(res.conversationId)
         setMessages(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: res.answer }])
-        if (!res.saved) setNotice('Réponse affichée mais non enregistrée : elle ne sera ni reprise à la prochaine ouverture, ni transmise au support.')
+        if (res.saved) discussions.refreshIfShown()
+        else setNotice('Réponse affichée mais non enregistrée : elle ne sera ni reprise à la prochaine ouverture, ni transmise au support.')
       } else {
-        if (res.code === 'not_found') { setConversationId(null); setMessages([]) }
+        if (res.code === 'not_found') forget()
         restoreDraft()
         setError(res.error)
       }
@@ -289,12 +375,18 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() }
   }
 
-  function newConversation() {
+  /** Plus de discussion affichée : la prochaine question en commence une nouvelle. */
+  function forget() {
     setConversationId(null)
     setMessages([])
-    setError(null)
-    setNotice(null)
-    setHandoffState({ step: 'idle' })
+    setOmitted(false)
+    setOpenedFiling(NOT_FILED)
+  }
+
+  function newConversation() {
+    forget()
+    clearNotices()
+    setView('chat')
     textareaRef.current?.focus()
   }
 
@@ -314,7 +406,10 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
   }
 
   const tooLong = draft.length > MAX_MESSAGE_LENGTH
-  const canHandoff = !!conversationId && messages.length > 0 && !sending
+  const stored = !!conversationId && messages.length > 0 && !sending && loading === 'ready'
+  /** Le résultat attendu s'appliquera à la discussion affichée : elle ne change pas d'ici là. */
+  const locked = sending || loading === 'loading' || handoffState.step === 'sending'
+  const filing: Filing = discussions.conversations.find(c => c.id === conversationId) ?? openedFiling
 
   return (
     <div ref={rootRef} className={styles.root}>
@@ -331,97 +426,139 @@ export function AssistantChat({ title = 'Assistant IA', welcome, retentionDays, 
       )}
 
       {open && (
-        <section id={panelId} className={styles.panel} role="dialog" aria-modal={false} aria-labelledby={titleId}
+        <section id={panelId} className={`${styles.panel} ${wide ? styles.wide : ''}`} role="dialog" aria-modal={false} aria-labelledby={titleId}
           onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
           <header className={styles.header}>
-            <div>
-              <h2 id={titleId} className={styles.headerTitle}>{title}</h2>
-              <p className={styles.headerNote}>
-                Réponses générées par une IA, parfois inexactes. Conversations conservées {retentionDays} jours. Ne partagez ni mot de passe ni données bancaires.
-              </p>
-            </div>
+            <h2 id={titleId} className={styles.headerTitle}>{title}</h2>
             <div className={styles.headerActions}>
+              {!split && (
+                <button type="button" className={styles.iconButton} onClick={toggleList} aria-pressed={view === 'list'} aria-label="Mes discussions" title="Mes discussions">
+                  <History size={18} aria-hidden />
+                </button>
+              )}
               <button type="button" className={styles.iconButton} onClick={newConversation}
-                disabled={sending || messages.length === 0} aria-label="Nouvelle conversation" title="Nouvelle conversation">
-                <RotateCcw size={18} aria-hidden />
+                disabled={locked || messages.length === 0} aria-label="Nouvelle discussion" title="Nouvelle discussion">
+                <SquarePen size={18} aria-hidden />
+              </button>
+              <button type="button" className={`${styles.iconButton} ${styles.resize}`} onClick={toggleWide}
+                aria-label={wide ? 'Réduire la fenêtre' : 'Agrandir la fenêtre'} title={wide ? 'Réduire la fenêtre' : 'Agrandir la fenêtre'}>
+                {wide ? <Minimize2 size={18} aria-hidden /> : <Maximize2 size={18} aria-hidden />}
               </button>
               <button type="button" className={styles.iconButton} onClick={() => setOpen(false)} aria-label="Fermer l’assistant" title="Fermer">
                 <X size={20} aria-hidden />
               </button>
             </div>
+            <p className={styles.headerNote}>
+              Réponses générées par une IA, parfois inexactes. Discussions conservées {retentionDays} jours, ou {savedRetentionMonths} mois par message si vous les enregistrez. Ne partagez ni mot de passe ni données bancaires.
+            </p>
           </header>
 
-          <div ref={logRef} className={styles.log} role="log" aria-live="polite" aria-label="Conversation avec l’assistant">
-            {loading === 'loading' && (
-              <div className={styles.status}><Loader2 size={20} className={styles.spin} aria-hidden />Chargement de la conversation…</div>
-            )}
-            {loading === 'error' && (
-              <div className={styles.status}>
-                <button type="button" className={styles.primaryButton} onClick={() => void load()}>Réessayer</button>
+          <div className={styles.body}>
+            {showList && (
+              <div className={styles.side}>
+                <DiscussionList discussions={discussions} currentId={conversationId} sending={sending} locked={locked} chatError={showChat ? null : error}
+                  retentionDays={retentionDays} savedRetentionMonths={savedRetentionMonths} onOpen={id => void openDiscussion(id)}
+                  onRemoved={id => { if (id === conversationId) { forget(); clearNotices() } }} onBack={split ? undefined : () => setView('chat')} />
               </div>
             )}
-            {loading === 'ready' && messages.length === 0 && !pendingQuestion && (
-              <p className={styles.empty}><span className={styles.emptyTitle}>Bonjour !</span>{welcome}</p>
-            )}
-            {messages.map((m, i) => (
-              <div key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
-                <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
-                {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
-              </div>
-            ))}
-            {pendingQuestion && (
-              <>
-                <p className={`${styles.bubble} ${styles.user} ${styles.pending}`}><span className={styles.srOnly}>Vous : </span>{pendingQuestion}</p>
-                <div className={styles.typing}>
-                  <span className={styles.dot} /><span className={styles.dot} /><span className={styles.dot} />
-                  <span className={styles.srOnly}>L’assistant rédige sa réponse…</span>
+            {showChat && (
+              <div className={styles.chat}>
+                <div ref={logRef} className={styles.log} tabIndex={-1} role="log" aria-live="polite" aria-label="Discussion avec l’assistant">
+                  {loading === 'loading' && (
+                    <div className={styles.status}><Loader2 size={20} className={styles.spin} aria-hidden />Chargement de la discussion…</div>
+                  )}
+                  {loading === 'error' && (
+                    <div className={styles.status}>
+                      <button type="button" className={styles.primaryButton} onClick={() => void load()}>Réessayer</button>
+                    </div>
+                  )}
+                  {loading === 'ready' && messages.length === 0 && !pendingQuestion && (
+                    <p className={styles.empty}><span className={styles.emptyTitle}>Bonjour !</span>{welcome}</p>
+                  )}
+                  {loading !== 'loading' && omitted && <p className={styles.omitted}>Les premiers messages de cette discussion ne sont pas affichés.</p>}
+                  {loading !== 'loading' && messages.map((m, i) => (
+                    <div key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
+                      <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
+                      {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
+                    </div>
+                  ))}
+                  {pendingQuestion && (
+                    <>
+                      <p className={`${styles.bubble} ${styles.user} ${styles.pending}`}><span className={styles.srOnly}>Vous : </span>{pendingQuestion}</p>
+                      <div className={styles.typing}>
+                        <span className={styles.dot} /><span className={styles.dot} /><span className={styles.dot} />
+                        <span className={styles.srOnly}>L’assistant rédige sa réponse…</span>
+                      </div>
+                    </>
+                  )}
                 </div>
-              </>
+
+                {error && <p className={styles.alert} role="alert">{error}</p>}
+                {/* À côté de la discussion, la liste affiche elle-même ses erreurs. */}
+                {!showList && discussions.error && <p className={styles.alert} role="alert">{discussions.error}</p>}
+                {notice && <p className={styles.notice} role="status">{notice}</p>}
+
+                {confirmUnsave && (
+                  <div className={styles.notice}>
+                    Ne plus garder cette discussion{filing.group ? `, et la retirer du groupe « ${filing.group} »` : ''} ? Ses messages de plus de {retentionDays} jours seront supprimés sous 24 heures.
+                    <div className={styles.noticeActions}>
+                      <button type="button" className={styles.textButton} onClick={() => { setConfirmUnsave(false); textareaRef.current?.focus() }}>Annuler</button>
+                      <button type="button" ref={focusOnMount} className={styles.primaryButton} onClick={() => { void setSaved(false); textareaRef.current?.focus() }}>Retirer</button>
+                    </div>
+                  </div>
+                )}
+
+                {handoffState.step === 'confirm' && (
+                  <div className={styles.notice}>
+                    Cette discussion sera jointe à une demande de support, lue par notre équipe. Elle vous répondra dans votre espace Aide &amp; support.
+                    <div className={styles.noticeActions}>
+                      <button type="button" className={styles.textButton} onClick={() => setHandoffState({ step: 'idle' })}>Annuler</button>
+                      <button ref={confirmRef} type="button" className={styles.primaryButton} onClick={() => void confirmHandoff()}>Transmettre</button>
+                    </div>
+                  </div>
+                )}
+                {handoffState.step === 'done' && (
+                  <p className={styles.notice} role="status">
+                    Demande transmise. Notre équipe vous répondra dans votre espace Aide &amp; support. <a href={handoffState.url}>Voir ma demande</a>
+                  </p>
+                )}
+
+                <form className={styles.composer} onSubmit={e => { e.preventDefault(); submit() }}>
+                  <div className={styles.inputRow}>
+                    <label htmlFor={`${panelId}-input`} className={styles.srOnly}>Votre question</label>
+                    <textarea id={`${panelId}-input`} ref={textareaRef} className={styles.textarea} rows={1} value={draft}
+                      onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown} placeholder="Posez votre question…"
+                      aria-invalid={tooLong} />
+                    <button type="submit" className={styles.sendButton} disabled={sending || !draft.trim() || tooLong || loading !== 'ready'}
+                      aria-label="Envoyer">
+                      {sending ? <Loader2 size={18} className={styles.spin} aria-hidden /> : <Send size={18} aria-hidden />}
+                    </button>
+                  </div>
+                  <div className={styles.composerMeta}>
+                    <div className={styles.composerActions}>
+                      {stored && (
+                        <button type="button" className={styles.textButton} disabled={discussions.busy} title={filing.saved ? 'Retirer des discussions enregistrées' : undefined}
+                          onClick={() => (filing.saved ? setConfirmUnsave(true) : void setSaved(true))}>
+                          <Bookmark size={14} fill={filing.saved ? 'currentColor' : 'none'} aria-hidden />
+                          {filing.saved ? 'Enregistrée' : 'Enregistrer'}
+                        </button>
+                      )}
+                      {stored && handoffState.step !== 'done' && (
+                        <button type="button" className={styles.textButton} onClick={() => setHandoffState({ step: 'confirm' })}
+                          disabled={handoffState.step === 'sending'}>
+                          {handoffState.step === 'sending' ? <Loader2 size={14} className={styles.spin} aria-hidden /> : <LifeBuoy size={14} aria-hidden />}
+                          Transmettre au support
+                        </button>
+                      )}
+                    </div>
+                    {draft.length >= COUNTER_FROM && (
+                      <span className={`${styles.counter} ${tooLong ? styles.counterOver : ''}`}>{draft.length}/{MAX_MESSAGE_LENGTH}</span>
+                    )}
+                  </div>
+                </form>
+              </div>
             )}
           </div>
-
-          {error && <p className={styles.alert} role="alert">{error}</p>}
-          {notice && <p className={styles.notice} role="status">{notice}</p>}
-
-          {handoffState.step === 'confirm' && (
-            <div className={styles.notice}>
-              Cette conversation sera jointe à une demande de support, lue par notre équipe. Elle vous répondra dans votre espace Aide &amp; support.
-              <div className={styles.noticeActions}>
-                <button type="button" className={styles.textButton} onClick={() => setHandoffState({ step: 'idle' })}>Annuler</button>
-                <button ref={confirmRef} type="button" className={styles.primaryButton} onClick={() => void confirmHandoff()}>Transmettre</button>
-              </div>
-            </div>
-          )}
-          {handoffState.step === 'done' && (
-            <p className={styles.notice} role="status">
-              Demande transmise. Notre équipe vous répondra dans votre espace Aide &amp; support. <a href={handoffState.url}>Voir ma demande</a>
-            </p>
-          )}
-
-          <form className={styles.composer} onSubmit={e => { e.preventDefault(); submit() }}>
-            <div className={styles.inputRow}>
-              <label htmlFor={`${panelId}-input`} className={styles.srOnly}>Votre question</label>
-              <textarea id={`${panelId}-input`} ref={textareaRef} className={styles.textarea} rows={1} value={draft}
-                onChange={e => setDraft(e.target.value)} onKeyDown={onKeyDown} placeholder="Posez votre question…"
-                aria-invalid={tooLong} />
-              <button type="submit" className={styles.sendButton} disabled={sending || !draft.trim() || tooLong || loading !== 'ready'}
-                aria-label="Envoyer">
-                {sending ? <Loader2 size={18} className={styles.spin} aria-hidden /> : <Send size={18} aria-hidden />}
-              </button>
-            </div>
-            <div className={styles.composerMeta}>
-              {canHandoff && handoffState.step !== 'done' ? (
-                <button type="button" className={styles.textButton} onClick={() => setHandoffState({ step: 'confirm' })}
-                  disabled={handoffState.step === 'sending'}>
-                  {handoffState.step === 'sending' ? <Loader2 size={14} className={styles.spin} aria-hidden /> : <LifeBuoy size={14} aria-hidden />}
-                  Transmettre au support
-                </button>
-              ) : <span />}
-              {draft.length >= COUNTER_FROM && (
-                <span className={`${styles.counter} ${tooLong ? styles.counterOver : ''}`}>{draft.length}/{MAX_MESSAGE_LENGTH}</span>
-              )}
-            </div>
-          </form>
         </section>
       )}
     </div>

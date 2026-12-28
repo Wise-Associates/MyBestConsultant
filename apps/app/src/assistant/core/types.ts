@@ -20,6 +20,43 @@ export interface AssistantUser {
 /** Résultat d'une prise de quota : accordée, ou refusée par la limite de l'utilisateur ou par celle du site. */
 export type QuotaCheck = 'ok' | 'user-limit' | 'site-limit'
 
+/** Rangement d'une discussion : enregistrée (gardée plus longtemps) ou non et, au choix, dans un groupe. */
+export interface Filing {
+  saved: boolean
+  /** Nom du groupe ; toujours null pour une discussion non enregistrée. */
+  group: string | null
+}
+
+/** Rangement demandé ; `group` absent : « Enregistrer » garde le groupe actuel, que la fenêtre n'a peut-être pas à jour. */
+export interface FilingRequest { saved: boolean; group?: string | null }
+
+/** Échange relu en base pour la liste des discussions et la recherche. */
+export interface TurnRecord extends Filing {
+  conversationId: string
+  question: string
+  /** Vide quand la lecture ne demande pas les réponses. */
+  answer: string
+  /** Date ISO : toujours dans le même format, elle se compare comme du texte. */
+  createdAt: string
+}
+
+/** Discussion de la liste « Mes discussions ». */
+export interface ConversationSummary extends Filing {
+  id: string
+  title: string
+  /** Date ISO du dernier échange. */
+  lastAt: string
+}
+
+export interface NewTurn {
+  conversationId: string
+  /** Premier échange de la discussion ; sinon elle doit encore exister (`append`). */
+  isNew: boolean
+  question: string
+  answer: string
+  provider: string
+}
+
 export interface ConversationStore {
   /** Nouvel identifiant de conversation (36 caractères au plus : lettres, chiffres, `_`, `-`). */
   newId(): string
@@ -28,14 +65,26 @@ export interface ConversationStore {
    * (question puis réponse). [] si la conversation n'existe pas ou appartient à quelqu'un d'autre.
    */
   list(userId: string, conversationId: string, maxTurns: number): Promise<ChatMessage[]>
-  /** Dernière conversation de l'utilisateur (ses `maxTurns` derniers échanges), ou null s'il n'en a pas. */
-  latest(userId: string, maxTurns: number): Promise<{ conversationId: string; messages: ChatMessage[] } | null>
-  /** Enregistre une question et sa réponse en une seule écriture : jamais de question sans réponse. */
-  append(user: AssistantUser, conversationId: string, question: string, answer: string, provider: string): Promise<void>
+  /** Dernière conversation de l'utilisateur, ou null s'il n'en a pas. */
+  latestId(userId: string): Promise<string | null>
+  /**
+   * Enregistre une question et sa réponse en une seule écriture : jamais de question sans réponse. L'échange prend le
+   * rangement de sa discussion (celui d'aujourd'hui : l'utilisateur a pu l'enregistrer pendant la réponse). Lève une erreur
+   * si la discussion a été supprimée entre-temps : elle ne doit pas réapparaître.
+   */
+  append(user: AssistantUser, turn: NewTurn): Promise<void>
+  /** Donne à `visit`, un par un, tous les échanges de l'utilisateur ; les réponses seulement si `withAnswers`. */
+  scan(userId: string, withAnswers: boolean, visit: (turn: TurnRecord) => void): Promise<void>
+  /** Rangement d'une conversation DE CET UTILISATEUR (celui de son dernier échange), ou null si elle est introuvable. */
+  filing(userId: string, conversationId: string): Promise<Filing | null>
+  /** Range une conversation de l'utilisateur : tous ses échanges, le dernier en dernier (summarizeTurns en dépend). */
+  file(userId: string, conversationId: string, filing: Filing, now: Date): Promise<void>
+  /** Supprime une conversation de l'utilisateur, enregistrée ou non. */
+  remove(userId: string, conversationId: string): Promise<void>
   // Obligations RGPD du site, appelées par sa tâche planifiée et par sa suppression de compte (pas par le module).
-  /** Supprime les échanges enregistrés avant `cutoff` ; renvoie leur nombre. */
-  purgeBefore(cutoff: Date): Promise<number>
-  /** Supprime tous les échanges de l'utilisateur. */
+  /** Supprime les échanges écrits avant `unsaved`, ou avant `saved` dans une discussion enregistrée ; renvoie leur nombre. */
+  purgeBefore(cutoffs: { unsaved: Date; saved: Date }): Promise<number>
+  /** Supprime tous les échanges de l'utilisateur, enregistrés compris. */
   deleteForUser(userId: string): Promise<void>
 }
 

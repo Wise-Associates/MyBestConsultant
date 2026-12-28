@@ -25,7 +25,7 @@ describe('assistant : pages citées par leur adresse', () => {
     // Connexion et inscription : l'utilisateur de l'assistant est déjà connecté.
     const signedOut = new Set(['/login', '/register', '/reset-password', '/verify-email'])
     const known = new Set<string>(Object.values(ASSISTANT_PAGES).flat())
-    const help = assistantKnowledge('candidate', 30) + assistantKnowledge('recruiter', 30)
+    const help = assistantKnowledge('candidate') + assistantKnowledge('recruiter')
     const cited = [...help.matchAll(/(?<=[\s(])\/[a-z][a-z/-]*[a-z](?![a-z/-])/g)].map(m => m[0]).filter(page => !signedOut.has(page))
     assert.ok(cited.length > 10)
     assert.deepEqual(cited.filter(page => !known.has(page)), [])
