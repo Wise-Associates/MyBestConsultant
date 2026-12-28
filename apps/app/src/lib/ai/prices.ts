@@ -1,6 +1,6 @@
 // Prix des modèles appelés par MyBestConsultant, pour estimer le coût de chaque appel d'IA (journal « Consommation IA »,
 // ADR 0070). Dollars US par million de jetons, tarifs publics relevés le 2026-11-26 (Anthropic : référence des modèles ;
-// OpenAI : page des prix). Les prix changent : un modèle absent d'ici n'a **pas** de coût (null), jamais un coût deviné.
+// OpenAI : page des prix ; Claude 5.6, GPT-6.2 et recherche web relevés le 2026-12-28). Les prix changent : un modèle absent d'ici n'a **pas** de coût (null), jamais un coût deviné.
 // Modèles open source de Config IA : leurs prix saisis dans Config IA (`openSourcePrice`).
 
 /** Prix d'un appel, en dollars par million de jetons. */
@@ -29,12 +29,14 @@ const CLAUDE_CACHE_WRITE = 1.25
 const CLAUDE: PriceEntry[] = [
   { id: 'claude-fable-5-2', input: 8, output: 40, cacheRead: 0.2 },
   { id: 'claude-fable-5-1', input: 10, output: 50, cacheRead: 0.25 },
+  { id: 'claude-opus-5-6', input: 4, output: 20, cacheRead: 0.2 },
   { id: 'claude-opus-5-5', input: 4, output: 20, cacheRead: 0.2 },
   { id: 'claude-opus-5', input: 5, output: 25, cacheRead: 0.5 },
   { id: 'claude-opus-4-8', input: 5, output: 25, cacheRead: 0.5 },
   { id: 'claude-opus-4-7', input: 5, output: 25, cacheRead: 0.5 },
   { id: 'claude-opus-4-6', input: 5, output: 25, cacheRead: 0.5 },
   { id: 'claude-opus-4-5', input: 5, output: 25, cacheRead: 0.5 },
+  { id: 'claude-sonnet-5-6', input: 2, output: 10, cacheRead: 0.1 },
   { id: 'claude-sonnet-5-5', input: 2, output: 10, cacheRead: 0.1 },
   { id: 'claude-sonnet-5', input: 2, output: 10, cacheRead: 0.2 },
   { id: 'claude-sonnet-4-6', input: 3, output: 15, cacheRead: 0.3 },
@@ -45,6 +47,7 @@ const CLAUDE: PriceEntry[] = [
 
 // OpenAI : pas de prix d'écriture dans le cache (automatique et gratuit) ; lecture = « cached input ».
 const OPENAI: PriceEntry[] = [
+  { id: 'gpt-6.2-sol', input: 2, output: 10, cacheRead: 0.1 },
   { id: 'gpt-4o', input: 2.5, output: 10, cacheRead: 1.25 },
   { id: 'gpt-4o-mini', input: 0.15, output: 0.6, cacheRead: 0.075 },
 ]
@@ -85,6 +88,9 @@ export function openSourcePrice(priceInput: number, priceOutput: number): Price 
   return { input: priceInput, output: priceOutput, cacheRead: priceInput, cacheWrite: priceInput }
 }
 
+/** Une recherche web faite par le modèle : 10 $ les 1 000, chez Anthropic comme chez OpenAI, en plus des jetons. */
+export const WEB_SEARCH_USD = 0.01
+
 /** Jetons d'un appel. `inputTokens` : entrée hors cache (lue ou écrite), comptée à part. */
 export interface TokenCounts {
   inputTokens: number
@@ -93,10 +99,10 @@ export interface TokenCounts {
   cacheWriteTokens: number
 }
 
-/** Coût estimé d'un appel en dollars (6 décimales) ; null sans prix connu. */
-export function costUsd(tokens: TokenCounts, price: Price | null): number | null {
+/** Coût estimé d'un appel en dollars (6 décimales), recherches web comprises ; null sans prix connu. */
+export function costUsd(tokens: TokenCounts, price: Price | null, webSearches = 0): number | null {
   if (!price) return null
   const usd = (tokens.inputTokens * price.input + tokens.outputTokens * price.output
-    + tokens.cacheReadTokens * price.cacheRead + tokens.cacheWriteTokens * price.cacheWrite) / 1_000_000
+    + tokens.cacheReadTokens * price.cacheRead + tokens.cacheWriteTokens * price.cacheWrite) / 1_000_000 + webSearches * WEB_SEARCH_USD
   return Math.round(usd * 1e6) / 1e6
 }

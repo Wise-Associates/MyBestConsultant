@@ -77,6 +77,7 @@ const PAGE_LABELS: [RegExp, string][] = [
   [/^\/recruiter\/parametres\/boites-ao\/boites$/, 'Boîtes AO'],
   [/^\/recruiter\/parametres\/boites-ao\/statistiques$/, 'Statistiques AO'],
   [/^\/recruiter\/parametres\/boites-ao\/[^/]+$/, 'Appel d’offres'],
+  [/^\/recruiter\/parametres\/boites-ao\/[^/]+\/client$/, 'Dossier client'],
   [/^\/recruiter\/marque-employeur$/, 'Marque employeur'],
   [/^\/recruiter\/interviews\/new$/, 'Nouvel entretien'],
   [/^\/recruiter\/interviews\/questions$/, 'Questions génériques'],

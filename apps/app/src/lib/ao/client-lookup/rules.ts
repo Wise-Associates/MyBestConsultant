@@ -27,10 +27,26 @@ export const AUTO_LOOKUP_DAYS = 90
 const text = (max: number) => z.string().max(max)
 const link = z.string().max(500).refine(v => v === '' || /^https:\/\/[^\s"'<>]+$/.test(v))
 
+/** Société liée au client chez Apollo (maison mère, filiale). */
+const RelativeSchema = z.object({ name: text(120), domain: text(255), country: text(60), employees: z.number().int().positive().nullable() })
+export type CompanyRelative = z.infer<typeof RelativeSchema>
+/** Filiales gardées ; `subsidiariesTotal` dit combien Apollo en connaît. */
+export const MAX_SUBSIDIARIES = 12
+
+const GroupSchema = z.object({
+  parent: RelativeSchema.nullable(),
+  /** Tête du groupe, seulement si elle n'est pas la maison mère. */
+  ultimateParent: RelativeSchema.nullable(),
+  subsidiaries: z.array(RelativeSchema).max(MAX_SUBSIDIARIES),
+  subsidiariesTotal: z.number().int().nonnegative(),
+})
+
 export const CompanySchema = z.object({
   id: text(40),
   name: text(200),
   domain: text(255),
+  /** Site par lequel la société a été demandée à Apollo (hasOtherSite) ; absent : fiche enregistrée avant ce contrôle. */
+  searchedDomain: text(255).optional(),
   website: link,
   linkedinUrl: link,
   industry: text(120),
@@ -40,6 +56,11 @@ export const CompanySchema = z.object({
   address: text(300),
   phone: text(40),
   foundedYear: z.number().int().nullable(),
+  // Dossier du client (ADR 0089). Facultatifs : les sociétés enregistrées avant ne les ont pas (service.ts les redemande).
+  about: text(600).optional(),
+  /** Évolution de l'effectif (0,05 : +5 %) ; null : inconnue d'Apollo. */
+  growth: z.object({ sixMonths: z.number().nullable(), oneYear: z.number().nullable(), twoYears: z.number().nullable() }).optional(),
+  group: GroupSchema.optional(),
 })
 export type ClientCompany = z.infer<typeof CompanySchema>
 
@@ -78,18 +99,6 @@ export const LookupSchema = z.object({
 })
 export type ClientLookup = z.infer<typeof LookupSchema>
 
-/** Réponse de /api/recruiter/ao/client/<offre>. */
-export interface ClientLookupResponse {
-  lookup?: ClientLookup
-  /** Aucune fiche : true, la page peut lancer la recherche d'elle-même ; false, seulement sur un clic. */
-  auto?: boolean
-  /** Une recherche de cette offre est déjà en cours (autre onglet, collègue) : relire dans quelques secondes. */
-  running?: boolean
-  /** Recherche fermée à ce recruteur (abonnement, adresse à vérifier…) : message à la place du bouton. */
-  denied?: string
-  error?: string
-}
-
 /** La recherche se lance-t-elle d'elle-même à l'ouverture ? Pas pour une offre écartée ni trop ancienne (crédits payés). */
 export function startsAlone(offer: { status: string; receivedAt: string }, now: Date): boolean {
   const received = Date.parse(offer.receivedAt)
@@ -98,12 +107,16 @@ export function startsAlone(offer: { status: string; receivedAt: string }, now: 
 
 /** Une fiche complète ne se refait pas avant ce délai : elle donnerait la même chose et prendrait une place du jour. */
 const REFRESH_AFTER_MS = 24 * 3_600_000
-/** « Rechercher à nouveau » : fiche de plus d'un jour, ou à laquelle il manque quelque chose. */
+/** Fiche qui mérite d'être refaite : plus d'un jour, ou il lui manque quelque chose. */
 export const canRefresh = (lookup: Pick<ClientLookup, 'at' | 'status' | 'notes'>, nowMs: number): boolean =>
   nowMs - Date.parse(lookup.at) > REFRESH_AFTER_MS || (lookup.status === 'found' && lookup.notes.length > 0)
   // Société introuvable : une nouvelle recherche ne coûte rien tant qu'Apollo ne trouve rien, et peut aboutir (recherche
   // mise en forme autrement par l'IA, fiche créée chez Apollo depuis).
   || lookup.status === 'not_found'
+
+/** Fiche à garder après une nouvelle recherche : une réponse plus pauvre de l'IA ne fait pas perdre une société déjà trouvée. */
+export const keepsPrevious = (before: Pick<ClientLookup, 'company'> | null, after: Pick<ClientLookup, 'company'>): boolean =>
+  !!before?.company && !after.company
 
 // ── Société : lecture d'Apollo et vérification ───────────────────
 
@@ -135,7 +148,30 @@ const apolloOrganizationSchema = z.object({
   phone: z.string().nullish(),
   primary_phone: z.object({ number: z.string().nullish() }).nullish().catch(null),
   founded_year: z.number().nullish(),
+  short_description: z.string().nullish().catch(null),
+  organization_headcount_six_month_growth: z.number().nullish().catch(null),
+  organization_headcount_twelve_month_growth: z.number().nullish().catch(null),
+  organization_headcount_twenty_four_month_growth: z.number().nullish().catch(null),
+  owned_by_organization: z.unknown().optional(),
+  ultimate_parent_organization: z.unknown().optional(),
+  suborganizations: z.array(z.unknown()).nullish().catch([]),
+  num_suborganizations: z.number().nullish().catch(null),
 })
+
+const count = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.round(n) : null)
+
+const apolloRelativeSchema = z.object({
+  name: z.string(), website_url: z.string().nullish().catch(null), country: z.string().nullish().catch(null),
+  estimated_num_employees: z.number().nullish().catch(null),
+})
+function toRelative(raw: unknown): CompanyRelative | null {
+  const parsed = apolloRelativeSchema.safeParse(raw)
+  const name = parsed.success ? cut(parsed.data.name, 120) : ''
+  if (!parsed.success || !name) return null
+  return { name, domain: cleanDomain(parsed.data.website_url), country: cut(parsed.data.country, 60), employees: count(parsed.data.estimated_num_employees) }
+}
+/** Au-delà de ×10, une donnée d'Apollo est une erreur (société confondue ou fusionnée), pas une croissance. */
+const growthRate = (n: number | null | undefined) => (typeof n === 'number' && Math.abs(n) <= 10 ? n : null)
 
 /** Société rendue par `organizations/enrich` ; null : aucune (ou fiche sans nom, inutilisable). */
 export function parseApolloCompany(json: unknown): ClientCompany | null {
@@ -144,7 +180,11 @@ export function parseApolloCompany(json: unknown): ClientCompany | null {
   const o = parsed.data.organization
   const name = cut(o.name, 200)
   if (!name) return null
-  const count = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.round(n) : null)
+  /** Jamais la société elle-même : Apollo la donne parfois comme tête de son propre groupe. */
+  const relative = (raw: unknown) => { const r = toRelative(raw); return r && r.name !== name ? r : null }
+  const parent = relative(o.owned_by_organization)
+  const ultimateParent = relative(o.ultimate_parent_organization)
+  const subsidiaries = (o.suborganizations ?? []).map(relative).filter(r => r !== null)
   return {
     id: o.id, name,
     domain: cleanDomain(o.primary_domain) || cleanDomain(o.website_url),
@@ -154,6 +194,17 @@ export function parseApolloCompany(json: unknown): ClientCompany | null {
     address: cut(o.raw_address, 300) || cut([o.city, o.country].filter(Boolean).join(', '), 300),
     phone: cut(o.primary_phone?.number || o.phone, 40).replace(/[^\d+().\s-]/g, ''),
     foundedYear: count(o.founded_year),
+    about: cut(o.short_description, 600),
+    growth: {
+      sixMonths: growthRate(o.organization_headcount_six_month_growth), oneYear: growthRate(o.organization_headcount_twelve_month_growth),
+      twoYears: growthRate(o.organization_headcount_twenty_four_month_growth),
+    },
+    group: {
+      parent: parent ?? ultimateParent,
+      ultimateParent: parent && ultimateParent && ultimateParent.name !== parent.name ? ultimateParent : null,
+      subsidiaries: subsidiaries.slice(0, MAX_SUBSIDIARIES),
+      subsidiariesTotal: Math.max(count(o.num_suborganizations) ?? 0, subsidiaries.length),
+    },
   }
 }
 
@@ -211,6 +262,37 @@ export function domainWarning(company: Pick<ClientCompany, 'name' | 'domain'> | 
   return foreign
     ? `Cet appel d’offres vient de ${foreign}, qui n’est pas le domaine connu de ${company.name} (${company.domain}). Vérifiez l’expéditeur avant de lui écrire ou d’envoyer un CV.`.slice(0, 400)
     : ''
+}
+
+// ── Site d'Apollo différent du site cherché ──────────────────────
+// Une fiche d'Apollo peut porter le nom du client et le site d'un autre organisme. Cas réel du 2026-12-28 : une
+// administration avec le site et les adresses d'un syndicat de ses agents ; leur écrire là révélerait une appartenance
+// syndicale (donnée sensible, RGPD art. 9). Le nom ne suffit donc pas : le site trouvé est comparé au site demandé.
+
+/** Même organisation d'après deux domaines : l'un sous l'autre, même nom sous une autre extension, ou deux sites de l'État (gouv.fr lui est réservé). */
+export function isSameSite(a: string, b: string): boolean {
+  const under = (x: string, y: string) => x === y || x.endsWith(`.${y}`)
+  const [labelA, labelB] = [a, b].map(domain => domainLabel(`x@${domain}`))
+  return under(a, b) || under(b, a) || (!!labelA && labelA === labelB) || [a, b].every(domain => domain.endsWith('.gouv.fr'))
+}
+
+type Sites = Pick<ClientCompany, 'domain' | 'searchedDomain'>
+export const hasOtherSite = ({ domain, searchedDomain }: Sites): boolean => !!domain && !!searchedDomain && !isSameSite(domain, searchedDomain)
+
+/** Site du client pour la suite (recherche web, personnes, expéditeur de l'AO) : celui d'Apollo, sauf s'il est d'un autre organisme. */
+export const siteOf = (company: Sites): string => (hasOtherSite(company) ? company.searchedDomain ?? '' : company.domain)
+
+/** À afficher au-dessus de la fiche ; '' : rien à signaler. */
+export const otherSiteWarning = (company: Sites & Pick<ClientCompany, 'name'>): string => (hasOtherSite(company)
+  ? `Apollo donne pour ${company.name} le site ${company.domain}, alors que le site cherché est ${company.searchedDomain}. Sa fiche mélange peut-être deux organismes : vérifiez la société et les contacts. Les adresses e-mail qui ne sont pas au nom du site cherché sont masquées.`
+  : '')
+
+/** `emailStatus` d'une adresse masquée : à ne pas confondre avec une adresse inconnue d'Apollo. */
+export const HIDDEN_EMAIL = 'other-site'
+/** Personne d'Apollo sans son adresse, si la fiche de la société est douteuse et que l'adresse n'est pas au site du client. */
+export function withoutForeignEmail<T extends Pick<ClientPerson, 'email' | 'emailStatus'>>(person: T, company: Sites | null): T {
+  const host = person.email.split('@')[1]?.toLowerCase()
+  return company && host && hasOtherSite(company) && !isSameSite(host, siteOf(company)) ? { ...person, email: '', emailStatus: HIDDEN_EMAIL } : person
 }
 
 // ── Contacts ─────────────────────────────────────────────────────

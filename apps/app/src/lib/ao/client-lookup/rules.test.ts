@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  AUTO_LOOKUP_DAYS, LookupSchema, canRefresh, cleanDomain, domainWarning, employeesQuery, formatRevenue, industryLabel, isExpectedCompany, isSamePerson, knownPersonOf, looksLikeKnown,
-  parseApolloCompany, peopleRequest, sameCompanyName, startsAlone, toClientPerson,
+  AUTO_LOOKUP_DAYS, CompanySchema, LookupSchema, canRefresh, cleanDomain, domainWarning, employeesQuery, formatRevenue, hasOtherSite, industryLabel, isExpectedCompany, isSamePerson, isSameSite, keepsPrevious, knownPersonOf, looksLikeKnown,
+  otherSiteWarning, parseApolloCompany, peopleRequest, sameCompanyName, siteOf, startsAlone, toClientPerson, withoutForeignEmail,
 } from './rules'
 
 // Personnes fictives.
@@ -20,7 +20,7 @@ describe('lancement automatique de la recherche', () => {
   })
 })
 
-describe('« Rechercher à nouveau »', () => {
+describe('fiche refaite', () => {
   const at = '2026-12-16T10:00:00Z'
   const after = (hours: number) => Date.parse(at) + hours * 3_600_000
   it('attend un jour pour une fiche complète, pas s’il y manque quelque chose', () => {
@@ -31,6 +31,11 @@ describe('« Rechercher à nouveau »', () => {
     assert.equal(canRefresh({ at, status: 'no_client', notes: ['x'] }, after(1)), false)
     // Société introuvable : rien n'est payé tant qu'Apollo ne trouve rien, la recherche peut être refaite tout de suite.
     assert.equal(canRefresh({ at, status: 'not_found', notes: [] }, after(1)), true)
+  })
+  it('ne perd pas une société déjà trouvée', () => {
+    const company = { id: 'o1' } as never
+    assert.equal(keepsPrevious({ company }, { company: null }), true)
+    for (const [before, after] of [[null, null], [{ company: null }, null], [{ company }, company], [{ company: null }, company]] as const) assert.equal(keepsPrevious(before, { company: after }), false)
   })
 })
 
@@ -46,6 +51,31 @@ describe('AO venu d’un autre domaine', () => {
   })
 })
 
+describe('site d’Apollo différent du site cherché', () => {
+  // Cas réel : la fiche au nom d'une administration portait le site et les adresses d'un syndicat de ses agents.
+  const wrong = { name: 'Agence Fictive', domain: 'syndicat-fictif.fr', searchedDomain: 'agence-fictive.fr' }
+  const right = { ...wrong, domain: 'agence-fictive.fr' }
+  it('reconnaît un même site : sous-domaine, autre extension, sites de l’État', () => {
+    for (const [a, b] of [['client-test.fr', 'mail.client-test.fr'], ['mail.client-test.fr', 'client-test.fr'], ['client-test.fr', 'client-test.com'], ['impots.gouv.fr', 'agence.finances.gouv.fr']]) assert.equal(isSameSite(a, b), true, a)
+    for (const [a, b] of [['syndicat-fictif.fr', 'agence-fictive.fr'], ['agence.syndicat.fr', 'agence.fr'], ['xclient-test.fr', 'client-test.fr'], ['agence.gouv.fr', 'agencegouv.fr']]) assert.equal(isSameSite(a, b), false, a)
+  })
+  it('avertit, et garde le site cherché pour la suite', () => {
+    assert.deepEqual([hasOtherSite(wrong), siteOf(wrong)], [true, 'agence-fictive.fr'])
+    assert.match(otherSiteWarning(wrong), /syndicat-fictif\.fr.*agence-fictive\.fr/)
+    // Même site, site inconnu d'Apollo, ou fiche enregistrée avant ce contrôle : rien à signaler.
+    for (const company of [right, { ...wrong, domain: '' }, { ...wrong, searchedDomain: undefined }]) assert.deepEqual([hasOtherSite(company), siteOf(company), otherSiteWarning(company)], [false, company.domain, ''])
+  })
+  it('masque les adresses d’un autre site, seulement pour une fiche douteuse', () => {
+    const person = (email: string) => ({ name: 'Léo Fictif', email, emailStatus: 'verified' })
+    for (const email of ['leo@syndicat-fictif.fr', 'leo@agence.syndicat.fr']) assert.deepEqual(withoutForeignEmail(person(email), wrong), { name: 'Léo Fictif', email: '', emailStatus: 'other-site' })
+    assert.equal(withoutForeignEmail(person('leo@mail.agence-fictive.fr'), wrong).email, 'leo@mail.agence-fictive.fr')
+    // Société reconnue sans doute : une adresse du groupe reste montrée.
+    assert.equal(withoutForeignEmail(person('leo@groupe-fictif.fr'), right).email, 'leo@groupe-fictif.fr')
+    assert.deepEqual(withoutForeignEmail(person(''), wrong), person(''))
+    assert.equal(withoutForeignEmail(person('leo@ailleurs.fr'), null).email, 'leo@ailleurs.fr')
+  })
+})
+
 describe('société d’Apollo', () => {
   it('lit la fiche, en https et sans valeur absurde', () => {
     const c = parseApolloCompany({ organization: {
@@ -55,7 +85,34 @@ describe('société d’Apollo', () => {
     assert.deepEqual(c, {
       id: 'o1', name: 'Client Test', domain: 'client-test.fr', website: 'https://www.client-test.fr', linkedinUrl: 'https://www.linkedin.com/company/client-test',
       industry: 'insurance', employees: 1200, revenueUsd: 450_000_000, address: '1 rue de l’Essai, Paris, France', phone: '+33 1 00 00 00 00', foundedYear: 1990,
+      about: '', growth: { sixMonths: null, oneYear: null, twoYears: null }, group: { parent: null, ultimateParent: null, subsidiaries: [], subsidiariesTotal: 0 },
     })
+  })
+
+  it('lit le groupe et l’évolution de l’effectif (dossier du client, ADR 0089)', () => {
+    const c = parseApolloCompany({ organization: {
+      id: 'o1', name: 'Client Test', short_description: 'Assureur\nfictif', organization_headcount_six_month_growth: 0.02, organization_headcount_twelve_month_growth: -0.1,
+      organization_headcount_twenty_four_month_growth: 250,
+      owned_by_organization: { id: 'p1', name: 'Mère Fictive', website_url: 'http://www.mere-fictive.fr' }, ultimate_parent_organization: { id: 'u1', name: 'Tête Fictive', website_url: null },
+      suborganizations: [{ id: 's1', name: 'Filiale Une', website_url: 'https://filiale-une.fr', country: 'France', estimated_num_employees: 40 }, { id: 's2' }, 'x'], num_suborganizations: 31,
+    } })
+    assert.equal(c?.about, 'Assureur fictif')
+    assert.deepEqual(c?.growth, { sixMonths: 0.02, oneYear: -0.1, twoYears: null })
+    assert.deepEqual(c?.group, {
+      parent: { name: 'Mère Fictive', domain: 'mere-fictive.fr', country: '', employees: null }, ultimateParent: { name: 'Tête Fictive', domain: '', country: '', employees: null },
+      subsidiaries: [{ name: 'Filiale Une', domain: 'filiale-une.fr', country: 'France', employees: 40 }], subsidiariesTotal: 31,
+    })
+  })
+
+  it('ne répète pas la maison mère comme tête du groupe, et relit une société enregistrée avant le dossier', () => {
+    const owner = { name: 'Mère Fictive' }
+    const group = (over: object) => parseApolloCompany({ organization: { id: 'o1', name: 'Client Test', ...over } })?.group
+    assert.deepEqual([group({ owned_by_organization: owner, ultimate_parent_organization: owner })?.parent?.name, group({ owned_by_organization: owner, ultimate_parent_organization: owner })?.ultimateParent], ['Mère Fictive', null])
+    assert.equal(group({ ultimate_parent_organization: owner })?.parent?.name, 'Mère Fictive')
+    assert.equal(group({ owned_by_organization: { name: 'Client Test' } })?.parent, null)
+    const { about, growth, group: tree, ...old } = parseApolloCompany({ organization: { id: 'o1', name: 'Client Test' } })!
+    assert.deepEqual([about, growth?.oneYear, tree?.subsidiariesTotal], ['', null, 0])
+    assert.equal(CompanySchema.safeParse(old).success, true)
   })
 
   it('accepte une fiche presque vide, refuse une réponse sans société', () => {

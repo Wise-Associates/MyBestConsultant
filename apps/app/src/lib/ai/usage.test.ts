@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { openSourcePrice } from './prices'
-import { claudeTokens, directCallRecord, openAiTokens, organisationOf, outcomeOf, promptTokens, usageLogLine, usageRecord, type AttemptFacts } from './usage'
+import { claudeTokens, directCallRecord, openAiResponsesTokens, openAiTokens, organisationOf, outcomeOf, promptTokens, usageLogLine, usageRecord, type AttemptFacts } from './usage'
 
 const facts = (over: Partial<AttemptFacts> = {}): AttemptFacts => ({
   provider: 'claude', model: 'claude-sonnet-5-5', attempt: 0, durationMs: 1234.4, truncated: false, outcome: 'ok',
@@ -22,6 +22,12 @@ describe('journal de consommation de l’IA', () => {
     assert.deepEqual(openAiTokens({ prompt_tokens: 10, completion_tokens: 2 }), { inputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 })
     assert.equal(openAiTokens({}), null)
     assert.equal(promptTokens({ inputTokens: 1, outputTokens: 9, cacheReadTokens: 2, cacheWriteTokens: 3 }), 6)
+  })
+
+  it('lit les jetons de l’API Responses d’OpenAI (recherche web)', () => {
+    assert.deepEqual(openAiResponsesTokens({ input_tokens: 1000, input_tokens_details: { cached_tokens: 600 }, output_tokens: 50 }),
+      { inputTokens: 400, outputTokens: 50, cacheReadTokens: 600, cacheWriteTokens: 0 })
+    assert.equal(openAiResponsesTokens({ prompt_tokens: 10 }), null)
   })
 
   it('note la nature d’un échec, jamais son message', () => {

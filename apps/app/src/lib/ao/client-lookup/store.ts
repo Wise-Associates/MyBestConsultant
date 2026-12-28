@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { revealCutoff } from '@/lib/mbc-search/reveals'
+import { dossierDocumentId } from '../client-dossier/document-id'
+import { ResearchSchema, StoredDossierSchema, type CompanyResearch, type StoredDossier } from '../client-dossier/rules'
 import type { Dated } from './engine'
 import { CompanySchema, LookupSchema, PersonSchema, type ClientCompany, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
 
@@ -18,10 +20,10 @@ const codeOf = (err: unknown) => (err as { code?: number }).code
 /** Document absent ; une collection absente (404 aussi) est une panne : prise pour « aucune fiche », chaque ouverture paierait de nouveau. */
 const isMissingDocument = (err: unknown) => (err as { type?: string }).type === 'document_not_found'
 
-type Kind = 'lookup' | 'company' | 'person'
+type Kind = 'lookup' | 'company' | 'person' | 'research' | 'dossier'
 
-/** Identifiant d'une société ou d'une personne : organisation + ce qui la désigne (36 caractères). */
-const cacheId = (kind: 'company' | 'person', tenantId: string, key: string) =>
+/** Identifiant d'une société, de sa recherche web ou d'une personne : organisation + ce qui la désigne (36 caractères). */
+const cacheId = (kind: 'company' | 'person' | 'research', tenantId: string, key: string) =>
   kind[0] + createHash('sha256').update(`${tenantId}\n${kind}\n${key}`).digest('hex').slice(0, 35)
 
 async function read<T>(id: string, tenantId: string, kind: Kind, schema: z.ZodType<T>, now: Date): Promise<Dated<T> | null> {
@@ -53,13 +55,26 @@ async function write(id: string, tenantId: string, kind: Kind, value: unknown, f
   }
 }
 
+export const datedLookup = (tenantId: string, offerId: string, now: Date) => read(offerId, tenantId, 'lookup', LookupSchema, now)
 export const storedLookup = async (tenantId: string, offerId: string, now: Date): Promise<ClientLookup | null> =>
-  (await read(offerId, tenantId, 'lookup', LookupSchema, now))?.value ?? null
+  (await datedLookup(tenantId, offerId, now))?.value ?? null
 /** `keptSince` : date de la plus ancienne donnée de la fiche, pour qu'aucune ne soit gardée plus de 90 jours. */
 export const saveLookup = (tenantId: string, offerId: string, lookup: ClientLookup, keptSince: Date) => write(offerId, tenantId, 'lookup', lookup, keptSince)
-export async function deleteLookup(offerId: string): Promise<void> {
-  await createAdminClient().databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, offerId).catch(err => { if (!isMissingDocument(err)) throw err })
+const remove = (id: string) =>
+  createAdminClient().databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, id).then(() => {}, err => { if (!isMissingDocument(err)) throw err })
+/** Fiche simple et dossier d'une offre supprimée. */
+export const deleteLookup = async (offerId: string): Promise<void> => {
+  await Promise.all([remove(offerId), remove(dossierDocumentId(offerId))])
 }
+
+// Dossier complet (ADR 0089) : ce qui est propre à l'offre, et la recherche web sur chaque société, partagée par ses AO.
+export const storedDossier = (tenantId: string, offerId: string, now: Date) => read(dossierDocumentId(offerId), tenantId, 'dossier', StoredDossierSchema, now)
+export const saveDossier = (tenantId: string, offerId: string, dossier: StoredDossier, keptSince: Date) =>
+  write(dossierDocumentId(offerId), tenantId, 'dossier', dossier, keptSince)
+export const storedResearch = (tenantId: string, query: { domain: string; name: string }, now: Date) =>
+  read(cacheId('research', tenantId, companyKey(query)), tenantId, 'research', ResearchSchema, now)
+export const saveResearch = (tenantId: string, query: { domain: string; name: string }, research: CompanyResearch, now: Date) =>
+  write(cacheId('research', tenantId, companyKey(query)), tenantId, 'research', research, now)
 
 const companyKey = (q: { domain: string; name: string }) => q.domain || `nom:${q.name.trim().toLowerCase()}`
 export const storedCompany = (tenantId: string, query: { domain: string; name: string }, now: Date) =>

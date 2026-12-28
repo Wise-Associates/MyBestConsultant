@@ -22,6 +22,13 @@ describe("coût estimé d'un appel d'IA", () => {
     assert.equal(builtinPrice('claude', 'claude-opus-5-5-preview', 10), null)
   })
 
+  it('ajoute les recherches web, facturées à l’unité en plus des jetons', () => {
+    const price = builtinPrice('claude', 'claude-sonnet-5-6', 1000)
+    assert.equal(costUsd(tokens(100_000, 2000), price, 5), 0.27)
+    assert.equal(costUsd(tokens(100_000, 2000), builtinPrice('gpt4o', 'gpt-6.2-sol', 1000), 5), 0.27)
+    assert.equal(costUsd(tokens(1, 1), null, 5), null)
+  })
+
   it('applique le palier de Claude Haiku 5.5 au-delà de 100 000 jetons d’entrée', () => {
     assert.equal(builtinPrice('claude', 'claude-haiku-5-5', 100_000)?.input, 0.1)
     assert.equal(builtinPrice('claude', 'claude-haiku-5-5', 100_001)?.input, 0.5)
