@@ -14,8 +14,9 @@ import {
 import { criteriaFingerprint, type OfferCriteriaSet } from '@/lib/offer-criteria'
 import { criteriaEvidence, scaleEvidence, type ScoreEvidence } from '@/lib/cv-evidence'
 import { loadOfferCriteria } from '@/lib/offer-criteria-store'
-import { PREFILTER_KEEP, offerLocation, prefilterPool } from '@/lib/search/prefilter'
+import { PREFILTER_KEEP, offerLocation, prefilterPool, recentTarget } from '@/lib/search/prefilter'
 import type { FilterResult } from '@/lib/search/offer-filter'
+import { matchingOfferIds, rankCvsForOffer, rankedFirst, rankingNotice } from '@/lib/matching-api'
 import { SCORING_AI } from '@/lib/ai/models'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
@@ -139,8 +140,6 @@ export interface CandidateMatch {
   evidence: ScoreEvidence
 }
 
-/** Candidats notés par passage, les plus récents d'abord (« Rafraîchir » du Matching IA passe ensuite aux suivants). */
-const MAX_CANDIDATES = 30
 /** Appels d'IA simultanés d'un passage, un par candidat : tous à la fois dépasseraient les limites de débit. */
 const SCORING_CONCURRENCY = 5
 /** Borne du texte d'un CV noté : définie avec les règles de la notation (match-scoring.ts). */
@@ -149,8 +148,9 @@ export { CV_CHARS_FOR_SCORING }
 /**
  * `considered` : candidats encore à noter que le passage a pris en charge, notés, en échec ou au CV illisible ; une note
  * enregistrée d'un candidat absent de cette liste n'est plus à garder (runPoolMatching, pool-matching.ts).
+ * `notice` : pourquoi le moteur de matching n'a pas choisi les CV (rankingNotice, ADR 0087).
  */
-export type MatchResult = { matches: CandidateMatch[]; scanned: number; considered?: string[]; error?: string }
+export type MatchResult = { matches: CandidateMatch[]; scanned: number; considered?: string[]; error?: string; notice?: string }
 
 /**
  * `exclude` : candidats à ne pas noter en plus de ceux qui ont déjà postulé (déjà notés, mode 'new') ; `only` : les
@@ -171,6 +171,7 @@ export async function matchCandidatesForJob(jobId: string, { exclude: alsoExclud
         sourceContext: await aoSourceContext(job),
         criteria: await loadOfferCriteria(jobId),
         tenantId: tenantId ?? organisationOf(String(job.tenantId ?? '')),
+        matchingIds: matchingOfferIds(jobId),
       },
       exclude,
       only,
@@ -207,6 +208,9 @@ export interface OfferForMatching {
    */
   tenantId?: string
 }
+
+/** Offre dont les CV à noter sont à choisir. `matchingIds` : ses identifiants dans le moteur de matching (ADR 0087), offre publiée ou AO. */
+export type OfferToSource = OfferForMatching & { matchingIds: string[] }
 
 const CANDIDATE_FIELDS = ['$id', 'firstName', 'lastName', 'email', 'cvFileId', 'optedOutOfOutreach']
 const isScorable = (d: Models.Document, exclude: Set<string>) => !!d.cvFileId && !d.optedOutOfOutreach && !exclude.has(d.$id)
@@ -420,7 +424,7 @@ export function matchingScorer(offer: OfferForMatching, options: { useCache?: bo
  * le code calcule le score (match-scoring.ts). Un CV non noté (IA indisponible, réponse illisible) est compté dans `error`.
  */
 export async function matchCandidatesForOffer(
-  offer: OfferForMatching, excludeCandidateIds: Set<string> = new Set(), only?: string[],
+  offer: OfferToSource, excludeCandidateIds: Set<string> = new Set(), only?: string[],
 ): Promise<MatchResult> {
   try {
     const scoreCv = matchingScorer(offer)
@@ -455,6 +459,7 @@ export async function matchCandidatesForOffer(
     const considered: string[] = []
     // Résultat du filtre des critères (ADR 0061 phase 2) : null sans préfiltre, ou pour une liste imposée (`only`).
     let filtered: FilterResult | null = null
+    let notice: string | undefined
     let failed = 0
     let scanned = 0
     const scoreBatch = async (batch: Models.Document[]) => {
@@ -472,16 +477,22 @@ export async function matchCandidatesForOffer(
       // ADR 0044 phase 2 : les CV de toute la base les plus proches de l'offre (index de recherche), revérifiés dans
       // Appwrite (CV, désinscription, exclusions) ; null sans préfiltre (non configuré ou en panne) : comme avant.
       // ADR 0061 phase 2 : puis filtrés sur les critères de l'offre (★ requis, assouplis pas à pas, offer-filter.ts).
-      filtered = await prefilterPool(
-        { title: offer.title, skills: offer.skills, location: offerLocation(offer.details) }, excludeCandidateIds, offer.criteria)
-      if (filtered?.ids.length) await scoreBatch(await scorableCandidates(filtered.ids, excludeCandidateIds))
+      // ADR 0087 : les choix du moteur de matching passent d'abord, ceux du filtre prennent les places restantes.
+      const [ranking, filter] = await Promise.all([
+        rankCvsForOffer(offer.matchingIds),
+        prefilterPool({ title: offer.title, skills: offer.skills, location: offerLocation(offer.details) }, excludeCandidateIds, offer.criteria),
+      ])
+      filtered = filter
+      notice = rankingNotice(ranking)
+      const chosen = rankedFirst(ranking, filter?.ids ?? [])
+      if (chosen.length) await scoreBatch((await scorableCandidates(chosen, excludeCandidateIds)).slice(0, PREFILTER_KEEP))
       // Les plus récents ne complètent que sans préfiltre (non configuré, en panne) ou quand l'index ne connaît aucun CV
       // pour l'offre (index vide, CV pas encore classés) : sinon le filtre a choisi les seuls CV qui valent un appel
       // d'IA (« un minimum de candidats à noter », demande du 2026-11-24) — en ajouter d'autres paierait des CV qu'il a
       // écartés ; un CV illisible parmi eux n'est pas remplacé. Pour les plus récents, un CV illisible (PDF scanné…) ne
       // compte pas : le passage continue avec les suivants, sinon les mêmes CV illisibles bloqueraient la notation des
       // nouveaux candidats à chaque clic. 3 tours au plus.
-      const target = !filtered ? MAX_CANDIDATES : filtered.indexed ? 0 : PREFILTER_KEEP
+      const target = recentTarget(filter, ranking.status === 'ranked')
       const tried = new Set([...excludeCandidateIds, ...considered])
       for (let round = 0; round < 3 && scanned < target; round++) {
         const batch = await candidatesToScore(tried, target - scanned)
@@ -496,14 +507,14 @@ export async function matchCandidatesForOffer(
         : filtered && filtered.found > 0 && filtered.excluded === filtered.found
           ? 'Aucun candidat de la base n’a les technologies requises (★) de l’offre.'
           : excludeCandidateIds.size > 0 ? 'Aucun nouveau candidat avec CV à noter' : 'Aucun candidat avec CV dans la base pour le moment'
-      return { matches, scanned, considered, error }
+      return { matches, scanned, considered, error, notice }
     }
 
     matches.sort((a, b) => b.score - a.score)
     if (matches.length === 0) {
-      return { matches, scanned, considered, error: failed > 0 ? 'Notation impossible : IA indisponible ou réponses illisibles. Réessayez dans quelques minutes.' : 'Aucun CV lisible parmi les candidats' }
+      return { matches, scanned, considered, notice, error: failed > 0 ? 'Notation impossible : IA indisponible ou réponses illisibles. Réessayez dans quelques minutes.' : 'Aucun CV lisible parmi les candidats' }
     }
-    return { matches, scanned, considered, error: failed > 0 ? `${failed} CV non noté${failed > 1 ? 's' : ''} (IA indisponible ou réponse illisible) : relancez la notation.` : undefined }
+    return { matches, scanned, considered, notice, error: failed > 0 ? `${failed} CV non noté${failed > 1 ? 's' : ''} (IA indisponible ou réponse illisible) : relancez la notation.` : undefined }
   } catch (e) {
     return { matches: [], scanned: 0, error: e instanceof Error ? e.message : 'Erreur inconnue' }
   }

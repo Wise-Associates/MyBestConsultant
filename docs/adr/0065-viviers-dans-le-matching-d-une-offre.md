@@ -2,6 +2,7 @@
 
 - Statut : accepté
 - Date : 2026-12-02
+- Complété par : [0087](0087-moteur-de-matching-choix-des-cv.md) (CV choisis d'abord par le moteur de matching)
 - Note : les numéros 0062 à 0064 sont pris par des changements pas encore fusionnés (dont le journal de consommation
   de l'IA, renuméroté 0070 le 2026-12-09) ; 0057 et 0058 sont déjà doublés.
 

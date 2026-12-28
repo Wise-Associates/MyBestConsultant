@@ -513,19 +513,21 @@ export async function aoOfferSourcingOf(
         ? await Promise.all([
           runPoolMatching(offer.jobId, undefined, 'all', tenantId),
           scoreViviersForJob(offer.jobId, { tenantId, takeSlot: () => takeVivierMatchingSlot(tenantId, null) })
-            .then(r => vivierPassReport(r).problem, err => {
+            .then(r => ({ problem: vivierPassReport(r).problem, notice: r.notice }), err => {
               console.error('AO: viviers non notés pour le sourcing', offer.jobId, errorOf(err))
-              return 'Les CV des viviers n’ont pas pu être notés pour le moment.'
+              return { problem: 'Les CV des viviers n’ont pas pu être notés pour le moment.', notice: undefined }
             }),
         ])
-        : [null, '']
-      if (run?.error && run.matched === 0) return { error: [run.error, viviers].filter(Boolean).join(' ') }
+        : [null, null]
+      const notice = run?.notice ?? viviers?.notice
+      if (run?.error && run.matched === 0) return { error: [run.error, viviers?.problem].filter(Boolean).join(' '), notice }
       const { matches, poolComputedAt } = await getJobMatches(offer.jobId, tenantId)
       const kept = bestMatches(matches).map(m => ({ id: `${m.source}:${m.id}`, name: m.name, score: m.score, reason: m.reason, origin: m.source }))
-      return { candidates: kept, computedAt: poolComputedAt, error: [run?.error, viviers].filter(Boolean).join(' ') || undefined }
+      return { candidates: kept, computedAt: poolComputedAt, error: [run?.error, viviers?.problem].filter(Boolean).join(' ') || undefined, notice }
     }
 
     let record = recompute ? null : await getAoOfferSourcing(offer.$id)
+    let notice: string | undefined
     if (!record && !recompute) return { computedAt: null }
     if (!record) {
       const refused = await beforeAi?.()
@@ -543,8 +545,10 @@ export async function aoOfferSourcingOf(
         // Critères enregistrés pour cet AO (ADR 0061) : les mêmes que ceux de l'offre une fois publiée.
         criteria: await getAoOfferCriteria(offer.$id),
         tenantId,
+        matchingIds: [offer.$id],
       })
-      if (result.error) return { error: result.error, scanned: result.scanned }
+      notice = result.notice
+      if (result.error) return { error: result.error, scanned: result.scanned, notice }
       record = {
         at: new Date().toISOString(),
         scanned: result.scanned,
@@ -556,7 +560,7 @@ export async function aoOfferSourcingOf(
     const kept = record.candidates
       .filter(c => names.has(c.candidateId))
       .map(c => ({ id: `pool:${c.candidateId}`, name: names.get(c.candidateId) ?? '', score: c.score, reason: c.reason, origin: 'pool' as const }))
-    return { candidates: kept, computedAt: record.at, scanned: record.scanned }
+    return { candidates: kept, computedAt: record.at, scanned: record.scanned, notice }
   } catch (err) {
     return { error: `Sourcing impossible : ${errorOf(err)}` }
   }

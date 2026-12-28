@@ -4,6 +4,7 @@ import type { SearchableCandidate } from '@mbc/core/cvtheque-search'
 import { covers, preScore } from '@/lib/search/cv-search'
 import { scoreBreakdown } from '@/lib/score-breakdown'
 import type { MatchHighlights } from '@/lib/recruiter-alerts'
+import { rankedFirst, type Ranking } from '@/lib/matching-api'
 
 // Correspondances IA des nouveaux candidats (ADR 0047, phase 2 de la demande du PO du 2026-11-18) : au premier CV d'un
 // candidat, son profil est comparé à toutes les offres actives ; une offre notée AUTO_MATCH_MIN_SCORE ou plus l'y
@@ -32,6 +33,12 @@ export const AUTO_MATCH_MAX_ATTEMPTS = 3
 export const AUTO_MATCH_LEASE_MS = 15 * 60_000
 /** Un candidat non analysé dans ce délai (quota plein plusieurs jours, pannes) est abandonné. */
 export const AUTO_MATCH_WINDOW_MS = 72 * 3_600_000
+/**
+ * Attente du moteur de matching (ADR 0087), depuis la mise en file : il ne connaît un nouveau CV qu'après sa
+ * classification et sa synchronisation (toutes les 15 minutes). Ensuite, les offres sont choisies sans lui : certains CV
+ * n'y entrent jamais (doublon, CV sans nom ou classé par les règles).
+ */
+export const AUTO_MATCH_ENGINE_WAIT_MS = 3_600_000
 
 /** Offre telle que le préfiltre la lit. */
 export interface OfferForPrefilter {
@@ -64,6 +71,24 @@ export function pickOffersForCandidate<T extends OfferForPrefilter>(candidate: S
     .sort((a, b) => b.score - a.score)
     .slice(0, AUTO_MATCH_MAX_OFFERS)
     .map(o => o.offer)
+}
+
+/** Le moteur de matching ne peut pas encore choisir les offres de ce candidat, mis en file à `createdAt` : la tâche l'attend. */
+export function waitsForEngine(ranking: Ranking, createdAt: string, now: Date): boolean {
+  if (ranking.status !== 'unknown' && ranking.status !== 'unavailable') return false
+  return now.getTime() - new Date(createdAt).getTime() < AUTO_MATCH_ENGINE_WAIT_MS
+}
+
+/**
+ * Offres à faire noter par l'IA pour ce candidat (AUTO_MATCH_MAX_OFFERS au plus) : les choix du moteur de matching, qui lit
+ * le CV et l'offre en entier, puis ceux du préfiltre par mots (pickOffersForCandidate) pour les places restantes.
+ * `offers` : offres actives lues dans Appwrite ; une offre du moteur qui n'en est plus une est écartée.
+ */
+export function offersToScore<T extends OfferForPrefilter>(ranking: Ranking, candidate: SearchableCandidate, offers: T[], exclude: Set<string>): T[] {
+  const open = new Map(offers.filter(o => !exclude.has(o.$id)).map(o => [o.$id, o]))
+  return rankedFirst(ranking, pickOffersForCandidate(candidate, offers, exclude).map(o => o.$id))
+    .flatMap(id => open.get(id) ?? [])
+    .slice(0, AUTO_MATCH_MAX_OFFERS)
 }
 
 // ── Tâche persistante d'un candidat (document de AO_STATE) ───────────────────────────────────────────────────────

@@ -121,6 +121,7 @@ export function SourcingDashboard({ jobs }: { jobs: SourcingJob[] }) {
   const [jobId, setJobId] = useState('')
   const [matches, setMatches] = useState<RankedCandidate[] | null>(null)
   const [scanned, setScanned] = useState(0)
+  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
   const [contacting, setContacting] = useState<RankedCandidate | null>(null)
@@ -129,9 +130,11 @@ export function SourcingDashboard({ jobs }: { jobs: SourcingJob[] }) {
   function analyze() {
     if (!jobId) return
     setError('')
+    setNotice('')
     setMatches(null)
     startTransition(async () => {
       const res = await findMatchingCandidates(jobId)
+      setNotice(res.notice ?? '')
       if (res.error) { setError(res.error); return }
       setMatches(res.matches)
       setScanned(res.scanned)
@@ -171,6 +174,8 @@ export function SourcingDashboard({ jobs }: { jobs: SourcingJob[] }) {
           <p className="text-sm" style={{ color: '#f87171' }}>{error}</p>
         </div>
       )}
+
+      {notice && <p className="text-xs" style={{ color: 'rgba(255,255,255,0.6)' }}>{notice}</p>}
 
       {matches && (
         <div className="space-y-3">

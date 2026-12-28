@@ -13,6 +13,8 @@ import { profileQueries, searchProfileOf, selectHits, type FilterResult } from '
  * l'utilisateur du 2026-11-24 ; 15 avant).
  */
 export const PREFILTER_KEEP = 10
+/** Candidats notés par passage, les plus récents d'abord, quand rien ne choisit les CV (« Rafraîchir » passe ensuite aux suivants). */
+export const MAX_CANDIDATES = 30
 /** Identifiants exclus envoyés à Meilisearch au plus ; au-delà, ils sont écartés après coup (scorableCandidates). */
 const MAX_EXCLUDED_IN_FILTER = 1000
 
@@ -40,6 +42,16 @@ export async function prefilterPool(offer: OfferForSearch, exclude: Set<string>,
     console.error('[recherche] préfiltre indisponible : candidats les plus récents', err instanceof Error ? err.message : err)
     return null
   }
+}
+
+/**
+ * Candidats qu'un passage doit atteindre en complétant par les plus récents ; 0 : l'index a choisi, personne d'autre n'est
+ * ajouté. Le moteur de matching (`ranked` : il a répondu, ADR 0087) ne dispense jamais de compléter : son classement mêle les
+ * viviers et des candidats déjà notés, et peut ne donner personne de la base à noter.
+ */
+export function recentTarget(filter: Pick<FilterResult, 'indexed'> | null, ranked: boolean): number {
+  if (filter?.indexed) return 0
+  return filter || ranked ? PREFILTER_KEEP : MAX_CANDIDATES
 }
 
 /** Viviers lus par le préfiltre d'une offre : ceux de tous les recruteurs de l'organisation (viviers partagés, ADR 0066). */

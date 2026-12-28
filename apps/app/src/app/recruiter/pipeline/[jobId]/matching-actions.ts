@@ -77,7 +77,7 @@ export async function runApplicationMatchingAction(jobId: string, applicationId:
 
 // Population 1 (platform candidate pool) on demand : « Rafraîchir » du Matching IA appelle 'all' (refait les scores
 // déjà calculés) puis 'new' (note seulement les candidats pas encore notés pour l'offre), une requête chacun.
-export async function refreshPoolMatchingAction(jobId: string, mode: unknown = 'new'): Promise<{ matched?: number; error?: string }> {
+export async function refreshPoolMatchingAction(jobId: string, mode: unknown = 'new'): Promise<{ matched?: number; error?: string; notice?: string }> {
   const { tenantId } = await requireJobAccess(jobId)
   if (mode !== 'new' && mode !== 'all') return { error: 'Demande invalide.' }
   const result = await runPoolMatching(jobId, undefined, mode, tenantId)
@@ -89,10 +89,10 @@ export async function refreshPoolMatchingAction(jobId: string, mode: unknown = '
  * Viviers de l'organisation dans « Rafraîchir » (ADR 0065, 0066), troisième requête après les deux de la base candidats
  * (chacune dans les 300 s de la page) : CV du vivier de l'offre restés sans score, puis des viviers généraux les plus
  * proches de l'offre (index de recherche), VIVIER_PASS_MAX au plus. Offre ouverte par le recruteur (requireJobAccess) ;
- * adresse e-mail vérifiée et une place du quota des comparaisons du vivier par CV noté. `done` / `error` : compte rendu
- * affiché par la page.
+ * adresse e-mail vérifiée et une place du quota des comparaisons du vivier par CV noté. `done` / `error` / `notice` :
+ * compte rendu affiché par la page.
  */
-export async function refreshVivierMatchingAction(jobId: string): Promise<{ scored?: number; done?: string; error?: string }> {
+export async function refreshVivierMatchingAction(jobId: string): Promise<{ scored?: number; done?: string; error?: string; notice?: string }> {
   const access = await requireJobAccess(jobId)
   if (!access.emailVerified) return { error: vivierPassReport({ scored: 0, matching: 0, failed: 0, refused: { kind: 'unverified' } }).problem }
   try {
@@ -102,7 +102,7 @@ export async function refreshVivierMatchingAction(jobId: string): Promise<{ scor
     })
     if (result.scored > 0) revalidatePath(`/recruiter/pipeline/${jobId}/matching`)
     const { done, problem } = vivierPassReport(result)
-    return { scored: result.scored, done: done || undefined, error: problem || undefined }
+    return { scored: result.scored, done: done || undefined, error: problem || undefined, notice: result.notice }
   } catch (err) {
     console.error('[matching] viviers non notés (« Rafraîchir »)', jobId, err instanceof Error ? err.message : err)
     return { error: 'Les CV des viviers n’ont pas pu être notés pour le moment : réessayez dans quelques minutes.' }

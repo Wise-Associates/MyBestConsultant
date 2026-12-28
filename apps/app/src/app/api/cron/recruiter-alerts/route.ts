@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isAuthorizedCronRequest } from '@/lib/cron-auth'
 import { isSavedSearchesConfigured, runSavedSearchSweep } from '@/lib/saved-searches-store'
 import { isAutoMatchingEnabled, sweepAutoMatching } from '@/lib/ai-matches-store'
+import { MATCHING_API_TIMEOUT_MS, ranksOffers } from '@/lib/matching-api'
 
 // Rattrapages des alertes, toutes les 10 minutes sur le VPS (deploy/crontab) :
 // - recherches enregistrées (ADR 0046) : e-mails en échec renvoyés, puis candidats modifiés depuis 6 h comparés de nouveau
@@ -34,7 +35,8 @@ export async function GET(req: NextRequest) {
   }
   if (autoMatchOn) {
     try {
-      result.autoMatching = await sweepAutoMatching(now, AUTO_MATCH_BUDGET_MS)
+      // Une analyse attend d'abord le moteur de matching quand il est réglé (ADR 0087) : ce délai est retiré du temps laissé.
+      result.autoMatching = await sweepAutoMatching(now, AUTO_MATCH_BUDGET_MS - (ranksOffers(process.env) ? MATCHING_API_TIMEOUT_MS : 0))
     } catch (err) {
       failed = true
       console.error('[correspondances IA] rattrapage en échec', err instanceof Error ? err.message : String(err))

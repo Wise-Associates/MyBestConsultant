@@ -103,6 +103,8 @@ export interface SourcingResult {
   /** CV analysés (offre non publiée). */
   scanned?: number
   error?: string
+  /** Pourquoi le moteur de matching n'a pas choisi les CV de ce calcul (rankingNotice, ADR 0087). */
+  notice?: string
 }
 
 /** Commentaire tel qu'affiché : `mine` permet de proposer la suppression à son auteur seulement. */
