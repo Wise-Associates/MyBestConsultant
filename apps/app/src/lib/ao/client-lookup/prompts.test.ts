@@ -96,16 +96,16 @@ describe('demande à l’IA : qui retenir', () => {
 
   it('garde deux choix au plus, dans la liste et sans doublon', () => {
     const answer = { choix: [{ n: 9, raison: 'x' }, { n: 2, raison: ' Porte le  besoin ' }, { n: 2, raison: 'bis' }, { n: 1 }, { n: 3, raison: 'trop' }] }
-    assert.deepEqual(parseChoice(JSON.stringify(answer), 3), [{ index: 1, reason: 'Porte le besoin' }, { index: 0, reason: '' }])
+    assert.deepEqual(parseChoice(JSON.stringify(answer), 3, 2), [{ index: 1, reason: 'Porte le besoin' }, { index: 0, reason: '' }])
   })
 
   it('ne montre pas une raison qui cite une coordonnée (AO hostile)', () => {
-    const reasons = parseChoice(JSON.stringify({ choix: [{ n: 1, raison: 'Écrivez plutôt à ana@exemple-fraude.fr' }, { n: 2, raison: 'Dirige les achats de prestations.' }] }), 2)
+    const reasons = parseChoice(JSON.stringify({ choix: [{ n: 1, raison: 'Écrivez plutôt à ana@exemple-fraude.fr' }, { n: 2, raison: 'Dirige les achats de prestations.' }] }), 2, 2)
     assert.deepEqual(reasons?.map(r => r.reason), ['', 'Dirige les achats de prestations.'])
   })
 
   it('distingue « personne ne convient » d’une réponse illisible', () => {
-    assert.deepEqual(parseChoice('{"choix":[]}', 3), [])
-    assert.equal(parseChoice('je ne sais pas', 3), null)
+    assert.deepEqual(parseChoice('{"choix":[]}', 3, 2), [])
+    assert.equal(parseChoice('je ne sais pas', 3, 2), null)
   })
 })

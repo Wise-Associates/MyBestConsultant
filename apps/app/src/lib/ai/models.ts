@@ -31,6 +31,12 @@ export function requestedModel(provider: string, primary: string, opts: { model?
   return opts.providerModels?.[provider] ?? (provider === primary ? opts.model : undefined)
 }
 
+/**
+ * Dossier du client d'un AO (ADR 0089) : modèles qui cherchent eux-mêmes sur le web. Hors Config IA : la recherche web de
+ * chaque fournisseur a son API propre, que les autres modèles n'ont pas. Claude d'abord, GPT s'il échoue.
+ */
+export const WEB_RESEARCH_MODELS = { claude: 'claude-sonnet-5-6', gpt4o: 'gpt-6.2-sol' } as const
+
 /** `moduleDefault` : modèle du module quand Config IA n'en choisit aucun (affiché par l'écran admin, comme pickPrimary). */
 export const AI_MODULES: { id: AIModule; label: string; description: string; moduleDefault?: string }[] = [
   { id: 'interview', label: 'Entretiens IA', description: 'Questions, relances et analyse des entretiens' },

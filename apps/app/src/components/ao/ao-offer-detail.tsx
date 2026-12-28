@@ -18,7 +18,6 @@ import { addSkill, linkedInPostOf, removeSkill, splitSkills, type SocialPreview 
 import { SOCIAL_CONTEXT_MAX, type SocialEdits } from '@/lib/social-content'
 import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import { startNavigationProgress } from '@mbc/ui/shared/navigation-progress'
-import { AoClientProfile } from './ao-client-profile'
 import { AoDescription } from './ao-description'
 import { AoOfferEssentials, AoOfferStepper } from './ao-offer-stepper'
 import { ClientEmailLink, type ClientEmailProposal, type ClientEmailSetup } from './client-email'
@@ -34,7 +33,7 @@ import {
 interface Props {
   row: AoOfferRow
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
-  paths: Pick<AoDashboardPaths, 'originalApi' | 'clientApi' | 'jobs'>
+  paths: Pick<AoDashboardPaths, 'originalApi' | 'jobs'>
   /** E-mail au client rédigé par l'IA et envoyé depuis MBC (client-email.tsx) ; absent : adresses en liens « mailto: ». */
   clientEmail?: ClientEmailSetup
   /** Sous le formulaire de publication : ce que la publication déclenche dans cet espace. */
@@ -61,6 +60,8 @@ interface Props {
   /** Offre suivante de la liste filtrée (« Plus tard », fin du parcours), sinon la liste. */
   nextHref: string | null
   listHref: string
+  /** Dossier complet du client (ADR 0089) ; absent : fonction non ouverte à l'organisation, ou espace admin. */
+  dossierHref?: string
   /** Bloc propre à l'espace, à l'étape 2 (recruteur affecté, côté recruteur). */
   assignment?: ReactNode
   /** Rubrique 1 : présentation de la société qui recrute ; null si elle n'a pas pu être lue. */
@@ -90,7 +91,7 @@ function isTyping(target: EventTarget | null): boolean {
  * (ADR 0083, règles : src/lib/ao/offer-steps.ts) : lire l'AO, décider, rédiger la version à publier, la vérifier, la
  * publier et suivre la publication. Une étape à la fois ; « L'essentiel » à droite.
  */
-export function AoOfferDetail({ row, actions, paths, clientEmail, publishNote, tracking, social, publication, draftsRestored, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, assignment, presentation, stickyTop }: Props) {
+export function AoOfferDetail({ row, actions, paths, clientEmail, publishNote, tracking, social, publication, draftsRestored, onPrepare, onStopPreparing, onPublish, onEdit, onCancel, navigation, nextHref, listHref, dossierHref, assignment, presentation, stickyTop }: Props) {
   const router = useRouter()
   const { preview, draft, skillsText, running, rubrics } = publication
   const proposal: ClientEmailProposal | undefined = clientEmail && { ...clientEmail, offerId: row.$id }
@@ -342,11 +343,15 @@ export function AoOfferDetail({ row, actions, paths, clientEmail, publishNote, t
                   <FingerprintBadge fingerprint={row.fingerprint} />
                 </section>
               </div>
-              {/* Fiche du client chez Apollo (ADR 0080), dans une carte comme les autres blocs de l'étape. */}
-              {paths.clientApi && (
-                <div className="rounded-2xl p-5 min-w-0" style={card}>
-                  <AoClientProfile key={row.$id} offerId={row.$id} api={paths.clientApi} proposal={proposal} />
-                </div>
+              {/* Rien du client n'est montré ni cherché ici (demande du 2026-12-28) : tout est sur sa page, où la recherche part. */}
+              {dossierHref && (
+                <Link href={dossierHref} className="rounded-2xl p-5 min-w-0 flex items-center justify-between gap-4 no-underline border border-admin-line bg-admin-panel text-admin-fg hover:bg-admin-hover">
+                  <span className="min-w-0">
+                    <span className="block" style={cardTitle}>Dossier client complet</span>
+                    <span className="block text-sm mt-1" style={{ color: 'var(--admin-fg-muted)' }}>Raison de l’appel d’offres, points de douleur des projets, contacts, histoire et groupe</span>
+                  </span>
+                  <ArrowRight size={18} aria-hidden className="shrink-0" />
+                </Link>
               )}
               <details className="rounded-2xl px-5 py-4" style={card}>
                 <summary className="cursor-pointer font-semibold text-sm">Texte complet de l’AO</summary>

@@ -1,7 +1,7 @@
 import type { MbcProfile } from '@/lib/mbc-search/rules'
 import type { AoContact } from '../types'
 import type { AoForClient, ClientPlan } from './prompts'
-import { MAX_COMPANY_TRIES, domainWarning, isExpectedCompany, isSamePerson, knownPersonOf, looksLikeKnown, type ClientCompany, type ClientContact, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
+import { MAX_COMPANY_TRIES, domainWarning, isExpectedCompany, isSamePerson, knownPersonOf, looksLikeKnown, siteOf, withoutForeignEmail, type ClientCompany, type ClientContact, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
 
 // Déroulé d'une recherche de client (ADR 0080), appels externes injectés (service.ts) : testé sans Apollo ni IA dans
 // engine.test.ts, surtout pour ce qui coûte (rien de payé pour un client inconnu, une société différente ou déjà lue).
@@ -56,7 +56,7 @@ export async function lookUpClient(ao: AoForClient, contact: AoContact | null, d
   const find = async (wanted: { name: string; domain: string }, senderDomain: string): Promise<ClientCompany | null> => {
     if (!wanted.domain) return null
     const found = await deps.company(wanted)
-    return found && isExpectedCompany(found.value, { name: wanted.name, senderDomain, exactName: false }) ? keep(found) : null
+    return found && isExpectedCompany(found.value, { name: wanted.name, senderDomain, exactName: false }) ? { ...keep(found), searchedDomain: wanted.domain } : null
   }
   const senderDomain = plan.senderIsClient ? ao.senderDomain : ''
   /** Recherches proposées par l'IA, l'une après l'autre (la plus probable d'abord) : la première société reconnue l'emporte. */
@@ -76,14 +76,15 @@ export async function lookUpClient(ao: AoForClient, contact: AoContact | null, d
 
   // Domaine vérifié seulement (société reconnue, ou adresse qui a envoyé l'AO) : avec un domaine supposé par l'IA, un nom
   // courant ferait payer et montrer un homonyme d'une autre société.
-  const known = knownPersonOf(contact, company?.name ?? plan.clients[0].name, company?.domain || senderDomain)
+  const known = knownPersonOf(contact, company?.name ?? plan.clients[0].name, (company && siteOf(company)) || senderDomain)
   const chosen = company ? await chooseEmployees(company, plan.titles, known, deps, notes) : []
-  const warning = domainWarning(company, ao.senderDomain, contact?.email ?? '')
+  const warning = domainWarning(company && { name: company.name, domain: siteOf(company) }, ao.senderDomain, contact?.email ?? '')
   if (!known && chosen.length === 0) return result(company ? 'found' : 'not_found', { company, endClient, warning })
 
   const people = (await deps.people(known, chosen.map(c => c.id))).map(keep)
   const contacts: ClientContact[] = []
-  const interlocutor = known ? people.find(p => isSamePerson(known, p)) : undefined
+  const found = known ? people.find(p => isSamePerson(known, p)) : undefined
+  const interlocutor = found && withoutForeignEmail(found, company)
   // L'adresse écrite dans l'AO l'emporte : c'est celle où le client attend la réponse. Pas celle d'un autre domaine que le
   // sien : la fiche d'un vrai acheteur ne doit pas mener à l'adresse de quelqu'un qui signe de son nom.
   const written = known && !warning ? known.email : ''
@@ -91,7 +92,7 @@ export async function lookUpClient(ao: AoForClient, contact: AoContact | null, d
   else if (known) notes.push('L’interlocuteur de l’e-mail est introuvable chez Apollo.')
   for (const { id, reason } of chosen) {
     const person = people.find(p => p.id === id)
-    if (person && !contacts.some(c => c.id === person.id)) contacts.push({ ...person, origin: 'ai', reason })
+    if (person && !contacts.some(c => c.id === person.id)) contacts.push({ ...withoutForeignEmail(person, company), origin: 'ai', reason })
   }
   return result(company ? 'found' : 'not_found', { company, endClient, contacts, warning })
 }

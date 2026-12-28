@@ -29,10 +29,12 @@ interface Props {
   /** Filtres de la liste (forme canonique), gardés d'une offre à l'autre et au retour à la liste. */
   query: string
   actions: Pick<AoDashboardActions, 'setStatus' | 'sourcing' | 'stopTasks' | 'saveCriteria' | 'reviseCriteria' | 'suggestTitles'>
-  paths: Pick<AoDashboardPaths, 'list' | 'originalApi' | 'clientApi' | 'jobs'>
+  paths: Pick<AoDashboardPaths, 'list' | 'originalApi' | 'jobs'>
   copy: Pick<AoDashboardCopy, 'title' | 'publishNote' | 'social'>
   /** E-mail au client d'un AO (client-email.tsx) ; absent : liens « mailto: ». */
   clientEmail?: ClientEmailSetup
+  /** Page du client de l'offre, `<liste>/<offre>/client` (ADR 0089) : fonction configurée et ouverte à l'organisation. */
+  hasClientDossier?: boolean
   /** Hauteur des barres fixes de l'espace au-dessus du contenu, où se colle la barre du haut de l'offre. */
   stickyTop: number
   /** Espace admin : titre dans la barre du haut du layout (AdminPageHeader). */
@@ -50,7 +52,7 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 }
 
-export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmail, stickyTop, titleInAdminBar, assignment, presentation }: Props) {
+export function AoOfferPage({ row, tracking, trackingError, neighbours, query, actions, paths, copy, clientEmail, hasClientDossier, stickyTop, titleInAdminBar, assignment, presentation }: Props) {
   const router = useRouter()
   const publications = useAoPublications()
   const { setOpenOffer } = publications
@@ -115,7 +117,7 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
         {trackingError && <div className="pt-4"><Banner tone="error" text={trackingError} /></div>}
         {/* Clé de l'offre : l'étape affichée repart de là où en est la nouvelle offre. */}
         <AoOfferDetail key={row.$id} row={row} actions={actions} paths={paths} clientEmail={clientEmail} publishNote={copy.publishNote}
-          nextHref={nextHref} listHref={listHref} assignment={assignment} presentation={presentation}
+          nextHref={nextHref} listHref={listHref} dossierHref={hasClientDossier ? `${paths.list}/${encodeURIComponent(row.$id)}/client${suffix}` : undefined} assignment={assignment} presentation={presentation}
           tracking={steps} social={copy.social}
           publication={publications.of(row.$id)} draftsRestored={publications.restored}
           onPrepare={mode => publications.prepare(row.$id, row.title, mode, { aoTerms, recruiter: presentation?.name ?? '' })}

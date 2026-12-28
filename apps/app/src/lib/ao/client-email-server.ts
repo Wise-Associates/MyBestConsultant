@@ -16,7 +16,7 @@ import {
 import { CLIENT_EMAIL_PROMPT, clientEmailRequest, foreignLinks, parseClientEmailAnswer, parseDraftRequest, parseSendRequest } from './client-email-ai'
 import { WISE_PRESENTATION } from './client-email-presentation'
 import { clientEmailDenial } from './client-lookup/access'
-import { storedLookup } from './client-lookup/store'
+import { storedDossier, storedLookup } from './client-lookup/store'
 import { CLIENT_EMAIL_DAILY_LIMITS } from './email-sender-input'
 import { EmailSenderError, isEmailSenderConfigured, readEmailSender, sendFromSender } from './email-sender'
 import type { AoOfferRow } from './filters'
@@ -59,9 +59,10 @@ async function callerFor(req: NextRequest, offerId: string, now: Date): Promise<
   if (denied) return reply({ error: denied }, 403)
   const row = await loadAoOfferRow(tenantId, offerId)
   if (!row) return reply({ error: 'Offre introuvable : rechargez la page.' }, 404)
-  // Contacts trouvés chez Apollo : ceux de la fiche de l'offre, relue sans frais (rien si la fiche n'est pas configurée).
-  const lookup = COLLECTIONS.AO_CLIENT_PROFILES ? await storedLookup(tenantId, row.$id, now) : null
-  return { user, tenantId, row, recipients: clientRecipients(row, lookup?.contacts ?? []) }
+  // Contacts trouvés chez Apollo : ceux du dossier de l'offre (fiche simple comprise), relus sans frais (rien si la recherche n'est pas configurée).
+  const [lookup, dossier] = COLLECTIONS.AO_CLIENT_PROFILES
+    ? await Promise.all([storedLookup(tenantId, row.$id, now), storedDossier(tenantId, row.$id, now)]) : [null, null]
+  return { user, tenantId, row, recipients: clientRecipients(row, [...(lookup?.contacts ?? []), ...(dossier?.value.contacts ?? [])]) }
 }
 
 async function readBody(req: NextRequest): Promise<unknown> {

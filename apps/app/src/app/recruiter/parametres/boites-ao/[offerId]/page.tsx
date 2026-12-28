@@ -1,11 +1,10 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
-import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import type { AoOfferNeighbours } from '@/lib/ao/dashboard-types'
 import { filtersFromSearchParams, listSizeFromSearchParams, listToSearchParams, type AoOfferRow } from '@/lib/ao/filters'
 import { isClientLookupConfigured } from '@/lib/ao/client-lookup/service'
-import { isEmailSenderConfigured, readEmailSender } from '@/lib/ao/email-sender'
+import { loadClientEmailSetup } from '@/lib/ao/client-email-setup'
 import { loadAoNeighbours, loadAoOfferRow, searchParamsOf } from '@/lib/ao/platform-view'
 import type { TrackingStep } from '@/lib/ao/tracking'
 import { loadAoTracking } from '@/lib/ao/tracking-store'
@@ -13,6 +12,7 @@ import { loadOfferPresentation } from '@/lib/ao/offer-presentation'
 import type { OfferPresentation } from '@/lib/ao/offer-rubrics'
 import { Banner } from '@/components/ao/ao-banner'
 import { AoOfferPage } from '@/components/ao/ao-offer-page'
+import type { ClientEmailSetup } from '@/components/ao/client-email'
 import { AoAssignee } from '@/components/ao/ao-assignee'
 import { getAoAssignee, listTenantRecruiters, recruiterOptions, type RecruiterOption } from '@/lib/recruiter-assignment'
 import { viewerCanUseAoOffer } from '@/lib/offer-viewer'
@@ -74,22 +74,13 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
   } catch (err) {
     console.error('AO: recruteur affecté illisible', user.tenantId, offerId, err instanceof Error ? err.message : err)
   }
-  // Fiche du client chez Apollo et e-mail proposé : ouverts par l'admin à l'organisation (ADR 0080). Lu à part, son échec
-  // n'empêche pas d'afficher l'offre (les deux sont alors masqués ; la route de la fiche refait ce contrôle).
-  let clientLookup = false
+  // Dossier du client et e-mail proposé : ouverts par l'admin à l'organisation (ADR 0080, 0089). Lu à part, son échec
+  // n'empêche pas d'afficher l'offre (les deux sont alors masqués ; la page et la route du dossier refont ce contrôle).
+  let clientEmail: ClientEmailSetup | null = null
   try {
-    clientLookup = (await readTenantDetails(user.tenantId)).aoClientLookup
+    clientEmail = await loadClientEmailSetup(user.userId, user.tenantId)
   } catch (err) {
-    console.error('AO: réglages de l\'organisation illisibles, fiche du client masquée', user.tenantId, err instanceof Error ? err.message : err)
-  }
-  // Boîte d'envoi du recruteur (e-mail au client envoyé depuis MBC) : illisible, la fenêtre propose IONOS seulement.
-  let mailbox: string | null = null
-  if (clientLookup && isEmailSenderConfigured()) {
-    try {
-      mailbox = (await readEmailSender(user.userId, user.tenantId))?.address ?? null
-    } catch (err) {
-      console.error('AO: boîte d\'envoi du recruteur illisible, envoi depuis MBC masqué', user.tenantId, err instanceof Error ? err.message : err)
-    }
+    console.error('AO: réglages de l\'organisation illisibles, dossier du client masqué', user.tenantId, err instanceof Error ? err.message : err)
   }
   // Rubrique 1 (ADR 0083) : présentation de l'organisation (marque employeur), au nom de laquelle elle publie.
   let presentation: OfferPresentation | null = null
@@ -115,17 +106,15 @@ export default async function RecruiterAoOfferPage({ params, searchParams }: {
         setStatus: setRecruiterAoOfferStatus, sourcing: recruiterAoOfferSourcing, stopTasks: stopRecruiterAoPublicationTasks,
         saveCriteria: saveRecruiterAoCriteria, reviseCriteria: reviseRecruiterAoCriteria, suggestTitles: suggestRecruiterAoTitles,
       }}
-      paths={{
-        list: '/recruiter/parametres/boites-ao', originalApi: '/api/recruiter/ao/original', jobs: '/recruiter/annonces',
-        clientApi: clientLookup && isClientLookupConfigured() ? '/api/recruiter/ao/client' : undefined,
-      }}
+      paths={{ list: '/recruiter/parametres/boites-ao', originalApi: '/api/recruiter/ao/original', jobs: '/recruiter/annonces' }}
       copy={{
         title: 'Appels d’offres',
         publishNote: 'Comme pour vos autres offres, la publication déclenche la diffusion sur les réseaux et le sourcing automatiques s’ils sont activés.',
         // ?offre=<id> : le tableau de bord fait défiler « Mes offres » jusqu'à cette offre (jobs-list-client.tsx).
         social: { href: '/recruiter/dashboard', label: 'Republier depuis le tableau de bord', jobParam: 'offre' },
       }}
-      clientEmail={clientLookup ? { api: '/api/recruiter/ao/client', mailbox, settingsHref: isEmailSenderConfigured() ? '/recruiter/profil#envoi-ao' : null } : undefined}
+      clientEmail={clientEmail ?? undefined}
+      hasClientDossier={!!clientEmail && isClientLookupConfigured()}
       stickyTop={RECRUITER_NAVBAR_HEIGHT}
     />
   )

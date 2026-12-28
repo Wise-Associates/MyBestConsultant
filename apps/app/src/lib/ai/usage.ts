@@ -56,6 +56,8 @@ export interface AttemptFacts {
   truncated: boolean
   outcome: string
   price: Price | null
+  /** Recherches web faites par le modèle (facturées à l'unité). */
+  webSearches?: number
 }
 
 export function usageRecord(ctx: UsageContext | undefined, module: string | undefined, facts: AttemptFacts): LlmUsageRecord {
@@ -74,7 +76,7 @@ export function usageRecord(ctx: UsageContext | undefined, module: string | unde
     cacheReadTokens: t ? t.cacheReadTokens : null,
     cacheWriteTokens: t ? t.cacheWriteTokens : null,
     durationMs: Math.max(0, Math.round(facts.durationMs)),
-    costUsd: t ? costUsd(t, facts.price) : null,
+    costUsd: t ? costUsd(t, facts.price, facts.webSearches) : null,
     truncated: facts.truncated,
   }
 }
@@ -104,6 +106,12 @@ export function openAiTokens(usage: unknown): TokenCounts | null {
     cacheReadTokens: cached,
     cacheWriteTokens: 0,
   }
+}
+
+/** Jetons d'une réponse de l'API Responses d'OpenAI : mêmes règles, autres noms (`input_tokens`, cache compris). */
+export function openAiResponsesTokens(usage: unknown): TokenCounts | null {
+  if (!isObject(usage) || typeof usage.input_tokens !== 'number') return null
+  return openAiTokens({ prompt_tokens: usage.input_tokens, completion_tokens: usage.output_tokens, prompt_tokens_details: usage.input_tokens_details })
 }
 
 /** Jetons d'entrée de la demande, cache compris (palier de prix de Claude Haiku 5.5). */
@@ -137,6 +145,7 @@ export function directCallRecord(ctx: UsageContext, facts: {
   outcome: string
   truncated?: boolean
   price?: Price | null
+  webSearches?: number
 }): LlmUsageRecord {
   const price = facts.price !== undefined ? facts.price : builtinPrice(facts.provider, facts.model, promptTokens(facts.tokens))
   return usageRecord(ctx, undefined, { ...facts, attempt: 0, truncated: facts.truncated ?? false, price })

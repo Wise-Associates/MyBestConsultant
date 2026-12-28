@@ -10,6 +10,7 @@ import { MAX_ATTEMPTS } from './attempts'
 import type { AoOfferCounts } from './dashboard-types'
 import type { AoFilters, AoOfferRow } from './filters'
 import { AO_MAX_LISTED } from './filters'
+import { dossierDocumentId } from './client-dossier/document-id'
 import { INDEX_ORDER, countQueries, indexDocumentOf, indexFilterQueries, forwarderOf, senderOf, type AoIndexContext, type AoOfferIndexDoc } from './offer-index'
 import type { AoChannel, AoContact, AoEmail, AoEmailStatus, AoOffer, AoOfferDetails, AoOfferFields, AoOfferStatus } from './types'
 import { engagementOf } from './parse'
@@ -264,8 +265,10 @@ export async function deleteAoOfferAndDetails(offerId: string): Promise<void> {
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFERS, offerId).catch(ignoreMissing)
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_DETAILS, offerId).catch(ignoreMissing)
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_INDEX, offerId).catch(ignoreMissing)
-  // Fiche du client (contacts : données personnelles), de même identifiant que l'offre ; facultative (ADR 0080).
-  if (COLLECTIONS.AO_CLIENT_PROFILES) await databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, offerId).catch(ignoreMissing)
+  // Fiche du client (de même identifiant que l'offre) et son dossier (contacts : données personnelles) ; facultatifs (ADR 0080, 0089).
+  if (COLLECTIONS.AO_CLIENT_PROFILES) {
+    for (const id of [offerId, dossierDocumentId(offerId)]) await databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, id).catch(ignoreMissing)
+  }
 }
 
 // ── Index de la liste (offer-index.ts, ADR 0019) ─────────────────
@@ -572,7 +575,7 @@ export async function purgeAoRecords(before: Date, maxDeletes = 100): Promise<nu
       if (collection === COLLECTIONS.AO_OFFERS) {
         await remove(COLLECTIONS.AO_OFFER_DETAILS, doc.$id)
         await remove(COLLECTIONS.AO_OFFER_INDEX, doc.$id)
-        if (COLLECTIONS.AO_CLIENT_PROFILES) await remove(COLLECTIONS.AO_CLIENT_PROFILES, doc.$id)
+        if (COLLECTIONS.AO_CLIENT_PROFILES) for (const id of [doc.$id, dossierDocumentId(doc.$id)]) await remove(COLLECTIONS.AO_CLIENT_PROFILES, id)
       }
       await remove(collection, doc.$id)
       deleted++

@@ -1,101 +1,85 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
 import { LLMChainError, callLLM } from '@/lib/ai/llm-router'
 import { SCORING_AI } from '@/lib/ai/models'
 import { outcomeOf } from '@/lib/ai/usage'
 import { COLLECTIONS } from '@mbc/core/appwrite/config'
 import { ApolloSearchError, findApolloCompany, findApolloContacts, isApolloConfigured, searchApolloEmployees } from '@/lib/mbc-search/apollo'
+import type { MbcProfile } from '@/lib/mbc-search/rules'
 import { senderOf } from '../offer-index'
 import { identifyingLabel, isOwn } from '../origin'
 import { aoAccessFor } from '../platform-view'
 import { listAoOfferDetails } from '../repo'
-import { acquireSyncLock, isLockHeld, releaseSyncLock } from '../state'
-import type { AoContact } from '../types'
+import type { AoContact, AoOffer } from '../types'
 import { ClientLookupError, lookUpClient, type Dated, type LookupDeps } from './engine'
-import { CHOICE_PROMPT, PLAN_PROMPT, choiceRequest, parseChoice, parsePlan, planRequest, type AoForClient } from './prompts'
-import { canRefresh, isSamePerson, startsAlone, toClientPerson, type ClientLookupResponse, type ClientPerson } from './rules'
-import { deleteLookup, personKey, saveCompany, saveLookup, savePerson, storedCompany, storedLookup, storedPerson } from './store'
+import { PLAN_PROMPT, choicePrompt, choiceRequest, parseChoice, parsePlan, planRequest, type AoForClient } from './prompts'
+import { MAX_CHOSEN, isSamePerson, keepsPrevious, toClientPerson, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
+import { deleteLookup, personKey, saveCompany, saveLookup, savePerson, storedCompany, storedPerson } from './store'
 
-// Fiche du client d'un AO (ADR 0080) : lecture, et recherche par l'IA et Apollo. Les routes vérifient l'appelant et passent
-// SON organisation ; une offre d'une autre organisation est « introuvable ». Journaux sans nom ni coordonnée.
+// Fiche du client d'un AO (ADR 0080) : recherche par l'IA et Apollo, première étape du dossier complet (ADR 0089). La route
+// du dossier vérifie l'appelant et passe SON organisation. Journaux sans nom ni coordonnée.
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
-const NOT_FOUND: ClientLookupResponse = { error: 'Offre introuvable : rechargez la page.' }
+/** Cause d'un échec pour les journaux, sans la demande envoyée à Apollo. */
+export const causeOf = (err: unknown) => (err instanceof ApolloSearchError ? `Apollo ${err.status ?? ''}` : errorOf(err))
+export const APOLLO_DOWN = 'Apollo ne répond pas pour le moment : réessayez dans quelques instants.'
+export const OFFER_NOT_FOUND = 'Offre introuvable : rechargez la page.'
 const AI_TIMEOUT_MS = 30_000
-const lockIdOf = (offerId: string) => `cl_${createHash('sha256').update(offerId).digest('hex').slice(0, 30)}`
 
-/** Clé Apollo et collection présentes ; sinon la page n'affiche pas la section. */
+/** Clé Apollo et collection présentes ; sinon la page de l'offre n'affiche pas « Dossier client complet ». */
 export const isClientLookupConfigured = () => isApolloConfigured() && !!COLLECTIONS.AO_CLIENT_PROFILES
 
-/** Fiche enregistrée (sans frais) ; `running` : une recherche de cette offre est en cours ailleurs ; aucune : `auto` dit si la page peut lancer la recherche d'elle-même. */
-export async function readClientLookup(tenantId: string, offerId: string, now = new Date()): Promise<ClientLookupResponse> {
-  const access = aoAccessFor(tenantId)
-  const offer = await access.offer(offerId)
-  if (!offer) return NOT_FOUND
-  const [lookup, running] = await Promise.all([storedLookup(tenantId, offer.$id, now), isLockHeld(lockIdOf(offer.$id), now)])
-  if (lookup || running) return { ...(lookup ? { lookup } : {}), ...(running ? { running } : {}) }
-  const email = await access.email(offer.emailId)
-  return { auto: startsAlone({ status: offer.status, receivedAt: email?.email.receivedAt ?? offer.createdAt }, now) }
-}
-
 /**
- * Cherche le client de l'offre et enregistre sa fiche. Une seule recherche à la fois par offre (verrou : deux onglets ou
- * deux collègues paieraient deux fois). `refresh` : refait une fiche existante si elle le mérite (canRefresh) ; sinon elle
- * est rendue telle quelle.
+ * Cherche le client de l'offre et enregistre sa fiche. Appelée par la recherche du dossier (client-dossier/service.ts), sous
+ * son verrou : une seule à la fois par offre. `before` : fiche refaite, gardée si la nouvelle ne trouve plus la société.
  */
 export async function runClientLookup(
-  tenantId: string, offerId: string, { refresh, holder }: { refresh: boolean; holder: string },
-): Promise<ClientLookupResponse> {
-  const now = new Date()
+  tenantId: string, offer: AoOffer, before: Dated<ClientLookup> | null, now: Date,
+): Promise<{ lookup: Dated<ClientLookup> } | { error: string; apolloFailed?: boolean }> {
   const access = aoAccessFor(tenantId)
-  const offer = await access.offer(offerId)
-  if (!offer) return NOT_FOUND
-  const lock = await acquireSyncLock(lockIdOf(offer.$id), holder, now)
-  if (!lock) return { running: true }
   try {
-    // Relue sous le verrou : la recherche d'un autre onglet a pu finir entre-temps.
-    const done = await storedLookup(tenantId, offer.$id, now)
-    if (done && !(refresh && canRefresh(done, now.getTime()))) return { lookup: done }
-
-    const [mail, details] = await Promise.all([access.email(offer.emailId), listAoOfferDetails([offer.$id])])
-    const ownDomains = mail?.source.ownDomains ?? []
-    const detail = details.get(offer.$id)
-    // Veille des sites publics : l'expéditeur est notre scanner, pas le client.
-    const sender = detail?.channel === 'scraping' ? null : senderOf(mail?.email)
-    const senderDomain = sender && identifyingLabel(sender.address, ownDomains) ? sender.address.split('@')[1].toLowerCase() : ''
-    const contact: AoContact | null = detail?.contact
-      ?? (sender?.address && !isOwn(sender.address, ownDomains) ? { name: sender.name, role: '', email: sender.address, phone: '' } : null)
-    const people = [contact?.name, sender?.name].filter((name): name is string => !!name)
-    const ao: AoForClient = { offer, citedClients: mail?.email.citedClients ?? [], senderDomain, ownDomains, people }
+    const { ao, contact } = await readAoForClient(access, offer)
     const { lookup, keptSince } = await lookUpClient(ao, contact, depsFor(tenantId, ao, now))
+    if (before && keepsPrevious(before.value, lookup)) return { lookup: before }
     try {
       await saveLookup(tenantId, offer.$id, lookup, keptSince)
       // Offre supprimée pendant la recherche : sa fiche (contacts) ne doit pas rester après elle.
       if (!(await access.offer(offer.$id))) {
         await deleteLookup(offer.$id)
-        return NOT_FOUND
+        return { error: OFFER_NOT_FOUND }
       }
     } catch (err) {
-      // Déjà payée : montrée quand même, en le disant.
+      // Déjà payée : le dossier s'en sert quand même.
       console.error('[ao-client] fiche non enregistrée', offer.$id, errorOf(err))
-      return { lookup: { ...lookup, notes: [...lookup.notes.slice(0, 5), 'Fiche non enregistrée : elle sera cherchée de nouveau à la prochaine ouverture.'] } }
     }
-    return { lookup }
+    return { lookup: { value: lookup, fetchedAt: keptSince } }
   } catch (err) {
-    if (err instanceof ClientLookupError || (err instanceof ApolloSearchError && err.blocking)) return { error: err.message }
-    console.error('[ao-client] recherche du client en échec', offer.$id, err instanceof ApolloSearchError ? `Apollo ${err.status ?? ''}` : errorOf(err))
-    return { error: err instanceof ApolloSearchError ? 'Apollo ne répond pas pour le moment : réessayez dans quelques instants.' : 'Recherche du client impossible pour le moment : réessayez dans quelques instants.' }
-  } finally {
-    await releaseSyncLock(lock)
+    if (err instanceof ClientLookupError) return { error: err.message }
+    if (!(err instanceof ApolloSearchError && err.blocking)) console.error('[ao-client] recherche du client en échec', offer.$id, causeOf(err))
+    if (err instanceof ApolloSearchError) return { error: err.blocking ? err.message : APOLLO_DOWN, apolloFailed: true }
+    return { error: 'Recherche du client impossible pour le moment : réessayez dans quelques instants.' }
   }
 }
 
-/** Appels réels : IA, Apollo, et données déjà trouvées par l'organisation (90 jours) relues avant de payer. */
-function depsFor(tenantId: string, ao: AoForClient, now: Date): LookupDeps {
-  const ask = async (system: string, user: string) => {
+/** L'AO tel que la recherche du client le lit, et son interlocuteur. */
+export async function readAoForClient(access: ReturnType<typeof aoAccessFor>, offer: AoOffer): Promise<{ ao: AoForClient; contact: AoContact | null }> {
+  const [mail, details] = await Promise.all([access.email(offer.emailId), listAoOfferDetails([offer.$id])])
+  const ownDomains = mail?.source.ownDomains ?? []
+  const detail = details.get(offer.$id)
+  // Veille des sites publics : l'expéditeur est notre scanner, pas le client.
+  const sender = detail?.channel === 'scraping' ? null : senderOf(mail?.email)
+  const senderDomain = sender && identifyingLabel(sender.address, ownDomains) ? sender.address.split('@')[1].toLowerCase() : ''
+  const contact: AoContact | null = detail?.contact
+    ?? (sender?.address && !isOwn(sender.address, ownDomains) ? { name: sender.name, role: '', email: sender.address, phone: '' } : null)
+  const people = [contact?.name, sender?.name].filter((name): name is string => !!name)
+  return { ao: { offer, citedClients: mail?.email.citedClients ?? [], senderDomain, ownDomains, people }, contact }
+}
+
+/** Appels réels : IA, Apollo, et données déjà trouvées par l'organisation (90 jours) relues avant de payer. Le dossier (ADR 0089) les reprend. */
+export function depsFor(tenantId: string, ao: AoForClient, now: Date) {
+  const ask = async (system: string, user: string, maxTokens = 700) => {
     try {
       const { content } = await callLLM([{ role: 'user', content: user }], system, {
-        ...SCORING_AI, maxTokens: 700, timeoutMs: AI_TIMEOUT_MS, usage: { feature: 'ao-client-lookup', tenantId },
+        ...SCORING_AI, maxTokens, timeoutMs: AI_TIMEOUT_MS, usage: { feature: 'ao-client-lookup', tenantId },
       })
       return content
     } catch (err) {
@@ -108,17 +92,21 @@ function depsFor(tenantId: string, ao: AoForClient, now: Date): LookupDeps {
   const cache = (what: string, saving: Promise<void>) => saving.catch(err => console.error(`[ao-client] ${what} non gardée`, errorOf(err)))
   return {
     now,
-    plan: async input => parsePlan(await ask(PLAN_PROMPT, planRequest(input)), input),
-    company: async query => {
+    plan: async (input: AoForClient) => parsePlan(await ask(PLAN_PROMPT, planRequest(input)), input),
+    /** `withGroup` : une société enregistrée avant le dossier, sans son groupe, est redemandée. */
+    company: async (query: { domain: string; name: string }, withGroup = false) => {
       const stored = await storedCompany(tenantId, query, now)
-      if (stored) return stored
+      if (stored && (stored.value.group || !withGroup)) return stored
       const found = await findApolloCompany(query)
       if (found) await cache('société', saveCompany(tenantId, query, found, now))
       return found && { value: found, fetchedAt: now }
     },
     employees: searchApolloEmployees,
-    choose: async people => parseChoice(await ask(CHOICE_PROMPT, choiceRequest(ao, people)), people.length),
-    people: async (known, ids) => {
+    choose: async (people: MbcProfile[], max = MAX_CHOSEN) => parseChoice(
+      // Une phrase par personne retenue.
+      await ask(choicePrompt(max), choiceRequest(ao, people), 700 + 120 * Math.max(0, max - MAX_CHOSEN)), people.length, max,
+    ),
+    people: async (known: KnownPerson | null, ids: string[]) => {
       const wanted = [...(known ? [known] : []), ...ids]
       const stored = await Promise.all(wanted.map(w => storedPerson(tenantId, personKey(w), now)))
       const missing = wanted.filter((_, i) => !stored[i])
@@ -133,5 +121,5 @@ function depsFor(tenantId: string, ao: AoForClient, now: Date): LookupDeps {
       }
       return [...kept, ...fresh.map(value => ({ value, fetchedAt: now }))]
     },
-  }
+  } satisfies LookupDeps
 }

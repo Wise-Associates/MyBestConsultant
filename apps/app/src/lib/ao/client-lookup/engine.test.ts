@@ -48,6 +48,19 @@ describe('recherche du client d’un AO', () => {
     assert.deepEqual(called('people'), [`people:${JSON.stringify([{ name: 'Ana Exemple', email: 'ana.exemple@client-test.fr', domain: 'client-test.fr' }, ['a1', 'a2']])}`])
   })
 
+  it('fiche d’Apollo au bon nom mais au site d’un autre organisme : adresses de cet autre organisme masquées', async () => {
+    const { deps, called } = fake({
+      company: async () => ({ value: company('o1', 'Client Test', 'syndicat-fictif.fr'), fetchedAt: now }),
+      people: async () => [person('a1', 'Léo Fictif', 'leo@syndicat-fictif.fr'), person('a2', 'Zoé Test', 'zoe@client-test.fr')].map(value => ({ value, fetchedAt: now })),
+    })
+    const { lookup } = await lookUpClient(ao, contact, deps)
+    assert.deepEqual([lookup.company?.domain, lookup.company?.searchedDomain], ['syndicat-fictif.fr', 'client-test.fr'])
+    assert.deepEqual(lookup.contacts.map(c => [c.id, c.email]), [['a1', ''], ['a2', 'zoe@client-test.fr']])
+    // L'AO vient bien du client : pas pris pour un usurpateur à cause du site d'Apollo, et l'interlocuteur est cherché chez lui.
+    assert.equal(lookup.warning, '')
+    assert.match(called('people')[0], /"domain":"client-test\.fr"/)
+  })
+
   it('ne demande rien, pas même à l’IA, sans nom ni domaine', async () => {
     const { deps, calls } = fake()
     const nobody = { ...ao, senderDomain: '', offer: { ...ao.offer, companyName: ' ' } }

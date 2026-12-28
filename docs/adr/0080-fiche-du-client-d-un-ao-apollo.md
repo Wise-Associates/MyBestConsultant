@@ -2,6 +2,8 @@
 
 - Statut : accepté, complété le 2026-12-16 (accès et quotas remplacés : voir le complément en fin de document)
 - Date : 2026-12-16
+- Complété par l'ADR 0089 (2026-12-28) : dossier complet du client, sur sa propre page, avec recherche web. **La section de la
+  page de l'offre et sa route sont retirées** : cette recherche est la première étape du dossier
 
 ## Contexte
 
