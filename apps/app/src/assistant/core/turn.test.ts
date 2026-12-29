@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { handoffToSupport, loadLatest, runTurn } from './turn'
 import { DISPLAY_TURNS } from './rules'
 import { fakeHost, turnOf } from './fake-host'
+import type { AnswerCard } from './types'
 
 const NOW = new Date('2026-10-22T10:00:00Z')
 
@@ -133,6 +134,40 @@ describe('assistant : reprise de la dernière conversation', () => {
     assert.deepEqual(await loadLatest(fakeHost().host), { ok: true, conversation: null })
     const r = await loadLatest(fakeHost({ user: null }).host)
     assert.equal(r.ok === false && r.code, 'unauthorized')
+  })
+})
+
+describe('assistant : fiches des éléments cités', () => {
+  const card = (label: string): AnswerCard => ({ label, title: 'Marie Exemple', facts: [], details: null, links: [] })
+
+  it('accompagne la réponse, avec l\'utilisateur de la session', async () => {
+    const { host } = fakeHost({ answer: 'Voir CV 1.' })
+    const asked: unknown[] = []
+    host.cards = async (user, answers) => { asked.push([user, answers]); return answers.map(() => [card('CV 1')]) }
+    assert.deepEqual(await runTurn(host, { conversationId: null, text: 'Qui ?' }, NOW),
+      { ok: true, conversationId: 'conv1', answer: 'Voir CV 1.', saved: true, cards: [card('CV 1')] })
+    assert.deepEqual(asked, [[{ id: 'u1', role: 'candidate' }, ['Voir CV 1.']]])
+  })
+
+  it('relues à chaque ouverture, une par réponse, jamais enregistrées', async () => {
+    const { host, saved } = fakeHost({ saved: [turnOf('u1', 'c1', 1), turnOf('u1', 'c1', 2)] })
+    host.cards = async (_user, answers) => answers.map(answer => (answer === 'r2' ? [card('CV 4')] : []))
+    const r = await loadLatest(host)
+    assert.deepEqual(r.ok && r.conversation?.messages, [
+      { role: 'user', content: 'q1' }, { role: 'assistant', content: 'r1', cards: [] },
+      { role: 'user', content: 'q2' }, { role: 'assistant', content: 'r2', cards: [card('CV 4')] },
+    ])
+    assert.equal(JSON.stringify(saved).includes('Marie'), false)
+  })
+
+  it('illisibles : la réponse et la discussion s\'affichent quand même, en le disant (null)', async () => {
+    const { host, saved } = fakeHost({ saved: [turnOf('u1', 'c1', 1)] })
+    host.cards = async () => { throw new Error('Appwrite indisponible') }
+    assert.deepEqual(await runTurn(host, { conversationId: 'c1', text: 'Qui ?' }, NOW),
+      { ok: true, conversationId: 'c1', answer: 'Réponse.', saved: true, cards: null })
+    assert.equal(saved.length, 2)
+    const r = await loadLatest(host)
+    assert.deepEqual(r.ok && r.conversation?.messages.map(m => m.cards), [undefined, null, undefined, null])
   })
 })
 

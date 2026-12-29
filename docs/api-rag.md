@@ -2,7 +2,8 @@
 
 Pour les développeurs d'un système de Wise Associates qui lit ces données (moteur de matching, scripts).
 Décisions : [ADR 0069](adr/0069-api-rag-des-cv.md) (CV), [ADR 0071](adr/0071-api-rag-des-ao-et-des-offres.md) (AO et offres),
-[ADR 0082](adr/0082-filtres-de-l-api-rag.md) (filtres).
+[ADR 0082](adr/0082-filtres-de-l-api-rag.md) (filtres), [ADR 0091](adr/0091-assistant-fiches-et-recherche-par-nom.md)
+(recherche d'un CV par nom, pour l'assistant IA : [partie à part](#chercher-un-cv-par-le-nom-de-la-personne)).
 
 | Route | Contenu |
 |---|---|
@@ -135,3 +136,36 @@ Une demande avec un champ inconnu répond 400 et donne la liste à jour.
 | 401 | jeton absent ou faux | vérifier l'en-tête |
 | 409 | un document a été supprimé entre deux pages | recommencer depuis la première page |
 | 500, 503 | lecture impossible, ou configuration | réessayer plus tard, **ne pas vider l'index** |
+
+## Chercher un CV par le nom de la personne
+
+`POST /api/rag/personnes`, pour l'assistant IA (`mbc-assistant`) seulement. La réponse donne des identifiants de CV, **jamais un
+nom** : l'appelant lit ensuite leur contenu dans son index, sans identité.
+
+Accès : `Authorization: Bearer <RAG_PERSONNES_TOKEN>`, un jeton propre à cette route. `RAG_API_TOKEN` y est refusé, et ce
+jeton est refusé par les trois autres routes.
+
+```bash
+curl -X POST "https://app.mybestconsultant.fr/api/rag/personnes" -H "Authorization: Bearer $RAG_PERSONNES_TOKEN" \
+  -H "Content-Type: application/json" -d '{"nom": "Marie Exemple", "organisationId": "<id>", "limite": 5}'
+```
+
+```json
+{ "documents": [{ "id": "<id>", "kind": "vivier", "url": "https://app.mybestconsultant.fr/cv/vivier/<id>" }], "more": false }
+```
+
+| Champ demandé | Valeur |
+|---|---|
+| `nom` | 100 caractères au plus. Casse et accents ignorés. Tous les mots doivent être dans le nom ; le début d'un mot suffit (« Mari »). Une lettre seule est ignorée ; 5 mots au plus sont utilisés |
+| `organisationId` | l'organisation du recruteur qui pose la question, **prise dans sa session**, jamais dans sa question |
+| `limite` | 1 à 10 personnes |
+
+- **Périmètre** : les viviers de cette organisation, et les candidats de la base qui se sont inscrits eux-mêmes et acceptent
+  d'être contactés.
+- **Une personne, un CV** : deux CV avec la même adresse e-mail comptent pour une personne. Dans l'ordre : les noms dont
+  chaque mot est entier, puis le vivier de l'organisation avant la base, puis le plus récent.
+- **`more`** : `true` si d'autres personnes portent ce nom, ou si plus de 500 noms contiennent ces lettres (`documents` peut alors
+  être vide). Demander un nom plus précis.
+- **`url`** : `null` si le profil n'a pas de fichier.
+- **Erreurs** : 400 (corps invalide), 401 (jeton), 429 (plus de 20 recherches en une minute pour l'organisation, ou 60 en tout), 500 (lecture impossible), 503 (jeton
+  égal à un autre secret). Aucune ne recopie le nom.

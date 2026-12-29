@@ -4,7 +4,7 @@ Assistant de chat qui répond aux questions des utilisateurs d'un site, avec le 
 branche, et transmet la conversation au support à la demande de l'utilisateur. Ce dossier n'importe rien de l'application qui l'accueille
 (règle ESLint dans `eslint.config.mjs`) : il peut être copié ou publié en paquet pour un autre site.
 Décisions : `docs/adr/0007-assistant-ia-portable.md`, `docs/adr/0086-assistant-api-de-reponses.md`,
-`docs/adr/0088-assistant-discussions-enregistrees.md`.
+`docs/adr/0088-assistant-discussions-enregistrees.md`, `docs/adr/0091-assistant-fiches-et-recherche-par-nom.md`.
 
 ```
 core/types.ts            contrat AssistantHost (ce que le site fournit)
@@ -38,6 +38,7 @@ react/launcher-position.ts place du bouton rond déplaçable (règles pures, tes
 | `takeQuota()` | quotas du jour, atomiques : `'ok'`, `'user-limit'` ou `'site-limit'` | `takeDailySlot` : 30 par utilisateur, 1 000 pour la plateforme |
 | `answer()` | réponse à la question, avec les derniers échanges : appel à un modèle ou à un service ; ne jamais laisser le texte de l'utilisateur dans le message d'erreur | API de l'assistant (`src/lib/assistant/api.ts`) ; sans elle, `callLLM` module « assistant », sans repli, avec `buildSystemPrompt` et le contenu d'aide `knowledge.ts` |
 | `handoff()` | transmission à une personne | ticket du Help Desk (`createTicket`) |
+| `cards()` (facultatif) | fiches affichées sous une réponse (titre, faits, texte à déplier, liens), une liste par réponse ; relues à chaque affichage, **jamais enregistrées** ; ne rendre que ce que cet utilisateur a le droit de voir | CV cités (`src/lib/assistant/cv-cards-store.ts`), recruteurs seulement |
 
 ## Brancher le module sur un autre site
 
@@ -72,6 +73,7 @@ react/launcher-position.ts place du bouton rond déplaçable (règles pures, tes
 - Si l'enregistrement échoue après la réponse, `runTurn` renvoie quand même la réponse avec `saved: false` (la
   fenêtre l'affiche avec un avertissement) : elle ne sera ni reprise ni transmise.
 - Un message refusé par une panne du modèle compte dans les quotas (pas de restitution).
+- Si `cards()` échoue, la réponse s'affiche quand même, avec un avertissement à la place des fiches.
 - Le module n'a lui-même ni outil ni accès aux données : ce que l'assistant sait chercher dépend de `answer()`, qui doit
   limiter la recherche aux droits de l'utilisateur.
 - Mise en forme limitée : paragraphes, titres (en gras), listes à puces ou numérotées avec un niveau d'imbrication,

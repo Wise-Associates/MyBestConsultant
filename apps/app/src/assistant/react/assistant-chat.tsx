@@ -7,7 +7,7 @@ import { parseAnswer, type AnswerList } from '../core/rich-text'
 import { MAX_MESSAGE_LENGTH } from '../core/rules'
 import { NOT_FILED } from '../core/conversations'
 import type { HandoffOutcome, LatestResult, OpenConversation, TurnResult } from '../core/turn'
-import type { ChatMessage, Filing } from '../core/types'
+import type { AnswerCards as Cards, DisplayedMessage, Filing } from '../core/types'
 import styles from './assistant-chat.module.css'
 import { DiscussionList } from './discussion-list'
 import { clampOffset, isDrag, parseOffset, type LauncherOffset } from './launcher-position'
@@ -110,6 +110,38 @@ function AnswerText({ text, origins }: { text: string; origins: string[] }) {
   )
 }
 
+/** Fiches nombreuses : textes repliés, pour garder la réponse et les noms sous les yeux. */
+const OPEN_CARDS_MAX = 3
+
+/** Fiches des éléments cités par la réponse, sous elle. */
+function AnswerCards({ cards }: { cards: Cards }) {
+  if (!cards) return <p className={styles.cardsError}>Les fiches des éléments cités n’ont pas pu être chargées. Rouvrez la discussion pour réessayer.</p>
+  if (cards.length === 0) return null
+  return (
+    <ul className={styles.cards} aria-label="Fiches des éléments cités">
+      {cards.map((card, i) => (
+        <li key={i} className={styles.card}>
+          <p className={styles.cardTitle}><span className={styles.cardLabel}>{card.label}</span> {card.title}</p>
+          {card.facts.length > 0 && <p className={styles.cardFacts}>{card.facts.join(' · ')}</p>}
+          {card.details && (
+            <details className={styles.cardDetails} open={cards.length <= OPEN_CARDS_MAX}>
+              <summary>{card.details.label}</summary>
+              <p>{card.details.text}</p>
+            </details>
+          )}
+          <p className={styles.cardLinks}>
+            {card.links.map(link => (
+              <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">
+                {link.label}<span className={styles.srOnly}> : {card.title} (nouvel onglet)</span>
+              </a>
+            ))}
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const NO_ORIGINS: string[] = []
 
 /** Un bouton de confirmation prend le focus quand il apparaît. */
@@ -121,7 +153,7 @@ export function AssistantChat({
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState<Loading>('idle')
   const [conversationId, setConversationId] = useState<string | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<DisplayedMessage[]>([])
   /** Les premiers messages de la discussion ne sont pas affichés (DISPLAY_TURNS). */
   const [omitted, setOmitted] = useState(false)
   /** Rangement lu à l'ouverture de la discussion ; la liste, une fois chargée, est plus à jour (`filing`). */
@@ -147,6 +179,9 @@ export function AssistantChat({
   const launcherRef = useRef<HTMLButtonElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
+  const lastMessageRef = useRef<HTMLDivElement>(null)
+  /** Messages déjà montrés : après un envoi en échec, la réponse précédente n'est pas une nouvelle réponse. */
+  const shownMessages = useRef<DisplayedMessage[] | null>(null)
   /** La discussion prend le focus à son retour à l'écran, au lieu de la saisie. */
   const focusLog = useRef(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
@@ -318,7 +353,13 @@ export function AssistantChat({
   }, [open, view])
 
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
+    const log = logRef.current
+    if (!log) { shownMessages.current = null; return }
+    const last = pendingQuestion || shownMessages.current === messages ? null : lastMessageRef.current
+    if (!pendingQuestion) shownMessages.current = messages
+    // Une réponse plus haute que la fenêtre (avec ses fiches) se lit depuis son début, pas depuis sa dernière fiche.
+    const isTall = !!last && last.offsetHeight > log.clientHeight
+    log.scrollTo({ top: isTall ? log.scrollTop + last.getBoundingClientRect().top - log.getBoundingClientRect().top : log.scrollHeight })
   }, [messages, pendingQuestion, open, view, loading])
 
   // Le focus ne doit jamais retomber sur la page quand un bouton disparaît (sinon Échap ne ferme plus le panneau) :
@@ -352,7 +393,7 @@ export function AssistantChat({
       const res = await send(conversationId, text)
       if (res.ok) {
         setConversationId(res.conversationId)
-        setMessages(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: res.answer }])
+        setMessages(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: res.answer, cards: res.cards }])
         if (res.saved) discussions.refreshIfShown()
         else setNotice('Réponse affichée mais non enregistrée : elle ne sera ni reprise à la prochaine ouverture, ni transmise au support.')
       } else {
@@ -477,9 +518,12 @@ export function AssistantChat({
                   )}
                   {loading !== 'loading' && omitted && <p className={styles.omitted}>Les premiers messages de cette discussion ne sont pas affichés.</p>}
                   {loading !== 'loading' && messages.map((m, i) => (
-                    <div key={i} className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
-                      <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
-                      {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
+                    <div key={i} ref={i === messages.length - 1 ? lastMessageRef : undefined} className={styles.message}>
+                      <div className={`${styles.bubble} ${m.role === 'user' ? styles.user : styles.assistant}`}>
+                        <span className={styles.srOnly}>{m.role === 'user' ? 'Vous : ' : 'Assistant : '}</span>
+                        {m.role === 'user' ? m.content : <AnswerText text={m.content} origins={linkOrigins} />}
+                      </div>
+                      {m.cards !== undefined && <AnswerCards cards={m.cards} />}
                     </div>
                   ))}
                   {pendingQuestion && (

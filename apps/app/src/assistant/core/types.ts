@@ -11,6 +11,26 @@ export interface ChatMessage {
   provider?: string
 }
 
+/** Fiche d'un élément cité par une réponse (ex. le profil d'un CV), affichée sous elle. */
+export interface AnswerCard {
+  /** Libellé du lien cité dans la réponse (« CV 1 »). */
+  label: string
+  title: string
+  /** Quelques mots chacun (métier, ville…), affichés sur une ligne. */
+  facts: string[]
+  /** Texte plus long, repliable sous son libellé. */
+  details: { label: string; text: string } | null
+  links: { label: string; href: string }[]
+}
+
+/** Fiches d'une réponse ; null : elles n'ont pas pu être lues, et la fenêtre le dit. */
+export type AnswerCards = AnswerCard[] | null
+
+/** Message affiché par la fenêtre ; `cards` absent : question, ou site sans fiches. */
+export interface DisplayedMessage extends ChatMessage {
+  cards?: AnswerCards
+}
+
 /** Utilisateur de la session du site. */
 export interface AssistantUser {
   id: string
@@ -104,6 +124,11 @@ export interface AssistantHost {
    * erreur levée ici va dans les journaux : son message ne contient jamais le texte de l'utilisateur.
    */
   answer(user: AssistantUser, question: string, history: ChatMessage[]): Promise<{ text: string; provider: string }>
+  /**
+   * Facultatif : fiches des éléments cités par chaque réponse de `answers`, dans le même ordre ([] : aucune). Relues à
+   * chaque affichage avec les droits de l'utilisateur À CE MOMENT : elles ne sont jamais enregistrées avec la discussion.
+   */
+  cards?(user: AssistantUser, answers: string[]): Promise<AnswerCard[][]>
   /** Transmet la conversation à une personne (ticket de support, e-mail…). */
   handoff(user: AssistantUser, transcript: string): Promise<HandoffResult>
 }

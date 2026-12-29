@@ -15,6 +15,7 @@ import type { UserProfile } from '@mbc/core/types'
 import {
   answerText, apiProviderName, apiRequestBody, askAssistantApi, assistantApiConfig, usesAssistantApi, withoutApiExchanges, type AssistantApiAnswer,
 } from './api'
+import { loadCvCards } from './cv-cards-store'
 import { assistantKnowledge, ASSISTANT_RETENTION_DAYS, ASSISTANT_SAVED_RETENTION_MONTHS } from './knowledge'
 import { withPageLinks } from './pages'
 import { createConversationStore } from './store'
@@ -23,7 +24,7 @@ import { createConversationStore } from './store'
 // ASSISTANT_TURNS (store.ts ; sans permission client : seule la clé serveur y accède), quotas en compteurs atomiques, réponses de
 // l'API de l'assistant (ou, tant qu'elle n'est pas réglée, du modèle de Config IA), tickets du Help Desk. Décisions :
 // docs/adr/0007-assistant-ia-portable.md, docs/adr/0086-assistant-api-de-reponses.md,
-// docs/adr/0088-assistant-discussions-enregistrees.md.
+// docs/adr/0088-assistant-discussions-enregistrees.md, docs/adr/0091-assistant-fiches-et-recherche-par-nom.md.
 
 const SITE_NAME = 'MyBestConsultant'
 
@@ -166,6 +167,11 @@ export function createAssistantHost(): AssistantHost {
         console.warn('[assistant] API de l’assistant non utilisée : ASSISTANT_API_URL et ASSISTANT_API_TOKEN vont ensemble')
       }
       return answerFromHelp(profile, question, history)
+    },
+
+    async cards(user, answers) {
+      if (!profile || profile.userId !== user.id) throw new Error('profil de la session absent')
+      return loadCvCards(profile, answers)
     },
 
     async handoff(user, transcript) {

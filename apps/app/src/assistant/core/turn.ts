@@ -5,7 +5,7 @@ import { z } from 'zod'
 import {
   DISPLAY_TURNS, HISTORY_TURNS, SUPPORT_TURNS, cleanAnswer, isConversationId, parseUserMessage, transcriptForSupport, trimHistory,
 } from './rules'
-import type { AssistantHost, ChatMessage, Filing } from './types'
+import type { AnswerCards, AssistantHost, AssistantUser, ChatMessage, DisplayedMessage, Filing } from './types'
 
 export type AssistantErrorCode = 'unauthorized' | 'invalid' | 'not_found' | 'quota' | 'unavailable' | 'refused'
 export type AssistantError = { ok: false; code: AssistantErrorCode; error: string }
@@ -13,10 +13,11 @@ export type AssistantError = { ok: false; code: AssistantErrorCode; error: strin
 /**
  * `saved: false` : la réponse n'a pas pu être enregistrée. Elle s'affiche quand même (le modèle a déjà répondu, donc
  * facturé), sans pouvoir être reprise ni transmise ; `conversationId` est alors null pour une nouvelle conversation.
+ * `cards` : absent sur un site sans fiches.
  */
-export type TurnResult = { ok: true; conversationId: string | null; answer: string; saved: boolean } | AssistantError
+export type TurnResult = { ok: true; conversationId: string | null; answer: string; saved: boolean; cards?: AnswerCards } | AssistantError
 /** Discussion affichée ; `omitted` : ses premiers messages ne sont pas affichés (DISPLAY_TURNS). */
-export interface OpenConversation extends Filing { conversationId: string; messages: ChatMessage[]; omitted: boolean }
+export interface OpenConversation extends Filing { conversationId: string; messages: DisplayedMessage[]; omitted: boolean }
 export type LatestResult = { ok: true; conversation: OpenConversation | null } | AssistantError
 export type HandoffOutcome = { ok: true; url: string } | AssistantError
 
@@ -39,6 +40,20 @@ const TurnInput = z.object({
 })
 
 const errorText = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(0, 500)
+
+/**
+ * Fiches de chaque réponse ; null si le site n'en a pas. Une panne n'enlève que les fiches : la réponse, déjà obtenue et
+ * facturée, s'affiche quand même.
+ */
+async function readCards(host: AssistantHost, user: AssistantUser, answers: string[]): Promise<AnswerCards[] | null> {
+  if (!host.cards) return null
+  try {
+    return await host.cards(user, answers)
+  } catch (err) {
+    console.error('[assistant] fiches des réponses illisibles', errorText(err))
+    return answers.map(() => null)
+  }
+}
 
 /** Envoie un message : vérifie l'utilisateur, la saisie, la conversation et le quota, appelle le modèle, enregistre l'échange. */
 export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date): Promise<TurnResult> {
@@ -76,13 +91,15 @@ export async function runTurn(host: AssistantHost, rawInput: unknown, now: Date)
     return ASSISTANT_ERRORS.noAnswer
   }
   // Enregistré seulement après la réponse : une question sans réponse ne reste jamais en base.
+  let saved = true
   try {
     await host.store.append(user, { conversationId, isNew, question: message.text, answer, provider: reply.provider })
   } catch (err) {
     console.error('[assistant] réponse du modèle non enregistrée', reply.provider, errorText(err))
-    return { ok: true, conversationId: input.data.conversationId, answer, saved: false }
+    saved = false
   }
-  return { ok: true, conversationId, answer, saved: true }
+  const cards = await readCards(host, user, [answer])
+  return { ok: true, conversationId: saved ? conversationId : input.data.conversationId, answer, saved, ...(cards && { cards: cards[0] }) }
 }
 
 /** Dernière conversation de l'utilisateur, pour la réafficher à l'ouverture de l'assistant. */
@@ -90,18 +107,21 @@ export async function loadLatest(host: AssistantHost): Promise<LatestResult> {
   const user = await host.getUser()
   if (!user) return ASSISTANT_ERRORS.unauthorized
   const conversationId = await host.store.latestId(user.id)
-  return { ok: true, conversation: conversationId ? await readConversation(host, user.id, conversationId) : null }
+  return { ok: true, conversation: conversationId ? await readConversation(host, user, conversationId) : null }
 }
 
 /** Discussion de l'utilisateur, prête à afficher ; null si elle est introuvable ou à quelqu'un d'autre. */
-export async function readConversation(host: AssistantHost, userId: string, conversationId: string): Promise<OpenConversation | null> {
+export async function readConversation(host: AssistantHost, user: AssistantUser, conversationId: string): Promise<OpenConversation | null> {
   // Un échange de plus que l'affichage : il dit s'il en reste avant.
   const [turns, filing] = await Promise.all([
-    host.store.list(userId, conversationId, DISPLAY_TURNS + 1), host.store.filing(userId, conversationId),
+    host.store.list(user.id, conversationId, DISPLAY_TURNS + 1), host.store.filing(user.id, conversationId),
   ])
   if (turns.length === 0 || !filing) return null
   // Affichée dans le navigateur : sans le modèle qui a répondu.
-  const messages = turns.slice(-DISPLAY_TURNS * 2).map(({ role, content }) => ({ role, content }))
+  const messages: DisplayedMessage[] = turns.slice(-DISPLAY_TURNS * 2).map(({ role, content }) => ({ role, content }))
+  const answers = messages.filter(m => m.role === 'assistant')
+  const cards = await readCards(host, user, answers.map(m => m.content))
+  if (cards) answers.forEach((answer, i) => { answer.cards = cards[i] })
   return { conversationId, messages, omitted: turns.length > messages.length, ...filing }
 }
 

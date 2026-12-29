@@ -34,7 +34,7 @@ export async function openConversation(host: AssistantHost, rawId: unknown): Pro
   const user = await host.getUser()
   if (!user) return ASSISTANT_ERRORS.unauthorized
   if (!isConversationId(rawId)) return fail('invalid', 'Discussion invalide.')
-  const conversation = await readConversation(host, user.id, rawId)
+  const conversation = await readConversation(host, user, rawId)
   return conversation ? { ok: true, conversation } : ASSISTANT_ERRORS.notFound
 }
 
