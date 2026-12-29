@@ -5,7 +5,8 @@ import {
 } from '../client-lookup/rules'
 
 // Dossier complet du client d'un AO (ADR 0089, page /recruiter/parametres/boites-ao/<offre>/client) : raison de l'appel
-// d'offres, contacts, histoire, groupe, projets et points de douleur de la société, trouvés chez Apollo puis sur le web. Règles pures, testées
+// d'offres, projets et points de douleur de la direction qui a le besoin, contacts, histoire, groupe et autres projets de la
+// société, trouvés chez Apollo puis sur le web. Règles pures, testées
 // dans rules.test.ts, sans dépendance serveur (la page lit les types et les libellés). **L'IA cherche, le code vérifie** :
 // une information du web sans lien rendu par la recherche elle-même n'est jamais gardée.
 
@@ -90,6 +91,9 @@ const rank = z.number().int().nonnegative()
 const by = z.enum(['claude', 'gpt4o'])
 export type SearchedBy = z.infer<typeof by>
 
+/** Problème publié sur le web ; `project` : '' quand la page parle des projets en général. */
+const WebPainSchema = z.object({ kind: painKind, problem: text(200), project: text(150), detail: text(350), period: text(40), source: rank })
+
 export const ResearchSchema = z.object({
   at: text(40),
   by,
@@ -103,15 +107,14 @@ export const ResearchSchema = z.object({
   history: z.array(z.object({ date: text(10), fact: text(300), source: rank })).max(MAX_HISTORY),
   group: z.array(z.object({ name: text(120), link: z.enum(['parent', 'shareholder', 'subsidiary', 'sister']), detail: text(160), source: rank })).max(MAX_GROUP),
   projects: z.array(z.object({ name: text(150), detail: text(350), period: text(40), source: rank })).max(MAX_PROJECTS),
-  /** `project` : '' quand la page parle des projets en général. */
-  painPoints: z.array(z.object({ kind: painKind, problem: text(200), project: text(150), detail: text(350), period: text(40), source: rank })).max(MAX_PAINS).nullable().default(null),
+  painPoints: z.array(WebPainSchema).max(MAX_PAINS).nullable().default(null),
   sources: z.array(SourceSchema),
   /** Informations données par l'IA et écartées faute de source vérifiable. */
   dropped: z.number().int().nonnegative(),
 })
 export type CompanyResearch = z.infer<typeof ResearchSchema>
 
-/** Taille de `dataJson` dans ao_client_profiles, avec une marge. */
+/** Taille de `dataJson` dans ao_client_profiles (20 000), avec une marge. */
 const MAX_JSON = 19_500
 
 /** Recherche ramenée à ce que la base accepte : la plus longue des listes perd ses derniers éléments (les moins utiles). */
@@ -171,6 +174,51 @@ export function isQuoted(quote: string, source: string): boolean {
   return wanted.length >= 3 && ` ${words(source).join(' ')} `.includes(` ${wanted.join(' ')} `)
 }
 
+// ── Direction qui a le besoin ────────────────────────────────────
+
+const MAX_DIRECTION_PROJECTS = 6
+const MAX_DIRECTION_PAINS = 5
+export const DIRECTION_LIMITS = { projects: MAX_DIRECTION_PROJECTS, painPoints: MAX_DIRECTION_PAINS } as const
+
+/**
+ * Projets et points de douleur de la direction (métier) qui a le besoin de l'AO, et non de toute la société (demande du
+ * 2026-12-29). Propre à l'offre : deux AO du même client viennent souvent de deux directions.
+ */
+export const DirectionSchema = z.object({
+  at: text(40),
+  by,
+  /** « Direction des risques » ; '' : l'AO ne permet pas de la reconnaître, les listes sont alors vides. */
+  name: text(120),
+  /** Nommée par l'AO (vérifié, prompts.ts) ; false : déduite de la mission par l'IA, présentée comme telle. */
+  inTender: z.boolean(),
+  /** Société de cette direction, telle que cherchée : le client final s'il y en a un, sinon le client. */
+  company: text(200),
+  part: z.enum(['client', 'endClient']),
+  /** Département français du lieu de la mission (« 75 ») ; '' : inconnu. */
+  area: text(3),
+  /** `place` : lieu donné par la page ; `area` : son département ; `link` : ce qui rattache le projet à la direction. */
+  projects: z.array(z.object({ name: text(150), detail: text(450), period: text(40), place: text(80), area: text(3), link: text(200), source: rank })).max(MAX_DIRECTION_PROJECTS),
+  painPoints: z.array(WebPainSchema).max(MAX_DIRECTION_PAINS),
+  sources: z.array(SourceSchema),
+  dropped: z.number().int().nonnegative(),
+})
+export type ClientDirection = z.infer<typeof DirectionSchema>
+/** Ce que rend la recherche : `part` est ajouté par le déroulé, qui sait chez qui il a cherché (engine.ts). */
+export type FoundDirection = Omit<ClientDirection, 'part'>
+
+/** Projet mené dans le département du lieu de la mission ; un lieu inconnu d'un côté ou de l'autre ne compte pas. */
+export const isInSameArea = (project: { area: string }, direction: { area: string }) => !!direction.area && project.area === direction.area
+
+const sameText = (a: string, b: string) => words(a).join(' ') === words(b).join(' ')
+
+/** Projets et points de douleur du reste de la société : sans ceux déjà montrés pour la direction. */
+export function outsideDirection(research: CompanyResearch, direction: ClientDirection | null): Pick<CompanyResearch, 'projects' | 'painPoints'> {
+  return {
+    projects: research.projects.filter(p => !direction?.projects.some(d => sameText(d.name, p.name))),
+    painPoints: research.painPoints && research.painPoints.filter(p => !direction?.painPoints.some(d => sameText(d.problem, p.problem))),
+  }
+}
+
 // ── Contacts ─────────────────────────────────────────────────────
 
 const DossierContactSchema = PersonSchema.extend({
@@ -213,7 +261,7 @@ export function contactsByRole(contacts: ShownContact[]): { role: ContactRole; c
 // ── Dossier ──────────────────────────────────────────────────────
 
 /** Parties cherchées séparément : l'échec de l'une laisse les autres, « Compléter » ne refait qu'elle. */
-export const DOSSIER_PARTS = ['client', 'endClient', 'reason', 'contacts'] as const
+export const DOSSIER_PARTS = ['client', 'endClient', 'reason', 'direction', 'contacts'] as const
 export type DossierPart = (typeof DOSSIER_PARTS)[number]
 
 export const StoredDossierSchema = z.object({
@@ -227,6 +275,8 @@ export const StoredDossierSchema = z.object({
   })).max(2),
   contacts: z.array(DossierContactSchema).max(MAX_DOSSIER_CONTACTS),
   reason: ReasonSchema.nullable(),
+  /** null : pas cherchée (dossier d'avant le 2026-12-29) ou recherche en échec ; « Compléter la recherche » l'ajoute. */
+  direction: DirectionSchema.nullable().default(null),
   missing: z.array(z.enum(DOSSIER_PARTS)),
   notes: z.array(text(300)).max(8),
   /** AO venu d'un autre domaine que celui de la société trouvée par le dossier (domainWarning). */
@@ -235,18 +285,33 @@ export const StoredDossierSchema = z.object({
 /** Dossier tel qu'enregistré : les contacts de la fiche simple et les recherches sur les sociétés restent dans leurs documents. */
 export type StoredDossier = z.infer<typeof StoredDossierSchema>
 
+/** Retire la fin de chaque liste, dans l'ordre donné, tant que la donnée dépasse `max` caractères. */
+function trimToFit(data: unknown, lists: (unknown[] | undefined)[], max: number, afterEach: () => void) {
+  for (const list of lists) {
+    while (list?.length && JSON.stringify(data).length > max) {
+      list.pop()
+      afterEach()
+    }
+  }
+}
+/** Sources rangées dans l'ordre où elles sont citées (citations) : celles de ce qui a été retiré sont les dernières. */
+const dropUncited = (sources: WebSource[], cited: { source: number }[]) => {
+  sources.length = Math.min(sources.length, Math.max(0, ...cited.map(item => item.source + 1)))
+}
+
 /**
  * Dossier ramené à ce que la base accepte : filiales (leur nombre reste affiché), hypothèses, extraits, faits et points de
- * douleur partent d'abord ; les contacts, payés, en dernier.
+ * douleur partent d'abord ; les contacts, payés, en dernier. La direction est mesurée à part : elle a son document
+ * (store.ts), elle ne fait donc rien perdre au reste.
  */
 export function fitDossier(dossier: StoredDossier, max = MAX_JSON): StoredDossier {
-  const fitted = structuredClone(dossier)
-  const { companies, reason, contacts } = fitted
-  const lists: (unknown[] | undefined)[] = [...companies.map(c => c.company?.group?.subsidiaries), reason?.hypotheses, reason?.quotes, reason?.facts, reason?.painPoints ?? undefined, contacts]
-  for (const list of lists) while (list?.length && JSON.stringify(fitted).length > max) list.pop()
-  // Sources rangées dans l'ordre des faits (citations) : celles des faits retirés sont les dernières.
-  if (reason) reason.sources.length = Math.max(0, ...reason.facts.map(f => f.source + 1))
-  return fitted
+  const { direction, ...rest } = structuredClone(dossier)
+  const { companies, reason, contacts } = rest
+  trimToFit(rest, [
+    ...companies.map(c => c.company?.group?.subsidiaries), reason?.hypotheses, reason?.quotes, reason?.facts, reason?.painPoints ?? undefined, contacts,
+  ], max, () => { if (reason) dropUncited(reason.sources, reason.facts) })
+  if (direction) trimToFit(direction, [direction.painPoints, direction.projects], max, () => dropUncited(direction.sources, [...direction.projects, ...direction.painPoints]))
+  return { ...rest, direction }
 }
 
 export interface DossierCompany { part: 'client' | 'endClient'; name: string; company: ClientCompany | null; research: CompanyResearch | null }
@@ -257,6 +322,7 @@ export interface ClientDossier {
   companies: DossierCompany[]
   contacts: ShownContact[]
   reason: TenderReason | null
+  direction: ClientDirection | null
   missing: DossierPart[]
   notes: string[]
   /** AO venu d'un autre domaine que celui du client (domainWarning). */
@@ -294,13 +360,13 @@ export function dossierView(
     c.origin === 'email' && c.emailStatus === '' ? { ...c, email: dossier.warning ? '' : c.email } : withoutForeignEmail(c, client)
   ))
   const companies = dossier.companies.map(({ part, name, company }, i) => ({ part, name, company, research: researches[i] ?? null }))
-  // Recherche sur une société en échec, non enregistrée, déjà purgée ou sans points de douleur : à compléter.
-  const missing = DOSSIER_PARTS.filter(part => dossier.missing.includes(part) || (part === 'reason' && lacksPainPoints(dossier.reason))
+  // Recherche sur une société en échec, non enregistrée, déjà purgée ou sans points de douleur, direction pas encore cherchée : à compléter.
+  const missing = DOSSIER_PARTS.filter(part => dossier.missing.includes(part) || (part === 'reason' && lacksPainPoints(dossier.reason)) || (part === 'direction' && !dossier.direction)
     || companies.some(c => c.part === part && (!c.research || lacksPainPoints(c.research))))
   return {
     at: dossier.at, companies, missing,
     contacts: [...known, ...dossier.contacts.filter(c => !known.some(k => k.id === c.id))].slice(0, MAX_DOSSIER_CONTACTS),
-    reason: dossier.reason, notes: dossier.notes, warning: lookup?.warning || dossier.warning,
+    reason: dossier.reason, direction: dossier.direction, notes: dossier.notes, warning: lookup?.warning || dossier.warning,
   }
 }
 
@@ -364,10 +430,10 @@ export function redoesLookup(
 }
 
 /** Toutes les pages citées, sans doublon, numérotées de 1 : le même numéro partout dans la page. */
-export function numberedSources(dossier: Pick<ClientDossier, 'companies' | 'contacts' | 'reason'>): { list: WebSource[]; numberOf: (source: WebSource) => number } {
+export function numberedSources(dossier: Pick<ClientDossier, 'companies' | 'contacts' | 'reason' | 'direction'>): { list: WebSource[]; numberOf: (source: WebSource) => number } {
   const list = new Map<string, WebSource>()
   const all = [
-    ...(dossier.reason?.sources ?? []), ...dossier.contacts.flatMap(c => (c.source ? [c.source] : [])),
+    ...(dossier.reason?.sources ?? []), ...(dossier.direction?.sources ?? []), ...dossier.contacts.flatMap(c => (c.source ? [c.source] : [])),
     ...dossier.companies.flatMap(c => c.research?.sources ?? []),
   ]
   for (const source of all) if (!list.has(urlKey(source.url))) list.set(urlKey(source.url), source)

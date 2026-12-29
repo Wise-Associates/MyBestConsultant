@@ -5,8 +5,8 @@ import { z } from 'zod'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { revealCutoff } from '@/lib/mbc-search/reveals'
-import { dossierDocumentId } from '../client-dossier/document-id'
-import { ResearchSchema, StoredDossierSchema, type CompanyResearch, type StoredDossier } from '../client-dossier/rules'
+import { clientDocumentIds, directionDocumentId, dossierDocumentId } from '../client-dossier/document-id'
+import { DirectionSchema, ResearchSchema, StoredDossierSchema, type CompanyResearch, type StoredDossier } from '../client-dossier/rules'
 import type { Dated } from './engine'
 import { CompanySchema, LookupSchema, PersonSchema, type ClientCompany, type ClientLookup, type ClientPerson, type KnownPerson } from './rules'
 
@@ -20,7 +20,8 @@ const codeOf = (err: unknown) => (err as { code?: number }).code
 /** Document absent ; une collection absente (404 aussi) est une panne : prise pour « aucune fiche », chaque ouverture paierait de nouveau. */
 const isMissingDocument = (err: unknown) => (err as { type?: string }).type === 'document_not_found'
 
-type Kind = 'lookup' | 'company' | 'person' | 'research' | 'dossier'
+/** Dix caractères au plus (attribut `kind`). */
+type Kind = 'lookup' | 'company' | 'person' | 'research' | 'dossier' | 'direction'
 
 /** Identifiant d'une société, de sa recherche web ou d'une personne : organisation + ce qui la désigne (36 caractères). */
 const cacheId = (kind: 'company' | 'person' | 'research', tenantId: string, key: string) =>
@@ -64,13 +65,25 @@ const remove = (id: string) =>
   createAdminClient().databases.deleteDocument(DB_ID, COLLECTIONS.AO_CLIENT_PROFILES, id).then(() => {}, err => { if (!isMissingDocument(err)) throw err })
 /** Fiche simple et dossier d'une offre supprimée. */
 export const deleteLookup = async (offerId: string): Promise<void> => {
-  await Promise.all([remove(offerId), remove(dossierDocumentId(offerId))])
+  await Promise.all(clientDocumentIds(offerId).map(remove))
 }
 
 // Dossier complet (ADR 0089) : ce qui est propre à l'offre, et la recherche web sur chaque société, partagée par ses AO.
-export const storedDossier = (tenantId: string, offerId: string, now: Date) => read(dossierDocumentId(offerId), tenantId, 'dossier', StoredDossierSchema, now)
-export const saveDossier = (tenantId: string, offerId: string, dossier: StoredDossier, keptSince: Date) =>
-  write(dossierDocumentId(offerId), tenantId, 'dossier', dossier, keptSince)
+// La direction qui a le besoin a son propre document : dans celui du dossier, elle en ferait couper le reste (fitDossier).
+export async function storedDossier(tenantId: string, offerId: string, now: Date): Promise<Dated<StoredDossier> | null> {
+  const [dossier, direction] = await Promise.all([
+    read(dossierDocumentId(offerId), tenantId, 'dossier', StoredDossierSchema, now), read(directionDocumentId(offerId), tenantId, 'direction', DirectionSchema, now),
+  ])
+  return dossier && { ...dossier, value: { ...dossier.value, direction: direction?.value ?? null } }
+}
+export async function saveDossier(tenantId: string, offerId: string, dossier: StoredDossier, keptSince: Date): Promise<void> {
+  const { direction } = dossier
+  await Promise.all([
+    write(dossierDocumentId(offerId), tenantId, 'dossier', { ...dossier, direction: null }, keptSince),
+    // Sans direction, celle d'une recherche précédente ne doit pas revenir avec ce dossier.
+    direction ? write(directionDocumentId(offerId), tenantId, 'direction', direction, keptSince) : remove(directionDocumentId(offerId)),
+  ])
+}
 export const storedResearch = (tenantId: string, query: { domain: string; name: string }, now: Date) =>
   read(cacheId('research', tenantId, companyKey(query)), tenantId, 'research', ResearchSchema, now)
 export const saveResearch = (tenantId: string, query: { domain: string; name: string }, research: CompanyResearch, now: Date) =>

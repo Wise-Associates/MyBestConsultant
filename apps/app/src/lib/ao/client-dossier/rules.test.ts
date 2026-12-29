@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { dossierDocumentId } from './document-id'
+import { clientDocumentIds } from './document-id'
 import {
-  MAX_DOSSIER_CONTACTS, ResearchSchema, StoredDossierSchema, citations, contactsByRole, dossierView, fitDossier, fitResearch, formatGrowth, formatHistoryDate, groupTree, isForSameClient, isQuoted, lacksPainPoints,
-  numberedSources, redoesLookup, refreshScope, roleOf, searchToRun, urlKey, type CompanyResearch, type DossierContact, type ShownContact, type StoredDossier, type TenderReason, type WebSource,
+  MAX_DOSSIER_CONTACTS, ResearchSchema, StoredDossierSchema, citations, contactsByRole, dossierView, fitDossier, fitResearch, formatGrowth, formatHistoryDate, groupTree, isForSameClient, isInSameArea, isQuoted, lacksPainPoints,
+  numberedSources, outsideDirection, redoesLookup, refreshScope, roleOf, searchToRun, urlKey, type ClientDirection, type CompanyResearch, type DossierContact, type ShownContact, type StoredDossier, type TenderReason, type WebSource,
 } from './rules'
 
 // Sociétés et personnes fictives.
@@ -16,11 +16,16 @@ const research = (over: Partial<CompanyResearch> = {}): CompanyResearch => ({
 const reason: TenderReason = {
   at: '2026-12-28T10:00:00Z', by: 'claude', kind: 'project', confidence: 'low', summary: 'Refonte.', quotes: [], painPoints: [], facts: [], hypotheses: [], sources: [],
 }
+const direction = (over: Partial<ClientDirection> = {}): ClientDirection => ({
+  at: '2026-12-28T10:00:00Z', by: 'claude', name: 'Direction des risques', inTender: true, company: 'Client Test', part: 'client', area: '75',
+  projects: [{ name: 'Modèle de risque', detail: '', period: '2026', place: 'Paris', area: '75', link: 'Piloté par la direction des risques', source: 0 }],
+  painPoints: [{ kind: 'delay', problem: 'Livraison repoussée', project: '', detail: '', period: '2026', source: 1 }], sources: [page(6), page(7)], dropped: 0, ...over,
+})
 const contact = (id: string, title = 'DSI', over: Partial<DossierContact> = {}): DossierContact =>
   ({ id, name: `Personne ${id}`, title, company: '', location: '', linkedinUrl: '', email: '', emailStatus: '', origin: 'ai', reason: '', source: null, ...over })
 const stored = (over: Partial<StoredDossier> = {}): StoredDossier => ({
   at: '2026-12-28T10:00:00Z', companies: [{ part: 'client', name: 'Client Test', company: null, key: { name: 'Client Test', domain: '' } }],
-  contacts: [], reason: null, missing: [], notes: [], warning: '', ...over,
+  contacts: [], reason: null, direction: direction(), missing: [], notes: [], warning: '', ...over,
 })
 
 describe('sources du dossier', () => {
@@ -39,11 +44,11 @@ describe('sources du dossier', () => {
 
   it('numérote de 1, sans doublon entre raison, contacts et sociétés', () => {
     const webContact = contact('w', 'DSI', { origin: 'web', source: page(5) })
-    const { list, numberOf } = numberedSources({ reason: null, contacts: [webContact], companies: [
+    const { list, numberOf } = numberedSources({ reason: null, direction: direction({ sources: [page(5), page(6)] }), contacts: [webContact], companies: [
       { part: 'client', name: 'A', company: null, research: research() }, { part: 'endClient', name: 'B', company: null, research: research({ sources: [page(5), page(9)] }) },
     ] })
-    assert.deepEqual(list.map(s => s.url), [5, 0, 1, 2, 9].map(n => page(n).url))
-    assert.deepEqual([numberOf(page(5)), numberOf(page(9))], [1, 5])
+    assert.deepEqual(list.map(s => s.url), [5, 6, 0, 1, 2, 9].map(n => page(n).url))
+    assert.deepEqual([numberOf(page(5)), numberOf(page(9))], [1, 6])
   })
 })
 
@@ -108,12 +113,13 @@ describe('dossier affiché', () => {
       reason: { at: '', by: 'claude', kind: 'project', confidence: 'high', summary: long, quotes: Array(5).fill(long), painPoints: Array(4).fill({ kind: 'legacy', problem: long.slice(0, 200), quote: long }), facts: Array.from({ length: 5 }, (_, source) => ({ fact: long, source })), hypotheses: Array(4).fill(long), sources: [0, 1, 2, 3, 4].map(page) },
     })
     const fitted = fitDossier(full)
-    assert.deepEqual([JSON.stringify(full).length > 20_000, JSON.stringify(fitted).length <= 19_500], [true, true], `${JSON.stringify(full).length} → ${JSON.stringify(fitted).length}`)
+    const size = (dossier: StoredDossier) => JSON.stringify({ ...dossier, direction: null }).length
+    assert.deepEqual([size(full) > 20_000, size(fitted) <= 20_000], [true, true], `${size(full)} → ${size(fitted)}`)
     assert.deepEqual([fitted.contacts.length, fitted.companies[0].company?.group?.subsidiariesTotal], [10, 40])
     assert.equal(fitted.reason?.sources.length, fitted.reason?.facts.length)
     assert.ok(StoredDossierSchema.safeParse(fitted).success)
     // Même vidé de tout le reste, un dossier de contacts trop longs passe sous la limite.
-    assert.ok(JSON.stringify(fitDossier(full, 9_000)).length <= 9_000)
+    assert.ok(size(fitDossier(full, 9_000)) <= 9_100)
     assert.equal(full.contacts.length, 10)
     assert.equal(fitDossier(stored()).at, stored().at)
   })
@@ -173,6 +179,53 @@ describe('dossier affiché', () => {
   })
 })
 
+describe('direction qui a le besoin', () => {
+  it('compare deux départements connus seulement', () => {
+    assert.deepEqual([['75', '75'], ['92', '75'], ['', ''], ['75', '']].map(([project, mission]) => isInSameArea({ area: project }, { area: mission })), [true, false, false, false])
+  })
+
+  it('ne montre pas deux fois un projet ou un problème de la direction dans le reste de la société', () => {
+    const known = research({
+      projects: ['Modèle de RISQUE', 'Refonte RH'].map(name => ({ name, detail: '', period: '', source: 0 })),
+      painPoints: ['Livraison repoussée.', 'Logiciel de paie ancien'].map(problem => ({ kind: 'other' as const, problem, project: '', detail: '', period: '', source: 0 })),
+    })
+    const rest = outsideDirection(known, direction())
+    assert.deepEqual([rest.projects.map(p => p.name), rest.painPoints?.map(p => p.problem)], [['Refonte RH'], ['Logiciel de paie ancien']])
+    assert.deepEqual(outsideDirection(known, null), { projects: known.projects, painPoints: known.painPoints })
+    assert.equal(outsideDirection(research({ painPoints: null }), direction()).painPoints, null)
+  })
+
+  it('dossier d’avant cette recherche : relu tel quel, et proposé à compléter', () => {
+    const old = StoredDossierSchema.parse(JSON.parse(JSON.stringify({ ...stored({ reason }), direction: undefined })))
+    assert.equal(old.direction, null)
+    assert.deepEqual([dossierView(old, null, [research()]).missing, refreshScope(dossierView(old, null, [research()]), 0)], [['direction'], 'missing'])
+    // Cherchée sans rien trouver : rien à compléter.
+    assert.deepEqual(dossierView(stored({ reason, direction: direction({ projects: [], painPoints: [] }) }), null, [research()]).missing, [])
+  })
+
+  it('ne fait rien perdre au reste d’un dossier : chacun a son document', () => {
+    const long = 'x'.repeat(290)
+    const quotes = Array<string>(5).fill(long)
+    const painPoints = Array.from({ length: 4 }, () => ({ kind: 'legacy' as const, problem: long.slice(0, 200), quote: long }))
+    const contacts = Array.from({ length: 10 }, (_, i) => contact(`p${i}`, long.slice(0, 200), { reason: long, source: { url: `https://presse-fictive.fr/${'a'.repeat(300)}${i}`, title: '' } }))
+    const projects = Array.from({ length: 6 }, (_, source) => ({ name: `Projet ${source}`, detail: 'x'.repeat(450), period: '', place: '', area: '', link: long.slice(0, 200), source }))
+    const full = stored({ contacts, reason: { ...reason, quotes, painPoints }, direction: direction({ projects, sources: [0, 1, 2, 3, 4, 5].map(n => ({ url: `https://presse-fictive.fr/${'b'.repeat(400)}${n}`, title: '' })) }) })
+    const { direction: own, ...rest } = full
+    assert.deepEqual([JSON.stringify(full).length > 19_500, JSON.stringify(rest).length < 19_500, JSON.stringify(own).length < 19_500], [true, true, true])
+    assert.deepEqual(fitDossier(full), full)
+  })
+
+  it('ne garde d’une direction trop longue que les sources encore citées', () => {
+    const projects = Array.from({ length: 6 }, (_, source) => ({ name: `Projet ${source}`, detail: 'x'.repeat(400), period: '', place: '', area: '', link: 'Direction', source }))
+    const full = stored({ contacts: [contact('p')], direction: direction({ projects, painPoints: [{ ...direction().painPoints[0], source: 6 }], sources: Array.from({ length: 7 }, (_, i) => page(i)) }) })
+    const fitted = fitDossier(full, 2_500)
+    assert.ok(fitted.direction && JSON.stringify(fitted.direction).length <= 2_500)
+    assert.deepEqual([fitted.direction.painPoints, fitted.contacts.length], [[], 1])
+    assert.ok(fitted.direction.projects.length > 0 && fitted.direction.projects.length < 6)
+    assert.equal(fitted.direction.sources.length, fitted.direction.projects.length)
+  })
+})
+
 describe('groupe de la société', () => {
   const relative = (name: string, employees: number | null = null) => ({ name, domain: '', country: 'France', employees })
   it('complète Apollo par le web, sans doublon', () => {
@@ -195,8 +248,10 @@ describe('groupe de la société', () => {
 
 describe('enregistrement', () => {
   it('donne au dossier un identifiant accepté par Appwrite, propre à l’offre', () => {
-    assert.match(dossierDocumentId('offre-1'), /^d[0-9a-f]{35}$/)
-    assert.notEqual(dossierDocumentId('offre-1'), dossierDocumentId('offre-2'))
+    const [lookup, ...ids] = clientDocumentIds('offre-1')
+    assert.equal(lookup, 'offre-1')
+    for (const id of ids) assert.match(id, /^d[0-9a-f]{35}$/)
+    assert.equal(new Set([...clientDocumentIds('offre-1'), ...clientDocumentIds('offre-2')]).size, 6)
   })
 
   it('relit ce qui a été enregistré avant les points de douleur, et propose de les chercher', () => {

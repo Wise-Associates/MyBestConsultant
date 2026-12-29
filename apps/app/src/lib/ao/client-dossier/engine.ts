@@ -2,13 +2,13 @@ import type { MbcProfile } from '@/lib/mbc-search/rules'
 import { ClientLookupError, type Dated } from '../client-lookup/engine'
 import type { AoForClient, ClientPlan } from '../client-lookup/prompts'
 import {
-  domainWarning, isExpectedCompany, isSamePerson, looksLikeKnown, siteOf, withoutForeignEmail, type ClientCompany, type ClientLookup, type ClientPerson, type KnownPerson,
+  domainWarning, isExpectedCompany, isSamePerson, looksLikeKnown, sameCompanyName, siteOf, withoutForeignEmail, type ClientCompany, type ClientLookup, type ClientPerson, type KnownPerson,
 } from '../client-lookup/rules'
 import type { AoContact } from '../types'
 import type { CompanyTarget, WebPerson } from './prompts'
 import {
   DOSSIER_PARTS, MAX_DOSSIER_CONTACTS, MAX_DOSSIER_CREDITS, MIN_CONTACTS, fitDossier, formatHistoryDate, lacksPainPoints,
-  type CompanyResearch, type DossierContact, type DossierPart, type StoredDossier, type TenderReason,
+  type ClientDirection, type CompanyResearch, type DossierContact, type DossierPart, type FoundDirection, type StoredDossier, type TenderReason,
 } from './rules'
 
 // Déroulé du dossier d'un client (ADR 0089), appels externes injectés (service.ts) : testé sans Apollo ni IA dans
@@ -23,6 +23,8 @@ export interface DossierDeps {
   research(target: CompanyTarget): Promise<Dated<CompanyResearch>>
   /** Recherche web de la raison de l'AO. */
   reason(client: CompanyTarget, endClient: CompanyTarget | null): Promise<TenderReason>
+  /** Recherche web des projets de la direction qui a le besoin, dans la société donnée. */
+  direction(company: CompanyTarget): Promise<FoundDirection>
   /** Recherche web de personnes en poste. */
   webPeople(client: CompanyTarget): Promise<WebPerson[]>
   /** Société d'Apollo avec son groupe (1 crédit si elle est trouvée et n'est pas en cache). */
@@ -70,7 +72,7 @@ const mergeContacts = (contacts: DossierContact[], more: DossierContact[]) => mo
 /** Citée sur le web, pas trouvée chez Apollo. */
 const WEB_ID = 'web-'
 
-const PART_LABEL: Record<DossierPart, string> = { client: 'Société', endClient: 'Client final', reason: 'Raison de l’appel d’offres', contacts: 'Contacts' }
+const PART_LABEL: Record<DossierPart, string> = { client: 'Société', endClient: 'Client final', reason: 'Raison de l’appel d’offres', direction: 'Projets de la direction', contacts: 'Contacts' }
 
 /**
  * Cherche le dossier. `keptSince` : date de la plus ancienne donnée utilisée, d'où part sa conservation (90 jours). Lève si
@@ -95,7 +97,8 @@ export async function buildDossier({ ao, contact, lookup, previous, scope }: Dos
       return null
     }
   }
-  const redo = (part: DossierPart) => !completed || completed.value.missing.includes(part) || (part === 'reason' && lacksPainPoints(completed.value.reason))
+  const redo = (part: DossierPart) => !completed || completed.value.missing.includes(part)
+    || (part === 'reason' && lacksPainPoints(completed.value.reason)) || (part === 'direction' && !completed.value.direction)
 
   const found = lookup?.value.company ?? null
   const foundEnd = lookup?.value.endClient ?? null
@@ -185,23 +188,29 @@ export async function buildDossier({ ao, contact, lookup, previous, scope }: Dos
     return contacts
   }
 
-  const [clientFacts, endFacts, reason, contacts] = await Promise.all([
+  // Client final cité : c'est chez lui que se trouve la direction qui a le besoin, pas chez l'intermédiaire.
+  const [directionPart, directionTarget] = endClient ? ['endClient' as const, endClient] : ['client' as const, client]
+  const [clientFacts, endFacts, reason, direction, contacts] = await Promise.all([
     clientResearch,
     endClient && attempt('endClient', async () => keep(await deps.research(endClient))),
     redo('reason') ? attempt('reason', () => deps.reason(client, endClient)) : null,
+    redo('direction') ? attempt('direction', async (): Promise<ClientDirection> => ({ ...await deps.direction(directionTarget), part: directionPart })) : null,
     redo('contacts') ? findContacts() : [],
   ])
-  if (!clientFacts && !endFacts && !reason && contacts.length === 0) throw new ClientLookupError([...failures.values()][0] ?? 'Aucune information trouvée sur ce client : réessayez dans quelques instants.')
+  if (!clientFacts && !endFacts && !reason && !direction && contacts.length === 0) throw new ClientLookupError([...failures.values()][0] ?? 'Aucune information trouvée sur ce client : réessayez dans quelques instants.')
 
   const missing = DOSSIER_PARTS.filter(part => failures.has(part))
   const notes = missing.map(part => failures.get(part) ?? '')
   /** Résultat du dossier précédent, pour une partie qui n'est pas refaite ou qui vient d'échouer. */
   const before = (part: DossierPart) => (previous && (completed || failures.has(part)) ? previous.value : null)
   const [oldReason, oldContacts] = [reason ? null : before('reason')?.reason ?? null, before('contacts')?.contacts ?? []]
+  const lastDirection = direction ? null : before('direction')?.direction ?? null
+  // Celle d'un client final que l'AO n'a plus, ou d'un autre : ses projets passeraient pour ceux du client.
+  const oldDirection = lastDirection?.part === directionPart && sameCompanyName(lastDirection.company, directionTarget.name) ? lastDirection : null
   // Société demandée à Apollo avec les contacts : même panne, même reprise.
   const oldCompany = !company && before('contacts') ? previousClient ?? null : null
   company ??= oldCompany
-  if (previous && !completed && (oldReason || oldCompany || oldContacts.length > 0)) {
+  if (previous && !completed && (oldReason || oldDirection || oldCompany || oldContacts.length > 0)) {
     dates.push(previous.fetchedAt)
     notes.push(`Ce qui n’a pas abouti cette fois est repris de la recherche du ${formatHistoryDate(previous.value.at.slice(0, 10))}.`)
   }
@@ -213,7 +222,8 @@ export async function buildDossier({ ao, contact, lookup, previous, scope }: Dos
         { part: 'client' as const, name: client.name, company, key: { name: client.name, domain: client.domain } },
         ...(endClient ? [{ part: 'endClient' as const, name: endClient.name, company: foundEnd, key: { name: endClient.name, domain: endClient.domain } }] : []),
       ],
-      contacts: mergeContacts([...kept, ...contacts], oldContacts).slice(0, MAX_DOSSIER_CONTACTS).map(c => withoutForeignEmail(c, company)), reason: reason ?? oldReason, missing, notes,
+      contacts: mergeContacts([...kept, ...contacts], oldContacts).slice(0, MAX_DOSSIER_CONTACTS).map(c => withoutForeignEmail(c, company)), reason: reason ?? oldReason, direction: direction ?? oldDirection,
+      missing, notes,
       // La société a pu être trouvée après la fiche simple, qui n'avait alors rien à comparer.
       warning: site ? domainWarning({ name: company?.name ?? client.name, domain: site }, ao.senderDomain, contact?.email ?? '') : previous?.value.warning ?? '',
     }),

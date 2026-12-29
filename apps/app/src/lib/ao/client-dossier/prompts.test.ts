@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AoForClient } from '../client-lookup/prompts'
-import { historyDate, parseReason, parseResearch, parseWebPeople, peopleSearchRequest, reasonRequest, researchRequest, type WebAnswer } from './prompts'
+import {
+  areaCode, directionRequest, historyDate, parseDirection, parseReason, parseResearch, parseWebPeople, peopleSearchRequest, reasonRequest, researchRequest, type WebAnswer,
+} from './prompts'
 import { urlKey } from './rules'
 
 // Sociétés, pages et personnes fictives.
@@ -21,7 +23,7 @@ const ao: AoForClient = {
 
 describe('demandes au modèle', () => {
   it('ne donne ni nom ni coordonnée de l’AO, et une société supposée comme telle', () => {
-    for (const text of [reasonRequest(ao, target, null, now), peopleSearchRequest(ao, target)]) assert.doesNotMatch(text, /ana@|Ana Exemple/)
+    for (const text of [reasonRequest(ao, target, null, now), directionRequest(ao, target, now), peopleSearchRequest(ao, target)]) assert.doesNotMatch(text, /ana@|Ana Exemple/)
     assert.match(researchRequest(target, now), /^Société : Client Test\nSite : client-test\.fr\nSecteur : insurance\nDate du jour : 2026-12-28$/)
     assert.match(researchRequest({ ...target, domain: '', guess: 'client-test.com' }, now), /Site possible, à vérifier : client-test\.com/)
     // Partagée par les autres AO de la même société : rien de cet AO n'y figure.
@@ -91,6 +93,13 @@ describe('recherche sur une société', () => {
     const r = parseResearch(answer({ societe: { ...societe, siege: fraud }, groupe: [{ nom: fraud, lien: 'filiale', source: PRESS }], projets: [{ nom: fraud, source: PRESS }, { nom: 'Refonte', periode: '01 23 45 67 89', source: PRESS }] }), target, now)
     assert.ok(r && r !== 'other')
     assert.deepEqual([r.headquarters, r.group, r.projects.map(p => [p.name, p.period])], ['', [], [['Refonte', '']]])
+    const named = (nom: string) => {
+      const found = parseResearch(answer({ societe, projets: [{ nom, source: PRESS }] }), target, now)
+      return found && found !== 'other' ? found.projects.map(p => p.name) : null
+    }
+    for (const phone of ['+33 (0)1 84 80 00 00', '0033 1 84 80 00 00', '+33-1-84-80-00-00', '0 800 123 456', '0800 123 456', '+44 20 7946 0958', '01.84.80.00.00']) assert.deepEqual(named(`Atlas, tél. ${phone}`), [], phone)
+    // Montants, dates et références ne sont pas des numéros.
+    for (const text of ['Budget de 12 500 000 €', '+12 500 000 € en 2026', 'Avis 26-105130', 'Lot 10 800 123', 'Phase 2024-2026', '100 800 000 €']) assert.deepEqual(named(text), [text])
   })
 
   it('rend null pour une réponse illisible (l’autre modèle est essayé)', () => {
@@ -132,6 +141,51 @@ describe('raison de l’appel d’offres', () => {
 
   it('rend null sans raison lisible', () => {
     for (const bad of ['rien', { ...raw, raison: '' }, { ...raw, raison: 'Appelez le 06 12 34 56 78' }]) assert.equal(parseReason(answer(bad), ao, now), null)
+  })
+})
+
+describe('projets de la direction qui a le besoin', () => {
+  const project = { nom: 'Refonte ALM', rattachement: 'Mené par la direction financière', description: 'Nouvel outil', periode: '2026', lieu: 'Lyon', departement: '69', source: PRESS }
+  const raw = { societe, direction: 'Direction financière', departement: '75', projets: [project, { ...project, nom: 'Contrôle des taux', lieu: 'Paris', departement: 75 }] }
+  const read = (over: object = {}, tender = ao) => {
+    const found = parseDirection(answer({ ...raw, ...over }), tender, target, now)
+    assert.ok(found && found !== 'other')
+    return found
+  }
+
+  it('place d’abord les projets du département de la mission, chacun avec sa source et son lien avec la direction', () => {
+    const d = read()
+    assert.deepEqual([d.name, d.company, d.area], ['Direction financière', 'Client Test', '75'])
+    assert.deepEqual(d.projects.map(p => [p.name, p.place, p.area, p.link, d.sources[p.source].url]), [
+      ['Contrôle des taux', 'Paris', '75', 'Mené par la direction financière', PRESS], ['Refonte ALM', 'Lyon', '69', 'Mené par la direction financière', PRESS],
+    ])
+  })
+
+  it('écarte et compte un projet sans lien avec la direction, sans source rendue ou sans nom', () => {
+    const d = read({ projets: [project, { ...project, rattachement: '' }, { ...project, source: 'https://ailleurs.fr/x' }, { ...project, nom: '' }], points_de_douleur: [{ type: 'retard', probleme: 'Retard inventé' }, { type: 'retard', probleme: 'Livraison repoussée', source: PAGE }] })
+    assert.deepEqual([d.projects.map(p => p.name), d.painPoints.map(p => [p.kind, p.problem]), d.dropped], [['Refonte ALM'], [['delay', 'Livraison repoussée']], 4])
+  })
+
+  it('sans lieu donné par la page, aucun département : le siège n’est pas le lieu d’un projet', () => {
+    // Il ne passe pas non plus devant un projet dont la page donne le lieu.
+    const d = read({ projets: [{ ...project, nom: 'Sans lieu', lieu: '', departement: '75' }, { ...project, nom: 'À Paris', lieu: 'Paris', departement: '75' }] })
+    assert.deepEqual(d.projects.map(p => [p.name, p.place, p.area]), [['À Paris', 'Paris', '75'], ['Sans lieu', '', '']])
+    assert.deepEqual(['75', ' 2a ', 1, '01', '974', '20', '96', '00', '750', 'Paris', null].map(areaCode), ['75', '2A', '', '01', '974', '20', '', '', '', '', ''])
+  })
+
+  it('dit si l’AO nomme la direction, ou si l’IA l’a déduite', () => {
+    const named = { ...ao, offer: { ...ao.offer, description: 'Au sein de la Direction Financière, vous pilotez le projet.' } }
+    assert.deepEqual([read({}, named).inTender, read().inTender], [true, false])
+  })
+
+  it('direction inconnue : aucun projet ne lui est prêté', () => {
+    const d = read({ direction: '', points_de_douleur: [{ type: 'retard', probleme: 'Livraison repoussée', source: PAGE }] })
+    assert.deepEqual([d.name, d.inTender, d.projects, d.painPoints], ['', false, [], []])
+  })
+
+  it('refuse une autre société, et une réponse illisible', () => {
+    assert.equal(parseDirection(answer({ ...raw, societe: { nom: 'Tout Autre', site: 'tout-autre.fr' } }), ao, target, now), 'other')
+    for (const bad of ['non', { ...raw, direction: undefined }, { ...raw, societe: undefined }]) assert.equal(parseDirection(answer(bad), ao, target, now), null)
   })
 })
 
