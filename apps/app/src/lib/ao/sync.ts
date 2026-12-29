@@ -1,4 +1,5 @@
 import { COLLECTIONS } from '@mbc/core/appwrite/config'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { handledUidsOf, nextCheckpoint, planRead, processingOrder, type ReadPlan } from './checkpoint'
 import { buildEmailContent, extractOffersFromEmail } from './extract'
 import { AiUnavailable, RetryLater, type ExtractionContext, type PassState } from './extractors/types'
@@ -471,6 +472,8 @@ async function processEnvelope(
       if (duplicate?.emailId === emailId) {
         await saveAoOfferIndex(duplicate, indexContext)
         if (details) await saveAoOfferDetails(duplicate.$id, details, channel, veilleSource, pageFill, { keepExisting: true })
+        // Cet essai a pu changer les clients cités ou la date limite de l'e-mail, exposés avec l'offre (offer-rag.ts).
+        signalMatching('appels-d-offres', duplicate.$id, 'saved')
         created++
         continue
       }

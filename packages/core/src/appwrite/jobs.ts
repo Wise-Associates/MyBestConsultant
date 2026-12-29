@@ -9,6 +9,7 @@ import { estimateJobSeniorityYears, SENIORITY_MAX } from '../job-seniority'
 import type { RecruiterSelection } from '../recruiter-job-filters'
 import { valuesByFrequency } from '../cvtheque-search'
 import { isDocumentId } from './document-id'
+import { signalMatching } from '../matching-signal'
 
 /**
  * Offres par requête quand on lit les candidatures d'une liste d'offres : Appwrite refuse plus de 100 valeurs dans un
@@ -212,6 +213,7 @@ export async function createJob(data: {
     ...data,
     isActive: true,
   })
+  signalMatching('offres', doc.$id, 'saved')
   return docToJob(doc as unknown as Record<string, unknown>)
 }
 
@@ -238,6 +240,7 @@ export async function countActiveJobs(tenantId: string): Promise<number> {
 export async function updateJobStatus(jobId: string, isActive: boolean): Promise<void> {
   const { databases } = createAdminClient()
   await databases.updateDocument(DB_ID, COLLECTIONS.JOBS, jobId, { isActive })
+  signalMatching('offres', jobId, 'saved')
 }
 
 /** Champs modifiables d'une offre (action du recruteur, contrôles faits par l'appelant) ; null efface la valeur. */
@@ -247,11 +250,13 @@ export async function updateJobFields(jobId: string, data: {
 }): Promise<void> {
   const { databases } = createAdminClient()
   await databases.updateDocument(DB_ID, COLLECTIONS.JOBS, jobId, data)
+  signalMatching('offres', jobId, 'saved')
 }
 
 export async function deleteJob(jobId: string): Promise<void> {
   const { databases } = createAdminClient()
   await databases.deleteDocument(DB_ID, COLLECTIONS.JOBS, jobId)
+  signalMatching('offres', jobId, 'deleted')
 }
 
 // ── Applications ──────────────────────────────────────────────────

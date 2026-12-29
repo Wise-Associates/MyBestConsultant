@@ -4,6 +4,7 @@ import type { Models } from 'node-appwrite'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { getOpenJobsOfTenant } from '@mbc/core/appwrite/jobs'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { assertVivierOfferMatchesReady, saveVivierOfferScores } from '@/lib/appwrite/vivier-offer-matches'
 import { classifySourceInBackground } from '@/lib/cv-classify'
 import type { CvProfile } from '@/lib/cv-profile-extract'
@@ -35,6 +36,8 @@ export async function buildVivierProfile(docId: string, fileId: string, tenantId
       candidateEmail: knownEmail || (profile.candidateEmail ?? ''),
       candidatePhone: profile.candidatePhone ?? '',
     })
+    // « Analyser à nouveau » : le CV est déjà classé, sa classification ne sera pas réenregistrée (ni signalée).
+    signalMatching('cvs', docId, 'saved')
     return profile
   } catch (err) {
     console.error('[vivier] profil du CV non créé', docId, errorText(err))

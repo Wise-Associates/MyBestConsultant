@@ -3,7 +3,9 @@
 Date : 2026-12-28. Statut : accepté (demande de l'utilisateur : « I want to integrate the matching api in place of our ai
 matching » ; plan validé, avec la précision « the question is an improvement, not ai cost »). Complète les ADR
 [0044](0044-cache-classification-prefiltre-matching.md) (préfiltre), [0047](0047-correspondances-ia-nouveaux-candidats.md)
-(nouveaux candidats) et [0065](0065-viviers-dans-le-matching-d-une-offre.md) (viviers). La notation ne change pas.
+(nouveaux candidats) et [0065](0065-viviers-dans-le-matching-d-une-offre.md) (viviers). La notation ne change pas. Depuis
+l'ADR [0090](0090-signaux-au-moteur-de-matching.md), les changements sont signalés au moteur : les délais de 15 à 20 minutes
+ci-dessous sont ceux d'avant, et ceux d'une panne.
 
 ## Contexte
 

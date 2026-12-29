@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import { aoOfferIdOfJob } from '@/lib/job-origin'
-import { serverApiOrigin } from '@/lib/server-api-url'
+import { serverApiOrigin } from '@mbc/core/server-api-url'
 
 // Moteur de matching (dépôt matching_cv_offres, docs/api_cvs.md et docs/api_offres.md ; ADR 0087) : il classe les CV les
 // plus proches d'une offre, et les offres les plus proches d'un CV. Il ne donne aucun score : MBC choisit avec lui les CV
 // à noter, puis les note comme avant (matchingScorer). Appelé par le serveur seulement : une même clé ouvre les offres et
 // les CV de toutes les organisations. Chaque identifiant reçu est revérifié dans Appwrite par l'appelant (organisation,
-// désinscription, CV présent) : l'index du moteur a jusqu'à 20 minutes de retard.
+// désinscription, CV présent) : l'index du moteur a du retard, une minute environ quand les changements lui sont signalés
+// (ADR 0090), 20 sinon.
 
 /** 5 à 9 secondes par appel en temps normal ; 60 secondes au moins demandées par la documentation du moteur. */
 export const MATCHING_API_TIMEOUT_MS = 60_000
@@ -17,7 +18,7 @@ const RESULT_COUNT = 50
  * entière dans son message d'erreur, qui est journalisé.
  */
 const KEY_FORMAT = /^[\x21-\x7e]{32,}$/
-/** Durée de réutilisation d'un classement : l'index du moteur ne change que toutes les 15 minutes. */
+/** Durée de réutilisation d'un classement : un CV entré dans l'index entre-temps attend le prochain « Rafraîchir ». */
 const REUSE_MS = 10 * 60_000
 /**
  * Appels simultanés au plus : le moteur calcule sur peu de processeurs, partagés avec l'assistant, et « Rafraîchir » n'a pas

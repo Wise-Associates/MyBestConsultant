@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { recordAudit } from './audit-store'
 import type { UserDeletionFacts } from './deletion-guards'
 
@@ -65,7 +66,11 @@ export async function updateAccount(adminId: string, authId: string, input: unkn
       if ((profile.lastName ?? '') !== v.lastName) { patch.lastName = v.lastName; changed.add('nom') }
       if ((profile.email ?? '') !== v.email) { patch.email = v.email; changed.add('email') }
       if ((profile.phone ?? '') !== v.phone) { patch.phone = v.phone || null; changed.add('telephone') }
-      if (Object.keys(patch).length) await databases.updateDocument(DB_ID, COLLECTIONS.USERS, profile.$id, patch)
+      if (Object.keys(patch).length) {
+        await databases.updateDocument(DB_ID, COLLECTIONS.USERS, profile.$id, patch)
+        // Le nom du candidat est retiré des textes donnés au moteur de matching : corrigé, ils changent.
+        if (profile.role === 'candidate') signalMatching('cvs', profile.$id, 'saved')
+      }
     }
   } finally {
     // Ce qui a été écrit est noté, même si une écriture suivante a échoué (champs seulement, jamais leurs valeurs).

@@ -5,6 +5,7 @@ import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import type { CvClassification } from '@/lib/cv-classification'
 import { isJobFamily, type JobFamily } from '@mbc/core/job-families'
 import { listAllByValues } from '@mbc/core/appwrite/list-all'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { removeCvFromIndex } from '@/lib/search/cv-index'
 
 // Classifications des CV (collection `cv_classifications`, ADR 0044) : une par CV source — candidat ou profil de chasseur
@@ -74,7 +75,7 @@ export async function candidateJobFamilies(candidateIds: string[]): Promise<Map<
   return families
 }
 
-/** Enregistre (ou remplace) la classification d'une source. */
+/** Enregistre (ou remplace) la classification d'une source, puis signale le CV au moteur de matching, qui le connaît par elle. */
 export async function saveClassification(record: ClassificationRecord): Promise<void> {
   const { databases } = createAdminClient()
   const id = classificationId(record.kind, record.sourceId)
@@ -95,6 +96,8 @@ export async function saveClassification(record: ClassificationRecord): Promise<
       await databases.updateDocument(DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, id, data)
     }
   }
+  // Profil d'un chasseur (`ownerId` d'un « candidate ») : jamais exposé au moteur.
+  if (record.kind === 'vivier' || !record.ownerId) signalMatching('cvs', record.sourceId, 'saved')
 }
 
 /** Efface la classification d'une source supprimée. Jamais bloquant : un échec est journalisé (le script la rattrape). */
@@ -106,7 +109,9 @@ export async function deleteClassification(kind: ClassifiedKind, sourceId: strin
   try {
     await createAdminClient().databases.deleteDocument(DB_ID, COLLECTIONS.CV_CLASSIFICATIONS, id)
   } catch (err) {
-    if (err instanceof AppwriteException && err.code === 404) return
-    console.error('[classification] classification d\'un CV supprimé non effacée', kind, sourceId, err instanceof Error ? err.message : err)
+    if (!(err instanceof AppwriteException && err.code === 404)) {
+      console.error('[classification] classification d\'un CV supprimé non effacée', kind, sourceId, err instanceof Error ? err.message : err)
+    }
   }
+  signalMatching('cvs', sourceId, 'deleted')
 }

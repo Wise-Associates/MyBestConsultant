@@ -6,6 +6,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { revalidatePath } from 'next/cache'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import { PLATFORM_NAME, PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
@@ -89,6 +90,7 @@ export async function scanCandidateCv(candidateId: string): Promise<{ ok?: boole
     await databases.updateDocument(DB_ID, COLLECTIONS.USERS, candidateId, {
       cvProfileJson: JSON.stringify({ ...existing, ...profile }),
     })
+    signalMatching('cvs', candidateId, 'saved')
     // Profil relu : peut maintenant répondre à une recherche enregistrée d'un recruteur (ADR 0045), après la réponse.
     after(() => alertSavedSearches(candidateId, { newCv: false }))
 
