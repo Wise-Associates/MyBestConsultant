@@ -83,6 +83,8 @@
 .omitted { margin: 0; text-align: center; color: var(--_text-muted); font-size: 12.5px; }
 .emptyTitle { display: block; margin-bottom: 4px; color: var(--_text); font-size: 15px; font-weight: 700; }
 
+.message { display: flex; flex-direction: column; gap: 8px; }
+
 .bubble {
   /* Marges fixées ici : le module ne compte pas sur la remise à zéro CSS du site hôte. */
   margin: 0; max-width: 85%; padding: 9px 13px; border-radius: 16px;
@@ -107,6 +109,22 @@
 .answer a { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .answer a:hover { text-decoration-thickness: 2px; }
 .pending { opacity: 0.7; }
+
+/* Fiches des éléments cités : une colonne dans la petite fenêtre, deux quand la largeur le permet. */
+.cards { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; align-items: start; }
+.card { padding: 11px 13px 5px; border: 1px solid var(--_border); border-radius: 14px; background: var(--_surface); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.card p { margin: 0; }
+.card .cardTitle { font-size: 14px; font-weight: 700; }
+.cardLabel { margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--_muted); border: 1px solid var(--_border); color: var(--_text-muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.card .cardFacts { margin-top: 2px; color: var(--_text-muted); }
+.cardDetails { margin-top: 6px; }
+.cardDetails summary { width: fit-content; padding: 4px 0; border-radius: 6px; color: var(--_text-muted); font-weight: 600; cursor: pointer; }
+.cardDetails summary:hover { color: var(--_text); }
+.cardDetails p { padding-bottom: 2px; }
+.cardLinks { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.cardLinks a { display: inline-flex; align-items: center; min-height: 32px; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cardLinks a:hover { text-decoration-thickness: 2px; }
+.cardsError { margin: 0; color: var(--_text-muted); font-size: 12.5px; line-height: 1.45; }
 
 .typing { align-self: flex-start; display: inline-flex; gap: 4px; padding: 13px 14px; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--_text-muted); animation: assistantDot 1.2s infinite ease-in-out; }
@@ -176,7 +194,8 @@
   .iconButton { width: 44px; height: 44px; }
   .bubble { max-width: 90%; }
   .assistant { max-width: 96%; }
-  .textButton { min-height: 44px; }
+  .textButton, .cardLinks a { min-height: 44px; }
+  .cardDetails summary { padding: 13px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
