@@ -6,7 +6,7 @@ import type { AoForClient, ClientPlan } from '../client-lookup/prompts'
 import type { ClientCompany, ClientLookup, ClientPerson, KnownPerson } from '../client-lookup/rules'
 import { buildDossier, type DossierDeps, type DossierInput } from './engine'
 import type { CompanyTarget } from './prompts'
-import { MAX_DOSSIER_CREDITS, type CompanyResearch, type StoredDossier, type TenderReason } from './rules'
+import { MAX_DOSSIER_CREDITS, type FoundDirection, type CompanyResearch, type StoredDossier, type TenderReason } from './rules'
 
 // Sociétés et personnes fictives ; chaque appel est compté : ce qui coûte ne doit partir que si c'est utile.
 const now = new Date('2026-12-28T10:00:00Z')
@@ -18,6 +18,8 @@ const employee = (id: string, title = 'DSI'): MbcProfile => ({ id, firstName: `P
 const research = (domain = 'client-test.fr'): CompanyResearch =>
   ({ at: now.toISOString(), by: 'claude', domain, activity: '', headquarters: '', source: null, history: [], group: [], projects: [], painPoints: [], sources: [], dropped: 0 })
 const reason: TenderReason = { at: now.toISOString(), by: 'claude', kind: 'project', confidence: 'low', summary: 'Refonte.', quotes: [], painPoints: [], facts: [], hypotheses: [], sources: [] }
+const direction = (company = 'Client Test'): FoundDirection =>
+  ({ at: now.toISOString(), by: 'claude', name: 'Direction des risques', inTender: true, company, area: '75', projects: [], painPoints: [], sources: [], dropped: 0 })
 const source = { url: 'https://presse-fictive.fr/a', title: 'A' }
 
 const ao: AoForClient = {
@@ -32,7 +34,7 @@ const input = (over: Partial<ClientLookup> = {}, previous: Dated<StoredDossier> 
 function fake(over: Partial<DossierDeps> = {}) {
   const calls: { name: string; args: unknown[] }[] = []
   const deps: DossierDeps = {
-    now, plan: async () => plan, research: async t => ({ value: research(t.domain || 'client-test.fr'), fetchedAt: now }), reason: async () => reason, webPeople: async () => [],
+    now, plan: async () => plan, research: async t => ({ value: research(t.domain || 'client-test.fr'), fetchedAt: now }), reason: async () => reason, direction: async t => direction(t.name), webPeople: async () => [],
     company: async () => ({ value: company('o1', 'Client Test', 'client-test.fr'), fetchedAt: now }),
     employees: async (_id, titles) => (titles.includes('achats') ? [employee('1', 'Acheteur'), employee('2', 'Acheteur')] : titles.includes('DSI') ? [employee('3'), employee('1')] : [employee('4', 'Risques')]),
     choose: async (people, max) => people.slice(0, max).map((_, index) => ({ index, reason: `raison ${index}` })),
@@ -60,6 +62,29 @@ describe('dossier du client d’un AO', () => {
     const again = fake()
     await buildDossier(input({}, { value: complete, fetchedAt: now }), again.deps)
     assert.equal(again.called('reason').length, 0)
+  })
+
+  it('ajoute les projets de la direction à un dossier d’avant eux sans rien repayer d’autre', async () => {
+    const { dossier: complete } = await buildDossier(input(), fake().deps)
+    const old = { value: { ...complete, direction: null }, fetchedAt: now }
+    const { deps, called } = fake()
+    const { dossier } = await buildDossier(input({}, old), deps)
+    assert.deepEqual([dossier.direction?.name, dossier.contacts, dossier.missing], ['Direction des risques', complete.contacts, []])
+    for (const paid of ['plan', 'reason', 'company', 'employees', 'choose', 'people', 'webPeople']) assert.equal(called(paid).length, 0, paid)
+    // Déjà cherchée : pas payée une seconde fois.
+    const again = fake()
+    await buildDossier(input({}, { value: dossier, fetchedAt: now }), again.deps)
+    assert.equal(again.called('direction').length, 0)
+  })
+
+  it('direction en échec : dite à compléter, sans perdre celle déjà trouvée quand tout est refait', async () => {
+    const down = fake({ direction: fails('La recherche web n’a pas abouti.') }).deps
+    const first = await buildDossier(input(), down)
+    assert.deepEqual([first.dossier.direction, first.dossier.missing], [null, ['direction']])
+    assert.match(first.dossier.notes.join(), /Projets de la direction : La recherche web/)
+    const before = { value: (await buildDossier(input(), fake().deps)).dossier, fetchedAt: new Date('2026-12-20T00:00:00Z') }
+    const { dossier, keptSince } = await buildDossier(input({}, before, 'all'), down)
+    assert.deepEqual([dossier.direction?.name, dossier.missing, keptSince.toISOString()], ['Direction des risques', ['direction'], '2026-12-20T00:00:00.000Z'])
   })
 
   it('réunit société, raison et contacts d’Apollo, une fonction après l’autre', async () => {
@@ -207,6 +232,17 @@ describe('dossier du client d’un AO', () => {
     assert.equal(called('employees').every(([id]) => id === 'o1'), true)
     assert.equal(called('webPeople').length, 0)
     assert.equal(called('company').length, 0)
+    // La direction qui a le besoin est chez lui, pas chez l'intermédiaire.
+    assert.deepEqual([called('direction').map(([t]) => (t as CompanyTarget).name), dossier.direction?.company, dossier.direction?.part], [['Banque Fictive'], 'Banque Fictive', 'endClient'])
+  })
+
+  it('direction d’un client final : gardée si son nom est complété, jamais prêtée au client quand il n’y en a plus, ni à un autre', async () => {
+    const ending = (name: string) => async () => ({ ...plan, endClient: { name, domain: '' } })
+    const before = { value: (await buildDossier(input(), fake({ plan: ending('Banque Fictive') }).deps)).dossier, fetchedAt: now }
+    const down = { direction: fails('La recherche web n’a pas abouti.') }
+    const redone = async (over: Partial<DossierDeps>) => (await buildDossier(input({}, before, 'all'), fake({ ...down, ...over }).deps)).dossier
+    assert.equal((await redone({ plan: ending('Banque Fictive Group') })).direction?.part, 'endClient')
+    for (const dossier of [await redone({}), await redone({ plan: ending('Mutuelle Imaginaire') })]) assert.deepEqual([dossier.direction, dossier.missing], [null, ['direction']])
   })
 
   it('l’échec d’une partie laisse les autres ; compléter ne refait qu’elle, sur les mêmes sociétés', async () => {
@@ -224,7 +260,7 @@ describe('dossier du client d’un AO', () => {
 
   it('rien n’a abouti : erreur, aucun dossier', async () => {
     const down = fails('La recherche web n’a pas abouti.')
-    const { deps } = fake({ research: down, reason: down, webPeople: down, employees: async () => [] })
+    const { deps } = fake({ research: down, reason: down, direction: down, webPeople: down, employees: async () => [] })
     await assert.rejects(buildDossier(input(), deps), /n’a pas abouti/)
     await assert.rejects(buildDossier({ ...input({ company: null }), ao: { ...ao, offer: { ...ao.offer, companyName: ' ' } } }, fake({ plan: async () => null }).deps), ClientLookupError)
   })

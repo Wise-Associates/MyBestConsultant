@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { control, fieldLabel, primaryButton, secondaryButton } from '@/app/admin/candidats/labels'
 
 // Adresse d'un contact du client d'un AO. Organisation à qui l'admin a ouvert la fiche du client (`proposal`) : un clic
-// ouvre une fenêtre où l'IA rédige un e-mail d'après l'offre (ADR 0080, complément du 2026-12-22), à relire, modifier ou
+// ouvre une fenêtre où l'IA rédige un e-mail d'après l'offre et le dossier du client (ADR 0080, 0089), à relire, modifier ou
 // faire réécrire selon une consigne, puis envoyé depuis la boîte du recruteur (copie dans ses « Envoyés ») ou ouvert dans
 // un nouveau message d'IONOS. Sinon : lien « mailto: ». Rédaction et envoi : routes du serveur (client-email-server.ts),
 // qui vérifient l'appelant et n'écrivent qu'aux contacts de l'offre.
@@ -54,6 +54,8 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
   const [previous, setPrevious] = useState<ClientEmail | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [note, setNote] = useState('')
+  // Projets du client donnés à l'IA : trouvés sur le web, à vérifier avant l'envoi.
+  const [projects, setProjects] = useState<string[]>([])
   const [error, setError] = useState('')
   const [sent, setSent] = useState<{ to: string; copied: boolean; note: string } | null>(null)
   // Destinataire, modifiable (décision du 2026-12-23 : corriger une adresse, l'envoyer à un autre contact) ; au départ le contact cliqué.
@@ -86,6 +88,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
     setDraft(res.email)
     setPrevious(null)
     setNote(res.note ?? '')
+    setProjects(res.projects ?? [])
   }
 
   async function revise(instruction: string): Promise<boolean> {
@@ -101,6 +104,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
     setPrevious(draft)
     setDraft(res.email)
     setNote('')
+    setProjects(res.projects ?? [])
     return true
   }
 
@@ -147,7 +151,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
 
   return (
     <>
-      <button type="button" onClick={show} aria-haspopup="dialog" title="Écrire à ce contact : e-mail rédigé d’après l’offre" className={`${link} cursor-pointer`}>{label}</button>
+      <button type="button" onClick={show} aria-haspopup="dialog" title="Écrire à ce contact : e-mail rédigé d’après l’offre et le dossier du client" className={`${link} cursor-pointer`}>{label}</button>
       <Dialog open={open} onOpenChange={setOpen}>
         {/* ← et → changent d'offre sur la page (ao-offer-page.tsx) : pas depuis la fenêtre, le message serait perdu. */}
         <DialogContent className="admin-light z-10000 sm:max-w-[680px] max-h-[90dvh] overflow-y-auto" style={{ background: 'var(--admin-panel)' }}
@@ -168,7 +172,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
             )
           ) : (
             <EmailForm to={to} contact={email} onToChange={next => { setError(''); setTestNotice(''); setTo(next) }}
-              draft={draft} onChange={next => { setError(''); setDraft(next) }} busy={busy} note={note} error={error} testNotice={testNotice}
+              draft={draft} onChange={next => { setError(''); setDraft(next) }} busy={busy} note={note} projects={projects} error={error} testNotice={testNotice}
               fromApollo={fromApollo} proposal={proposal} onRevise={revise} onSend={() => void send()} onTest={() => void sendTest()} onOpenSettings={() => setSettingsOpened(true)}
               onUndo={previous ? () => { setDraft(previous); setPrevious(null); setError('') } : null} />
           )}
@@ -181,7 +185,7 @@ function ClientEmailComposer({ email, name, fromApollo, proposal, label }: { ema
 function DraftSkeleton() {
   return (
     <SkeletonRegion label="Rédaction de l’e-mail par l’IA…">
-      <p aria-hidden className="text-xs mb-3" style={muted}>L’IA rédige l’e-mail d’après l’offre : quelques secondes.</p>
+      <p aria-hidden className="text-xs mb-3" style={muted}>L’IA rédige l’e-mail d’après l’offre et le dossier du client : quelques secondes.</p>
       <div className="space-y-4">
         <div className="space-y-1.5"><Skeleton tone="admin" className="h-2.5 w-12" /><Skeleton tone="admin" className="h-[38px] w-full" /></div>
         <div className="space-y-1.5"><Skeleton tone="admin" className="h-2.5 w-16" /><Skeleton tone="admin" className="h-72 w-full" /></div>
@@ -191,10 +195,10 @@ function DraftSkeleton() {
   )
 }
 
-function EmailForm({ to, contact, onToChange, draft, onChange, busy, note, error, testNotice, fromApollo, proposal, onRevise, onSend, onTest, onUndo, onOpenSettings }: {
+function EmailForm({ to, contact, onToChange, draft, onChange, busy, note, projects, error, testNotice, fromApollo, proposal, onRevise, onSend, onTest, onUndo, onOpenSettings }: {
   /** Destinataire saisi ; `contact` : l'adresse du contact cliqué, pour la rétablir. */
   to: string; contact: string; onToChange: (to: string) => void
-  draft: ClientEmail; onChange: (draft: ClientEmail) => void; busy: Busy; note: string; error: string; testNotice: string; fromApollo: boolean
+  draft: ClientEmail; onChange: (draft: ClientEmail) => void; busy: Busy; note: string; projects: string[]; error: string; testNotice: string; fromApollo: boolean
   proposal: ClientEmailProposal; onRevise: (instruction: string) => Promise<boolean>; onSend: () => void; onTest: () => void; onUndo: (() => void) | null
   onOpenSettings: () => void
 }) {
@@ -244,9 +248,14 @@ function EmailForm({ to, contact, onToChange, draft, onChange, busy, note, error
       </div>
       <div>
         <label htmlFor={`${id}-message`} className="block" style={fieldLabel}>Message</label>
-        <textarea id={`${id}-message`} value={draft.body} onChange={e => edit({ body: e.target.value })} maxLength={CLIENT_EMAIL_LIMITS.body} rows={15} readOnly={locked}
+        <textarea id={`${id}-message`} value={draft.body} onChange={e => edit({ body: e.target.value })} maxLength={CLIENT_EMAIL_LIMITS.body} rows={19} readOnly={locked}
           aria-busy={busy === 'revising'}
           style={{ ...control, width: '100%', height: 'auto', padding: '10px 12px', lineHeight: 1.5, resize: 'vertical', opacity: busy === 'revising' ? 0.6 : 1 }} />
+        {projects.length > 0 && (
+          <p className="text-xs mt-1" style={{ ...muted, overflowWrap: 'anywhere' }}>
+            Projets du client trouvés sur le web, que l’IA a pu citer : {projects.map(name => `« ${name} »`).join(', ')}. Vérifiez leur source dans le dossier client avant d’envoyer.
+          </p>
+        )}
       </div>
       {/* Formulaire à part : Entrée dans la consigne la soumet, sans toucher à l'envoi. */}
       <form onSubmit={revise} className="rounded-lg p-3 space-y-2" style={{ background: 'var(--admin-panel-raised)' }}>

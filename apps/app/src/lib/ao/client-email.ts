@@ -3,8 +3,8 @@ import { isPersonName } from './client-lookup/rules'
 import { REFERENCE_CODE } from './name-match'
 import { PLAIN_EMAIL } from './origin'
 
-// E-mail de prise de contact avec le client d'un AO (demande du 2026-12-16, ADR 0080) : rédigé par l'IA d'après l'offre
-// (client-email-ai.ts ; texte type ci-dessous si elle ne répond pas), relu et modifié par le recruteur, puis envoyé par MBC
+// E-mail de prise de contact avec le client d'un AO (demande du 2026-12-16, ADR 0080) : rédigé par l'IA d'après l'offre et
+// le dossier du client (client-email-ai.ts ; texte type ci-dessous si elle ne répond pas), relu et modifié par le recruteur, puis envoyé par MBC
 // depuis sa boîte (email-sender.ts) ou ouvert dans un nouveau message d'IONOS Webmail. Proposé aux seules organisations à
 // qui l'admin a ouvert la fiche du client. Règles pures, testées dans client-email.test.ts, aussi utilisées par le
 // navigateur.
@@ -16,9 +16,10 @@ export interface ClientEmailSender { name: string; presentation: string; signatu
 
 /**
  * Réponse des routes de rédaction (`email`) et d'envoi (`email`, `note` ; `sent`, `copied`, `note`). `note` : à dire au
- * recruteur sans être une erreur (texte type faute d'IA, copie non déposée).
+ * recruteur sans être une erreur (texte type faute d'IA, copie non déposée). `projects` : projets du client trouvés sur le web
+ * et donnés à l'IA, qu'elle a pu citer : à vérifier avant l'envoi.
  */
-export interface ClientEmailResponse { error?: string; email?: ClientEmail; note?: string; sent?: boolean; copied?: boolean }
+export interface ClientEmailResponse { error?: string; email?: ClientEmail; note?: string; projects?: string[]; sent?: boolean; copied?: boolean }
 
 /** Bornes des champs de la fenêtre. */
 export const CLIENT_EMAIL_LIMITS = { subject: 200, body: 5_000 } as const

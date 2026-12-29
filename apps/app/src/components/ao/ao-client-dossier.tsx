@@ -4,8 +4,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, ExternalLink, Loader2, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { Skeleton, SkeletonRegion } from '@mbc/ui/shared/skeleton'
 import {
-  CONFIDENCE, CONTACT_ROLES, MAX_DOSSIER_CREDITS, PAIN_KINDS, REASON_KINDS, contactsByRole, formatGrowth, formatHistoryDate, groupTree, numberedSources, refreshScope,
-  type ClientDossier, type DossierCompany, type GroupNode, type ShownContact, type TenderReason, type WebSource,
+  CONFIDENCE, CONTACT_ROLES, MAX_DOSSIER_CREDITS, PAIN_KINDS, REASON_KINDS, contactsByRole, formatGrowth, formatHistoryDate, groupTree, isInSameArea, numberedSources,
+  outsideDirection, refreshScope, type ClientDirection, type ClientDossier, type CompanyResearch, type DossierCompany, type GroupNode, type ShownContact, type TenderReason, type WebSource,
 } from '@/lib/ao/client-dossier/rules'
 import { MAX_CREDITS, otherSiteWarning } from '@/lib/ao/client-lookup/rules'
 import { formatDay, secondaryButton } from '@/app/admin/candidats/labels'
@@ -14,7 +14,8 @@ import { CompanyCard, ContactCard } from './client-cards'
 import type { ClientEmailProposal } from './client-email'
 import { useDossierSearch } from './use-dossier-search'
 
-// Page « Dossier client » d'un AO (ADR 0089) : pourquoi l'appel d'offres, qui contacter, et ce que l'on sait de la société.
+// Page « Dossier client » d'un AO (ADR 0089) : pourquoi l'appel d'offres, les projets et points de douleur de la direction qui
+// a le besoin, qui contacter, et ce que l'on sait de la société (ses autres projets repliés, demande du 2026-12-29).
 // Le dossier enregistré est relu à l'ouverture (sans frais) ; sans dossier, la recherche part seule. Chaque information du
 // web renvoie à sa page dans « Sources » ; ce que l'IA déduit est présenté comme tel.
 
@@ -105,11 +106,12 @@ function Dossier({ dossier, proposal }: { dossier: ClientDossier; proposal: Clie
       <div className={columns}>
         <div className="space-y-5 min-w-0">
           <Reason reason={dossier.reason} refTo={refTo} />
-          <PainPoints reason={dossier.reason} companies={dossier.companies} refTo={refTo} />
+          <DirectionProjects direction={dossier.direction} refTo={refTo} />
+          <PainPoints reason={dossier.reason} direction={dossier.direction} companies={dossier.companies} refTo={refTo} />
         </div>
         <Contacts contacts={dossier.contacts} companyName={dossier.companies[0]?.name ?? ''} proposal={proposal} refTo={refTo} />
         <div className="space-y-5 min-w-0 @4xl:col-start-1">
-          {dossier.companies.map(c => <CompanySection key={c.part} item={c} refTo={refTo} />)}
+          {dossier.companies.map(c => <CompanySection key={c.part} item={c} direction={dossier.direction} refTo={refTo} />)}
           <Sources dossier={dossier} list={list} />
         </div>
       </div>
@@ -171,9 +173,65 @@ function Reason({ reason, refTo }: { reason: TenderReason | null; refTo: RefTo }
   )
 }
 
-/** Ce qui pose problème dans les projets du client : d'abord ce qu'en dit l'AO, puis ce que le web publie sur la société. */
-function PainPoints({ reason, companies, refTo }: { reason: TenderReason | null; companies: DossierCompany[]; refTo: RefTo }) {
-  const NOT_SEARCHED = 'Pas encore cherchés : « Compléter la recherche » les ajoute.'
+const NOT_SEARCHED = 'Pas encore cherchés : « Compléter la recherche » les ajoute.'
+
+/** Informations de l'IA écartées par le code, faute de preuve. */
+function Dropped({ count, why }: { count: number; why: string }) {
+  if (count === 0) return null
+  return <p className="text-xs m-0" style={muted}>{count === 1 ? '1 information de l’IA écartée' : `${count} informations de l’IA écartées`} : {why}.</p>
+}
+
+/** Ce qui concerne le reste de la société : replié, sauf si rien n'a été trouvé pour la direction. */
+function Folded({ title, count, open, children }: { title: string; count: number; open: boolean; children: ReactNode }) {
+  return (
+    <details open={open}>
+      <summary className="cursor-pointer" style={{ ...subTitle, overflowWrap: 'anywhere' }}>{title} <span className="font-normal" style={muted}>({count})</span></summary>
+      {children}
+    </details>
+  )
+}
+
+/** Projets de la direction (métier) qui a le besoin ; ceux du département de la mission d'abord (parseDirection). */
+function DirectionProjects({ direction, refTo }: { direction: ClientDirection | null; refTo: RefTo }) {
+  return (
+    <section aria-labelledby="dossier-direction" className="rounded-2xl p-5 min-w-0 flex flex-col gap-4" style={card}>
+      <div>
+        <h2 id="dossier-direction" style={cardTitle}>Projets de la direction concernée</h2>
+        {direction?.name && (
+          <>
+            <p className="m-0 mt-1 text-sm" style={{ overflowWrap: 'anywhere' }}><span className="font-semibold">{direction.name}</span><span style={muted}> · {direction.company}</span></p>
+            <p className="m-0 mt-1 text-xs flex items-start gap-1.5" style={muted}>
+              {!direction.inTender && <Sparkles size={12} aria-hidden className="shrink-0 mt-0.5" />}
+              {direction.inTender ? 'Direction citée par l’appel d’offres.' : 'Direction déduite de la mission par l’IA, à vérifier avec le client.'}
+            </p>
+          </>
+        )}
+      </div>
+      {!direction ? <Empty>{NOT_SEARCHED}</Empty>
+        : !direction.name ? <Empty>L’appel d’offres ne permet pas de dire quelle direction a ce besoin.</Empty>
+          : direction.projects.length === 0 ? <Empty>Aucun projet de cette direction trouvé avec une source vérifiable.</Empty> : (
+            <ul className="m-0 p-0 grid gap-3 @2xl:grid-cols-2 list-none">
+              {direction.projects.map(p => (
+                <li key={p.name} className="p-4 rounded-lg text-sm min-w-0" style={{ ...raised, overflowWrap: 'anywhere' }}>
+                  <p className="m-0 font-semibold">{p.name}{refTo(direction.sources[p.source])}</p>
+                  {(p.period || p.place) && <p className="m-0 mt-0.5 text-xs" style={muted}>{[p.period, p.place].filter(Boolean).join(' · ')}</p>}
+                  {isInSameArea(p, direction) && <p className="m-0 mt-1.5 text-xs"><span className="inline-block px-2 py-1 rounded-md font-semibold" style={card}>Même département que la mission ({p.area})</span></p>}
+                  {p.detail && <p className="m-0 mt-1.5">{p.detail}</p>}
+                  <p className="m-0 mt-1.5 text-xs" style={muted}>Lien avec la direction : {p.link}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+      <Dropped count={direction?.dropped ?? 0} why="source non vérifiable, ou aucun lien donné avec cette direction" />
+    </section>
+  )
+}
+
+/**
+ * Ce qui pose problème dans les projets du client : d'abord ce qu'en dit l'AO, puis ce que le web publie sur la direction qui
+ * a le besoin, enfin sur le reste de la société.
+ */
+function PainPoints({ reason, direction, companies, refTo }: { reason: TenderReason | null; direction: ClientDirection | null; companies: DossierCompany[]; refTo: RefTo }) {
   return (
     <section aria-labelledby="dossier-pains" className="rounded-2xl p-5 min-w-0 flex flex-col gap-4" style={card}>
       <div>
@@ -185,25 +243,39 @@ function PainPoints({ reason, companies, refTo }: { reason: TenderReason | null;
           <PainCard key={p.quote} label={PAIN_KINDS[p.kind]} problem={p.problem}><p className="m-0 mt-1.5" style={muted}>«&nbsp;{p.quote}&nbsp;»</p></PainCard>
         ))}
       </PainGroup>
-      {companies.map(({ part, name, research }) => (
-        <PainGroup key={part} title={part === 'client' ? `Autres projets de ${name}` : `Projets de ${name}, client final`}
-          empty={!research ? 'La recherche web n’a pas abouti.' : research.painPoints ? 'Aucun problème publié, trouvé avec une source vérifiable.' : NOT_SEARCHED}>
-          {research?.painPoints?.map(p => (
-            <PainCard key={`${p.project}${p.problem}`} label={[PAIN_KINDS[p.kind], p.project, p.period].filter(Boolean).join(' · ')} problem={<>{p.problem}{refTo(research.sources[p.source])}</>}>
-              {p.detail && <p className="m-0 mt-1.5">{p.detail}</p>}
-            </PainCard>
-          ))}
+      {direction?.name && (
+        <PainGroup title={direction.name} empty="Aucun problème publié sur cette direction, trouvé avec une source vérifiable.">
+          {direction.painPoints.map(p => <WebPainCard key={`${p.project}${p.problem}`} pain={p} source={direction.sources[p.source]} refTo={refTo} />)}
         </PainGroup>
-      ))}
+      )}
+      {companies.map(({ part, name, research }) => {
+        const pains = research && outsideDirection(research, direction).painPoints
+        const cards = research && pains?.map(p => <WebPainCard key={`${p.project}${p.problem}`} pain={p} source={research.sources[p.source]} refTo={refTo} />)
+        if (direction?.name && cards) {
+          return cards.length > 0 && (
+            <Folded key={part} title={`Dans le reste de ${name}${part === 'client' ? '' : ', client final'}`} count={cards.length} open={direction.painPoints.length === 0}>
+              <CardList>{cards}</CardList>
+            </Folded>
+          )
+        }
+        return (
+          <PainGroup key={part} title={part === 'client' ? `Autres projets de ${name}` : `Projets de ${name}, client final`}
+            empty={!research ? 'La recherche web n’a pas abouti.' : pains ? 'Aucun problème publié, trouvé avec une source vérifiable.' : NOT_SEARCHED}>
+            {cards ?? undefined}
+          </PainGroup>
+        )
+      })}
     </section>
   )
 }
+
+const CardList = ({ children }: { children: ReactNode }) => <ul className="mt-2 mb-0 p-0 grid gap-3 @2xl:grid-cols-2 list-none">{children}</ul>
 
 function PainGroup({ title, empty, children }: { title: string; empty: string; children: ReactNode[] | undefined }) {
   return (
     <div>
       <h3 style={{ ...subTitle, overflowWrap: 'anywhere' }}>{title}</h3>
-      {children?.length ? <ul className="mt-2 mb-0 p-0 grid gap-3 @2xl:grid-cols-2 list-none">{children}</ul> : <div className="mt-2"><Empty>{empty}</Empty></div>}
+      {children?.length ? <CardList>{children}</CardList> : <div className="mt-2"><Empty>{empty}</Empty></div>}
     </div>
   )
 }
@@ -215,6 +287,15 @@ function PainCard({ label, problem, children }: { label: string; problem: ReactN
       <p className="m-0 mt-0.5 font-semibold">{problem}</p>
       {children}
     </li>
+  )
+}
+
+/** Problème publié sur le web, avec la page qui le dit. */
+function WebPainCard({ pain, source, refTo }: { pain: ClientDirection['painPoints'][number]; source: WebSource; refTo: RefTo }) {
+  return (
+    <PainCard label={[PAIN_KINDS[pain.kind], pain.project, pain.period].filter(Boolean).join(' · ')} problem={<>{pain.problem}{refTo(source)}</>}>
+      {pain.detail && <p className="m-0 mt-1.5">{pain.detail}</p>}
+    </PainCard>
   )
 }
 
@@ -236,7 +317,7 @@ function Contacts({ contacts, companyName, proposal, refTo }: { contacts: ShownC
   )
 }
 
-function CompanySection({ item, refTo }: { item: DossierCompany; refTo: RefTo }) {
+function CompanySection({ item, direction, refTo }: { item: DossierCompany; direction: ClientDirection | null; refTo: RefTo }) {
   const { part, name, company, research } = item
   const title = `dossier-${part}`
   const cite = (index: number | null | undefined) => refTo(index === null || index === undefined ? null : research?.sources[index])
@@ -278,26 +359,34 @@ function CompanySection({ item, refTo }: { item: DossierCompany; refTo: RefTo })
 
       <Group item={item} refTo={refTo} />
 
-      <div>
-        <h3 style={subTitle}>Projets connus</h3>
-        {research?.projects.length ? (
-          <ul className="mt-2 mb-0 p-0 grid gap-3 @2xl:grid-cols-2 list-none">
-            {research.projects.map(p => (
-              <li key={p.name} className="p-4 rounded-lg text-sm" style={raised}>
-                <p className="m-0 font-semibold">{p.name}{cite(p.source)}</p>
-                {p.period && <p className="m-0 text-xs" style={muted}>{p.period}</p>}
-                {p.detail && <p className="m-0 mt-1.5">{p.detail}</p>}
-              </li>
-            ))}
-          </ul>
-        ) : <div className="mt-2"><Empty>{research ? 'Aucun projet trouvé avec une source vérifiable.' : 'La recherche web n’a pas abouti.'}</Empty></div>}
-      </div>
-      {!!research?.dropped && (
-        <p className="text-xs m-0" style={muted}>
-          {research.dropped === 1 ? '1 information de l’IA écartée : sa source n’a pas pu être vérifiée.' : `${research.dropped} informations de l’IA écartées : leur source n’a pas pu être vérifiée.`}
-        </p>
-      )}
+      <CompanyProjects research={research} direction={direction} cite={cite} />
+      <Dropped count={research?.dropped ?? 0} why="source non vérifiable" />
     </section>
+  )
+}
+
+/** Projets de la société ; repliés quand la direction qui a le besoin est connue, sans ceux déjà montrés pour elle. */
+function CompanyProjects({ research, direction, cite }: { research: CompanyResearch | null; direction: ClientDirection | null; cite: (index: number) => ReactNode }) {
+  const projects = research ? outsideDirection(research, direction).projects : []
+  const list = (
+    <CardList>
+      {projects.map(p => (
+        <li key={p.name} className="p-4 rounded-lg text-sm" style={raised}>
+          <p className="m-0 font-semibold">{p.name}{cite(p.source)}</p>
+          {p.period && <p className="m-0 text-xs" style={muted}>{p.period}</p>}
+          {p.detail && <p className="m-0 mt-1.5">{p.detail}</p>}
+        </li>
+      ))}
+    </CardList>
+  )
+  if (direction?.name && projects.length > 0) {
+    return <Folded title="Projets du reste de l’entreprise" count={projects.length} open={direction.projects.length === 0}>{list}</Folded>
+  }
+  return (
+    <div>
+      <h3 style={subTitle}>{direction?.name ? 'Projets du reste de l’entreprise' : 'Projets connus'}</h3>
+      {projects.length > 0 ? list : <div className="mt-2"><Empty>{research ? 'Aucun projet trouvé avec une source vérifiable.' : 'La recherche web n’a pas abouti.'}</Empty></div>}
+    </div>
   )
 }
 
@@ -340,7 +429,7 @@ function GroupLevel({ levels: [level, ...below], own, refTo, nested = false }: {
 }
 
 function Sources({ dossier, list }: { dossier: ClientDossier; list: WebSource[] }) {
-  const models = [...new Set([dossier.reason?.by, ...dossier.companies.map(c => c.research?.by)].filter(by => by !== undefined))].map(by => MODEL[by])
+  const models = [...new Set([dossier.reason?.by, dossier.direction?.by, ...dossier.companies.map(c => c.research?.by)].filter(by => by !== undefined))].map(by => MODEL[by])
   return (
     <section aria-labelledby="dossier-sources" className="rounded-2xl p-5 min-w-0" style={card}>
       <h2 id="dossier-sources" style={cardTitle}>Sources</h2>

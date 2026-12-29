@@ -214,3 +214,8 @@ adresses, proposé comme plus sûr).
   demande venue d'une page du site, 200 envois par organisation et par jour (tests compris), même message refusé une
   seconde fois au même destinataire. **Risque accepté** : une session volée pourrait écrire à n'importe qui depuis la boîte
   du recruteur, dans la limite de ce plafond (avant, seulement aux contacts de l'offre).
+
+## Complément du 2026-12-29 : l'e-mail s'appuie sur le dossier du client
+
+Voir le complément du 2026-12-29 de l'ADR 0089 (point 5) : projets publiés de la direction qui a le besoin, besoins écrits
+dans l'AO, mise en page fixe en texte brut. Les points de douleur trouvés sur le web n'y sont jamais donnés à l'IA.

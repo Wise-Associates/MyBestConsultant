@@ -13,7 +13,9 @@ import { loadTenantAccess } from '@/lib/tenant-access'
 import {
   assembleBody, clientEmailDraft, clientRecipients, closingFor, greetingFor, splitBody, templateEmail, type ClientEmailResponse, type ClientRecipient,
 } from './client-email'
-import { CLIENT_EMAIL_PROMPT, clientEmailRequest, foreignLinks, parseClientEmailAnswer, parseDraftRequest, parseSendRequest } from './client-email-ai'
+import {
+  CLIENT_EMAIL_PROMPT, clientEmailRequest, factsFor, foreignLinks, parseClientEmailAnswer, parseDraftRequest, parseSendRequest, type DossierFacts,
+} from './client-email-ai'
 import { WISE_PRESENTATION } from './client-email-presentation'
 import { clientEmailDenial } from './client-lookup/access'
 import { storedDossier, storedLookup } from './client-lookup/store'
@@ -41,6 +43,8 @@ interface Caller {
   tenantId: string
   row: AoOfferRow
   recipients: Map<string, ClientRecipient>
+  /** Ce que l'e-mail peut reprendre du dossier du client. */
+  facts: DossierFacts | null
 }
 
 /** Appelant autorisé, avec l'offre et les adresses à qui il peut écrire ; sinon la réponse de refus. */
@@ -62,7 +66,10 @@ async function callerFor(req: NextRequest, offerId: string, now: Date): Promise<
   // Contacts trouvés chez Apollo : ceux du dossier de l'offre (fiche simple comprise), relus sans frais (rien si la recherche n'est pas configurée).
   const [lookup, dossier] = COLLECTIONS.AO_CLIENT_PROFILES
     ? await Promise.all([storedLookup(tenantId, row.$id, now), storedDossier(tenantId, row.$id, now)]) : [null, null]
-  return { user, tenantId, row, recipients: clientRecipients(row, [...(lookup?.contacts ?? []), ...(dossier?.value.contacts ?? [])]) }
+  return {
+    user, tenantId, row, recipients: clientRecipients(row, [...(lookup?.contacts ?? []), ...(dossier?.value.contacts ?? [])]),
+    facts: factsFor(dossier?.value ?? null, lookup),
+  }
 }
 
 async function readBody(req: NextRequest): Promise<unknown> {
@@ -126,7 +133,7 @@ export const draftRoute = (req: NextRequest, offerId: string) => handle(req, off
   }
   let content: string
   try {
-    const request = clientEmailRequest(me.row, model, edit && { instruction: edit.instruction, current: { subject: edit.current.subject, middle: parts.middle } })
+    const request = clientEmailRequest(me.row, me.facts, model, edit && { instruction: edit.instruction, current: { subject: edit.current.subject, middle: parts.middle } })
     const answer = await callLLM([{ role: 'user', content: request }], CLIENT_EMAIL_PROMPT, {
       ...PUBLICATION_AI, maxTokens: 2_000, timeoutMs: AI_TIMEOUT_MS, usage: { feature: 'ao-client-email', tenantId: me.tenantId },
     })
@@ -149,7 +156,7 @@ export const draftRoute = (req: NextRequest, offerId: string) => handle(req, off
       ? 'Texte de l’IA écarté : il contenait un lien ou une adresse que vous n’avez pas donnés. Réessayez, ou modifiez le message vous-même.'
       : 'Texte de l’IA écarté (lien ou adresse absents de l’offre et du modèle) : texte type proposé, à adapter.')
   }
-  return reply({ email: { subject: answer.subject, body: assembleBody(parts.greeting, answer.middle, parts.closing) } })
+  return reply({ email: { subject: answer.subject, body: assembleBody(parts.greeting, answer.middle, parts.closing) }, projects: me.facts?.projects.map(p => p.name) ?? [] })
 })
 
 /** Envoi depuis la boîte du recruteur, copie dans ses « Envoyés ». Plafond du jour par organisation, pris avant l'envoi. */

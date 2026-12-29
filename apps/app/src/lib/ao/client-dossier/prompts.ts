@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { cleanDomain, isPersonName } from '../client-lookup/rules'
 import { belongsToClient, planRequest, readJson, withoutPeople, type AoForClient } from '../client-lookup/prompts'
+import { words } from '../name-match'
 import {
-  MAX_TENDER_PAINS, MAX_WEB_PEOPLE, RESEARCH_LIMITS, citations, fitResearch, isOnSite, isQuoted, urlKey,
-  type CompanyResearch, type Confidence, type GroupLink, type PainKind, type ReasonKind, type SearchedBy, type SeenSources, type TenderReason, type WebSource,
+  DIRECTION_LIMITS, MAX_TENDER_PAINS, MAX_WEB_PEOPLE, RESEARCH_LIMITS, citations, fitResearch, isInSameArea, isOnSite, isQuoted, urlKey,
+  type CompanyResearch, type Confidence, type FoundDirection, type GroupLink, type PainKind, type ReasonKind, type SearchedBy, type SeenSources, type TenderReason, type WebSource,
 } from './rules'
 
 // Questions posées au modèle qui cherche sur le web pour le dossier du client d'un AO (ADR 0089), et lecture de ses réponses.
@@ -83,6 +84,31 @@ export function reasonRequest(ao: AoForClient, client: CompanyTarget, endClient:
   ].filter(Boolean).join('\n')
 }
 
+export const DIRECTION_PROMPT = `Un cabinet de conseil a reçu l'appel d'offres ci-dessous et veut écrire au client. Trouve la direction qui a ce besoin, puis cherche sur le web les projets et les difficultés DE CETTE DIRECTION, pas ceux du reste de la société. Réponds UNIQUEMENT avec un objet JSON valide, sans markdown ni texte autour :
+{"societe":{"nom":"…","site":"…"},"direction":"…","departement":"75",
+"projets":[{"nom":"…","rattachement":"…","description":"…","periode":"…","lieu":"…","departement":"92","source":"https://…"}],
+"points_de_douleur":[{"type":"retard","probleme":"…","projet":"…","description":"…","periode":"…","source":"https://…"}]}
+
+- "societe" : la société étudiée ; "site" : le domaine de son site officiel.
+- "direction" : la direction, le service ou le métier qui a le besoin (« Direction des risques », « Direction financière – ALM », « DSI – paiements »), avec les mots de l'appel d'offres s'il la nomme, sinon déduite de la mission. Vide si rien ne permet de le dire : les deux listes sont alors vides.
+- "departement" : numéro du département français du lieu de la mission, vide s'il est inconnu ou à l'étranger.
+- "projets" : ${DIRECTION_LIMITS.projects} au plus, des trois dernières années ou en cours, les plus proches de la mission d'abord : projets, programmes, marchés publics, outils mis en place, mises en conformité. Un projet de la société qui ne touche pas cette direction n'a pas sa place ici ; une liste courte ou vide vaut mieux.
+  - "nom" : celui que la page lui donne, sinon son objet en quelques mots, sans jugement : un retard, un surcoût ou un incident va dans "points_de_douleur".
+  - "rattachement" : en une phrase, ce qui dans la page le rattache à cette direction. Rien ne le rattache : ne donne pas le projet.
+  - "description" : l'objectif, le périmètre, les outils ou fournisseurs, le montant et le calendrier, quand la page les donne.
+  - "periode" : années ou état (en cours, terminé, annoncé).
+  - "lieu" : ville ou site du projet si la page le donne, sinon vide ; "departement" : le numéro de son département français. Le siège de la société n'est pas le lieu d'un projet. Cherche aussi des projets menés près du lieu de la mission.
+- "points_de_douleur" : ${DIRECTION_LIMITS.painPoints} au plus, des trois dernières années : ce qui pose problème dans les projets et les systèmes de cette direction. "type" : ${PAIN_TYPES}. "probleme" : le problème, en une phrase courte. "projet" : projet ou système concerné, vide si la page parle de la direction en général. "description" : conséquences et chiffres, en termes neutres ; dis si c'est établi, en cours ou contesté. Ne déduis pas un problème d'un projet, d'un recrutement ou du secteur : la page doit le dire.
+- Dans tes recherches, n'écris que le nom de la société, la direction, le lieu et le sujet : jamais une phrase de l'appel d'offres, sa référence ou un nom de personne.
+- Aucun nom de personne dans la réponse.
+${RULES}`
+
+export const directionRequest = (ao: AoForClient, target: CompanyTarget, now: Date) => [
+  researchRequest(target, now),
+  '--- Appel d’offres ---',
+  planRequest(ao),
+].join('\n')
+
 export const PEOPLE_PROMPT = `Tu cherches à qui un cabinet de conseil peut écrire dans une société pour répondre à un appel d'offres. Cherche sur le web, puis réponds UNIQUEMENT avec un objet JSON valide, sans markdown ni texte autour :
 {"personnes":[{"nom":"Prénom Nom","fonction":"…","source":"https://…"}]}
 
@@ -105,8 +131,12 @@ const clean = (value: unknown, max: number) => (typeof value === 'string' ? valu
   .replace(/<\/?cite[^>]*>/gi, '')
   .replace(/\(?\[([^\]]*)\]\(https?:[^)\s]*\)\)?/g, (_, label: string) => (/^[\w.-]+\.[a-z]{2,}$/i.test(label) ? '' : label))
   .replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, max).trim()
-/** Adresse e-mail, lien ou téléphone français (« 01 23 45 67 89 », « +33 1… »). Pas scrubContacts : il retire aussi montants et références. */
-const CONTACT_DETAIL = /@|https?:\/\/|www\.|(?<!\d)(?:\+33[\s.]?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)/i
+/**
+ * Adresse e-mail, lien ou téléphone : français (« 01 23 45 67 89 »), numéro spécial (« 0 800 123 456 »), international
+ * (« +33 (0)1 23… », « 0044 20… », dix chiffres au moins : « +12 500 000 € » est un montant). Pas scrubContacts : il retire
+ * aussi montants et références.
+ */
+const CONTACT_DETAIL = /@|https?:\/\/|www\.|(?<!\d)(?:0[1-9](?:[\s.-]?\d{2}){4}|0[\s.]?8\d{2}(?:[\s.-]?\d{2,3}){2,3}|(?:\+|00)[1-9]\d{0,2}[\s.-]?(?:\(0\)[\s.-]?)?\d(?:[\s.-]?\d){8,})(?!\d)/i
 /** Comme clean, mais vide si le texte porte une coordonnée : elle vient d'Apollo ou de l'AO, jamais du modèle. */
 const cleanWithoutContact = (value: unknown, max: number) => {
   const text = clean(value, max)
@@ -123,6 +153,29 @@ export function historyDate(value: unknown): string {
   return date ?? ''
 }
 
+/** La société étudiée par le modèle est-elle celle demandée ? Par son nom, ou par le site vérifié chez Apollo. */
+const isTarget = (name: string, site: string, target: CompanyTarget) => belongsToClient(name, target.name, '') || (!!site && site === target.domain)
+
+/** Lecture de ce que le modèle dit avoir trouvé : gardé seulement avec un texte et une page rendue par la recherche ; le reste est compté. */
+function webItems(seen: SeenSources) {
+  const { sources, cite } = citations(seen)
+  const count = { dropped: 0 }
+  const sourced = <T extends object>(raw: Record<string, unknown>, value: T | null): (T & { source: number })[] => {
+    const source = value && cite(raw.source)
+    if (value && source !== null) return [{ ...value, source }]
+    count.dropped++
+    return []
+  }
+  const painPoints = (value: unknown, max: number) => items(value).flatMap(raw => {
+    const problem = cleanWithoutContact(raw.probleme, 200)
+    return sourced(raw, problem ? {
+      kind: painKindOf(raw.type), problem, project: cleanWithoutContact(raw.projet, 150),
+      detail: cleanWithoutContact(raw.description, 350), period: cleanWithoutContact(raw.periode, 40),
+    } : null)
+  }).slice(0, max)
+  return { sources, cite, sourced, painPoints, count }
+}
+
 /**
  * Recherche sur une société ; null : réponse illisible (l'autre modèle est essayé) ; `other` : le modèle a étudié une autre
  * société (nom et site différents), rien n'est gardé.
@@ -134,19 +187,11 @@ export function parseResearch(answer: WebAnswer, target: CompanyTarget, now: Dat
   const name = clean(company.nom, 200)
   const site = cleanDomain(company.site)
   if (!name) return null
-  if (!(belongsToClient(name, target.name, '') || (!!site && site === target.domain))) return 'other'
+  if (!isTarget(name, site, target)) return 'other'
   // Site jamais ouvert par la recherche : le modèle l'a deviné, ou repris d'un AO qui se fait passer pour le client.
   const visited = !!site && [...answer.seen.values()].some(({ url }) => isOnSite(url, site))
 
-  const { sources, cite } = citations(answer.seen)
-  let dropped = 0
-  /** Élément gardé seulement avec un texte et une source rendue par la recherche. */
-  const sourced = <T extends object>(raw: Record<string, unknown>, value: T | null): (T & { source: number })[] => {
-    const source = value && cite(raw.source)
-    if (value && source !== null) return [{ ...value, source }]
-    dropped++
-    return []
-  }
+  const { sources, cite, sourced, painPoints: readPainPoints, count } = webItems(answer.seen)
   const source = cite(company.source)
   const history = items(parsed.data.histoire).flatMap(raw => {
     const [date, fact] = [historyDate(raw.date), cleanWithoutContact(raw.fait, 300)]
@@ -160,18 +205,56 @@ export function parseResearch(answer: WebAnswer, target: CompanyTarget, now: Dat
     const project = cleanWithoutContact(raw.nom, 150)
     return sourced(raw, project ? { name: project, detail: cleanWithoutContact(raw.description, 350), period: cleanWithoutContact(raw.periode, 40) } : null)
   }).slice(0, RESEARCH_LIMITS.projects)
-  const painPoints = items(parsed.data.points_de_douleur).flatMap(raw => {
-    const problem = cleanWithoutContact(raw.probleme, 200)
-    return sourced(raw, problem ? {
-      kind: painKindOf(raw.type), problem, project: cleanWithoutContact(raw.projet, 150),
-      detail: cleanWithoutContact(raw.description, 350), period: cleanWithoutContact(raw.periode, 40),
-    } : null)
-  }).slice(0, RESEARCH_LIMITS.painPoints)
+  const painPoints = readPainPoints(parsed.data.points_de_douleur, RESEARCH_LIMITS.painPoints)
   return fitResearch({
     at: now.toISOString(), by: answer.by, domain: visited ? site : '',
     activity: source === null ? '' : cleanWithoutContact(company.activite, 400), headquarters: source === null ? '' : cleanWithoutContact(company.siege, 200),
-    source, history, group, projects, painPoints, sources, dropped,
+    source, history, group, projects, painPoints, sources, dropped: count.dropped,
   })
+}
+
+/** Numéro d'un département français (« 75 », « 2A », « 974 ») ; '' sinon. */
+export function areaCode(value: unknown): string {
+  const code = String(value ?? '').trim().toUpperCase()
+  return /^(0[1-9]|[1-8]\d|9[0-5]|2[AB]|97[1-6])$/.test(code) ? code : ''
+}
+
+/**
+ * Projets et points de douleur de la direction qui a le besoin ; null : réponse illisible ; `other` : le modèle a étudié une
+ * autre société. Un projet sans rattachement à la direction est écarté, comme un projet sans source. Ceux du département du
+ * lieu de la mission d'abord : comparés ici, pas par l'IA.
+ */
+export function parseDirection(answer: WebAnswer, ao: AoForClient, target: CompanyTarget, now: Date): FoundDirection | 'other' | null {
+  const parsed = answerSchema.safeParse(readJson(answer.text))
+  if (!parsed.success || typeof parsed.data.direction !== 'string') return null
+  const company = answerSchema.safeParse(parsed.data.societe).data ?? {}
+  const companyName = clean(company.nom, 200)
+  if (!companyName) return null
+  if (!isTarget(companyName, cleanDomain(company.site), target)) return 'other'
+
+  const name = cleanWithoutContact(parsed.data.direction, 120)
+  const area = areaCode(parsed.data.departement)
+  const { sources, sourced, painPoints, count } = webItems(answer.seen)
+  // Sans direction reconnue, rien ne permet de dire qu'un projet est le sien : ceux de la société restent affichés à part.
+  const projects = name ? items(parsed.data.projets)
+    .map(raw => {
+      const place = cleanWithoutContact(raw.lieu, 80)
+      // Sans lieu donné par la page, le département est une supposition du modèle (souvent celui du siège).
+      return { raw, place, area: place ? areaCode(raw.departement) : '' }
+    })
+    .toSorted((a, b) => Number(isInSameArea(b, { area })) - Number(isInSameArea(a, { area })))
+    .flatMap(({ raw, ...where }) => {
+      const [project, link] = [cleanWithoutContact(raw.nom, 150), cleanWithoutContact(raw.rattachement, 200)]
+      return sourced(raw, project && link ? {
+        name: project, link, detail: cleanWithoutContact(raw.description, 450), period: cleanWithoutContact(raw.periode, 40), ...where,
+      } : null)
+    }).slice(0, DIRECTION_LIMITS.projects) : []
+  return {
+    at: now.toISOString(), by: answer.by, name, company: target.name, area, projects,
+    inTender: words(name).length > 0 && ` ${words(planRequest(ao)).join(' ')} `.includes(` ${words(name).join(' ')} `),
+    painPoints: name ? painPoints(parsed.data.points_de_douleur, DIRECTION_LIMITS.painPoints) : [],
+    sources, dropped: count.dropped,
+  }
 }
 
 const KINDS: Record<string, ReasonKind> = {

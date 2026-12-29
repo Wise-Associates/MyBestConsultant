@@ -10,7 +10,8 @@ import { aoAccessFor } from '../platform-view'
 import { acquireSyncLock, isLockHeld, releaseSyncLock } from '../state'
 import { buildDossier, type DossierDeps } from './engine'
 import {
-  PEOPLE_PROMPT, REASON_PROMPT, RESEARCH_PROMPT, parseReason, parseResearch, parseWebPeople, peopleSearchRequest, reasonRequest, researchRequest,
+  DIRECTION_PROMPT, PEOPLE_PROMPT, REASON_PROMPT, RESEARCH_PROMPT, directionRequest, parseDirection, parseReason, parseResearch, parseWebPeople, peopleSearchRequest,
+  reasonRequest, researchRequest, type CompanyTarget,
 } from './prompts'
 import {
   dossierView, isForSameClient, lacksPainPoints, redoesLookup, searchToRun, type ClientDossier, type ClientDossierResponse, type CompanyResearch, type StoredDossier,
@@ -28,7 +29,7 @@ const MAX_DURATION_MS = 270_000
 /** Dernier appel d'Apollo ou de l'IA avant l'heure limite : le plus long (30 s) doit finir, puis le dossier être enregistré. */
 const LAST_CALL_MS = 30_000
 /** Recherches web au plus par question : chacune est facturée, et ses pages sont lues par le modèle. */
-const SEARCHES = { research: 8, reason: 4, people: 4 } as const
+const SEARCHES = { research: 8, reason: 4, direction: 6, people: 4 } as const
 
 /** Dossier affiché, avec les recherches enregistrées sur ses sociétés ; `fresh` : celles qui viennent d'être faites. */
 async function viewOf(tenantId: string, dossier: StoredDossier, lookup: ClientLookup | null, now: Date, fresh: (CompanyResearch | null)[] = []): Promise<ClientDossier> {
@@ -136,6 +137,11 @@ function dossierDeps(tenantId: string, offerId: string, ao: AoForClient, now: Da
       throw err instanceof ApolloSearchError ? new ClientLookupError(err.blocking ? err.message : APOLLO_DOWN) : err
     }
   }
+  /** `other` : le modèle a étudié une société du même nom ou voisine ; rien n'en est montré. */
+  const sameCompany = <T>(found: T | 'other', target: CompanyTarget): T => {
+    if (found === 'other') throw new ClientLookupError(`la recherche web a trouvé une autre société que « ${target.name} » : rien n’est affiché.`)
+    return found
+  }
   return {
     now,
     plan: base.plan,
@@ -146,10 +152,9 @@ function dossierDeps(tenantId: string, offerId: string, ao: AoForClient, now: Da
     research: async target => {
       const stored = fresh ? null : await storedResearch(tenantId, target, now)
       if (stored && !lacksPainPoints(stored.value)) return stored
-      const found = await searchWeb(
+      const found = sameCompany(await searchWeb(
         { system: RESEARCH_PROMPT, user: researchRequest(target, now), maxSearches: SEARCHES.research }, answer => parseResearch(answer, target, now), limits,
-      )
-      if (found === 'other') throw new ClientLookupError(`la recherche web a trouvé une autre société que « ${target.name} » : rien n’est affiché.`)
+      ), target)
       // Payée mais pas gardée : montrée quand même, la prochaine ouverture proposera de la compléter (dossierView).
       await saveResearch(tenantId, target, found, now).catch(err => console.error('[ao-dossier] recherche sur une société non gardée', causeOf(err)))
       return { value: found, fetchedAt: now }
@@ -157,6 +162,9 @@ function dossierDeps(tenantId: string, offerId: string, ao: AoForClient, now: Da
     reason: (client, endClient) => searchWeb(
       { system: REASON_PROMPT, user: reasonRequest(ao, client, endClient, now), maxSearches: SEARCHES.reason }, answer => parseReason(answer, ao, now), limits,
     ),
+    direction: async target => sameCompany(await searchWeb(
+      { system: DIRECTION_PROMPT, user: directionRequest(ao, target, now), maxSearches: SEARCHES.direction }, answer => parseDirection(answer, ao, target, now), limits,
+    ), target),
     webPeople: client => searchWeb({ system: PEOPLE_PROMPT, user: peopleSearchRequest(ao, client), maxSearches: SEARCHES.people }, parseWebPeople, limits),
     // Message d'une ClientLookupError : pour le recruteur, il peut nommer le client.
     failed: (part, err) => console.error('[ao-dossier] partie en échec', offerId, part, err instanceof ClientLookupError ? 'sans résultat' : causeOf(err)),
