@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { Query } from 'node-appwrite'
 import { isAuthorizedCronRequest } from '@/lib/cron-auth'
 
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
     if (res.documents.length === 0) break
     for (const doc of res.documents) {
       await databases.updateDocument(DB_ID, COLLECTIONS.JOBS, doc.$id, { isActive: false })
+      signalMatching('offres', doc.$id, 'saved')
       deactivated++
     }
   }

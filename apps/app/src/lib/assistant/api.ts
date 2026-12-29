@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { formatLink, isSiteLink, stripLinks, withoutModelLinks } from '@/assistant/core/links'
 import type { ChatMessage } from '@/assistant/core/types'
-import { serverApiOrigin } from '@/lib/server-api-url'
+import { serverApiOrigin } from '@mbc/core/server-api-url'
 import { withPageLinks } from './pages'
 
 // API de l'assistant (dépôt mbc-assistant, docs/api.md ; ADR 0086) : elle cherche dans l'aide, les offres et, pour un

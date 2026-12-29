@@ -9,6 +9,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS, BUCKETS } from '@mbc/core/appwrite/config'
 import { AppwriteException } from 'node-appwrite'
 import { isDocumentId } from '@mbc/core/appwrite/document-id'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { CV_PROFILE_DAILY_LIMIT, LINKEDIN_PAGE_MAX_BYTES, UPLOAD_DAILY_LIMITS, UPLOAD_FRESH_MS, UPLOAD_MAX_BYTES, detectedExtension, isAllowedLinkedinUrl, sentBy } from '@/lib/upload-rules'
 import { assertCvBounded } from '@/lib/cv-file-guard'
 import { takeDailySlot } from '@/lib/ao/state'
@@ -43,6 +44,8 @@ export async function saveCvFileId(fileId: unknown): Promise<{ error?: string }>
   // Premier CV : le candidat entre dans la CV Thèque, il est « nouveau » pour les recherches enregistrées. Un CV remplacé
   // ne l'est pas : le recruteur le voyait déjà (ADR 0046).
   const firstCv = !user.cvFileId
+  // Moteur de matching : signalé après la classification du nouveau CV (plus bas). Avant elle, l'API RAG n'expose plus ce
+  // candidat : un signal ici le retirerait du matching pendant l'analyse.
   await databases.updateDocument(DB_ID, COLLECTIONS.USERS, user.$id, {
     cvFileId: fileId,
   })
@@ -69,6 +72,8 @@ export async function saveCvFileId(fileId: unknown): Promise<{ error?: string }>
   after(alertRecruiters)
   after(async () => {
     await classifySourceInBackground('candidate', user.$id)
+    // CV illisible ou analyse en échec : rien n'a été classé ni signalé, et le moteur proposerait encore l'ancien CV.
+    signalMatching('cvs', user.$id, 'saved')
     await alertRecruiters()
   })
 
@@ -110,6 +115,9 @@ export async function updateCandidateProfile(input: ProfileInput): Promise<{ ok?
       photoUrl: data.photoUrl || null,
       linkedinUrl: data.linkedinUrl || null,
     })
+    // Seuls ces champs sont exposés au moteur de matching, et seulement avec un CV : un signal lui fait relire toute la collection.
+    const exposedChange = doc.cvProfileJson !== cvProfileJson || (doc.openToWork !== false) !== data.openToWork
+    if (doc.cvFileId && exposedChange) signalMatching('cvs', user.$id, 'saved')
     // Profil complété (compétences, ville…) : peut maintenant répondre à une recherche enregistrée (ADR 0046).
     after(async () => {
       const { alertSavedSearches } = await import('@/lib/saved-searches-store')

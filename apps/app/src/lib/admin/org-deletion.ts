@@ -9,6 +9,7 @@ import { deleteVivierOfferMatchesOf } from '@/lib/appwrite/vivier-offer-matches'
 import { acquireSyncLock, releaseSyncLock } from '@/lib/ao/state'
 import { lockIdFor } from '@/lib/ao/tenancy'
 import { parseBrand } from '@mbc/core/brand'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { deleteJudgementsOfCandidate } from '@/lib/criteria-judgements-store'
 import { deleteEvidenceOfCandidates, deleteEvidenceOfJob } from '@/lib/score-evidence-store'
 import { deleteCvExportsForCandidate, isCvExportStorageConfigured } from '@/lib/cv-export/store'
@@ -146,6 +147,9 @@ const closeJobsStep: Step = {
       if (documents.length === 0) return true
       await inParallel(documents, 5, async doc => {
         await databases.updateDocument(DB_ID, COLLECTIONS.JOBS, doc.$id, { isActive: false }).catch(ignoreMissing)
+        // Une offre fermée quitte le moteur de matching : sa suppression, plus loin, n'est pas signalée de nouveau.
+        // « deleted » dès maintenant : si le moteur est en panne, ce signal est gardé et renvoyé (matching-signal.ts).
+        signalMatching('offres', doc.$id, 'deleted')
       })
     }
   },
@@ -206,10 +210,13 @@ async function beforeVivierCv(doc: Models.Document): Promise<void> {
 /** E-mail d'appel d'offres : ses offres, chacune après ses détails et sa ligne d'index (retrouvés par elle seule). */
 async function beforeAoEmail(email: Models.Document): Promise<void> {
   const { databases } = createAdminClient()
+  const offerIds: string[] = []
   await purgeChildren(COLLECTIONS.AO_OFFERS, [Query.equal('emailId', email.$id)], async offer => {
+    offerIds.push(offer.$id)
     if (COLLECTIONS.AO_OFFER_DETAILS) await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_DETAILS, offer.$id).catch(ignoreMissing)
     if (COLLECTIONS.AO_OFFER_INDEX) await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_INDEX, offer.$id).catch(ignoreMissing)
   })
+  for (const id of offerIds) signalMatching('appels-d-offres', id, 'deleted')
 }
 
 /** Demande au support : ses messages et leurs pièces jointes. */

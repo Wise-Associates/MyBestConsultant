@@ -5,6 +5,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { oneMonthFromNow } from '@mbc/core/appwrite/jobs'
 import { jobOwnership } from '@mbc/core/job-ownership'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { ID } from 'node-appwrite'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { revalidatePath } from 'next/cache'
@@ -151,6 +152,7 @@ export async function confirmImport(jobs: ExtractedJob[]): Promise<{ imported: n
         applicationCount: 0,
         expiresAt: oneMonthFromNow(),
       })
+      signalMatching('offres', doc.$id, 'saved')
       const created = { ...doc, $id: doc.$id } as never
       after(() => tryAutoPublishJob(created, deliveryDeadline(requestStart)))
       await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never, { emailVerified: !!user.emailVerification })
@@ -221,6 +223,7 @@ export async function importJobsChunk(
       applicationCount: 0,
       expiresAt: oneMonthFromNow(),
     })
+    signalMatching('offres', doc.$id, 'saved')
     if (!opts.bulk) {
       const { tryAutoPublishJob, deliveryDeadline } = await import('@/lib/social')
       const { tryAutoSourceCandidates } = await import('@/lib/auto-source-candidates')

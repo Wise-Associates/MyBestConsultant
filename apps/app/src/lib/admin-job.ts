@@ -2,6 +2,7 @@ import { ID } from 'node-appwrite'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { oneMonthFromNow } from '@mbc/core/appwrite/jobs'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { jobOwnership, type JobCreator } from '@mbc/core/job-ownership'
 
 // Création d'une offre publique par l'admin (import d'offres, /admin/jobs). La publication depuis la page
@@ -41,6 +42,7 @@ export async function createAdminJob(job: AdminJobInput, tenantId: string, creat
     expiresAt: oneMonthFromNow(),
     ...jobOwnership(creator),
   })
+  signalMatching('offres', doc.$id, 'saved')
   await tryAutoPostJobToLinkedIn({ ...doc, $id: doc.$id } as never)
   await tryAutoSourceCandidates({ ...doc, $id: doc.$id } as never, { emailVerified: null })
   return doc.$id

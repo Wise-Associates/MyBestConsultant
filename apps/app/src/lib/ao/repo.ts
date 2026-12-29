@@ -6,6 +6,7 @@ import { pageFillJson, parsePageFill, type PageFill } from './source-page/page-f
 import { z } from 'zod'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { MAX_ATTEMPTS } from './attempts'
 import type { AoOfferCounts } from './dashboard-types'
 import type { AoFilters, AoOfferRow } from './filters'
@@ -222,6 +223,7 @@ export async function createAoOffer(fields: AoOfferFields, meta: { fingerprint: 
     status: 'to_review',
     sourceCount: 1,
   })
+  signalMatching('appels-d-offres', doc.$id, 'saved')
   return docToAoOffer(doc)
 }
 
@@ -247,6 +249,7 @@ export async function getAoOffer(id: string): Promise<AoOffer | null> {
 export async function updateAoOffer(id: string, patch: Partial<Omit<AoOffer, '$id' | 'createdAt'>>): Promise<AoOffer> {
   const { databases } = createAdminClient()
   const offer = docToAoOffer(await databases.updateDocument(DB_ID, COLLECTIONS.AO_OFFERS, id, patch))
+  signalMatching('appels-d-offres', id, 'saved')
   if (patch.status) await mirrorAoOfferIndex(id, { status: offer.status })
   return offer
 }
@@ -263,6 +266,7 @@ export async function deleteAoOfferAndDetails(offerId: string): Promise<void> {
   // L'offre d'abord : si la suite échoue, il reste des détails ou une ligne d'index sans offre (ignorés à la lecture,
   // supprimés par npm run ao:index), jamais une offre vivante absente de la liste.
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFERS, offerId).catch(ignoreMissing)
+  signalMatching('appels-d-offres', offerId, 'deleted')
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_DETAILS, offerId).catch(ignoreMissing)
   await databases.deleteDocument(DB_ID, COLLECTIONS.AO_OFFER_INDEX, offerId).catch(ignoreMissing)
   // Fiche du client (de même identifiant que l'offre) et son dossier (contacts : données personnelles) ; facultatifs (ADR 0080, 0089).
@@ -416,6 +420,7 @@ export async function saveAoOfferDetails(
     if (keepExisting) return
     await databases.updateDocument(DB_ID, COLLECTIONS.AO_OFFER_DETAILS, offerId, data)
   }
+  signalMatching('appels-d-offres', offerId, 'saved')
 }
 
 const SourcingRecordSchema = z.object({
@@ -496,6 +501,7 @@ export async function saveAoOfferCriteria(offerId: string, set: OfferCriteriaSet
       await update()
     }
   }
+  signalMatching('appels-d-offres', offerId, 'saved')
 }
 
 /**
@@ -578,6 +584,7 @@ export async function purgeAoRecords(before: Date, maxDeletes = 100): Promise<nu
         if (COLLECTIONS.AO_CLIENT_PROFILES) for (const id of [doc.$id, dossierDocumentId(doc.$id)]) await remove(COLLECTIONS.AO_CLIENT_PROFILES, id)
       }
       await remove(collection, doc.$id)
+      if (collection === COLLECTIONS.AO_OFFERS) signalMatching('appels-d-offres', doc.$id, 'deleted')
       deleted++
     }
     if (deleted >= maxDeletes) break

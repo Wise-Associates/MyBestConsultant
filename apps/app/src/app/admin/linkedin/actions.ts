@@ -4,6 +4,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { oneMonthFromNow } from '@mbc/core/appwrite/jobs'
 import { jobOwnership } from '@mbc/core/job-ownership'
+import { signalMatching } from '@mbc/core/matching-signal'
 import { ID, Query } from 'node-appwrite'
 import { revalidatePath } from 'next/cache'
 import {
@@ -485,7 +486,7 @@ export async function checkScrapeRun(
       saved++
 
       if (cfg.autoPublish) {
-        await databases.createDocument(DB_ID, COLLECTIONS.JOBS, ID.unique(), {
+        const jobDoc = await databases.createDocument(DB_ID, COLLECTIONS.JOBS, ID.unique(), {
           title: job.title, location: job.location,
           contractType: job.jobType === 'contract' ? 'mission' : 'cdi',
           remote: job.remote, skills: job.skills,
@@ -493,6 +494,7 @@ export async function checkScrapeRun(
           tenantId: '', isActive: true, ...jobOwnership(admin),
           expiresAt: oneMonthFromNow(),
         })
+        signalMatching('offres', jobDoc.$id, 'saved')
         published++
       }
     }
@@ -543,6 +545,7 @@ export async function publishLinkedInJob(jobId: string): Promise<{ error?: strin
       tenantId: '', isActive: true, ...jobOwnership(admin),
       expiresAt: oneMonthFromNow(),
     })
+    signalMatching('offres', newDoc.$id, 'saved')
     await databases.updateDocument(DB_ID, COLLECTIONS.LINKEDIN_JOBS, jobId, { status: 'published' })
 
     // Auto-post sur LinkedIn si connecté
@@ -585,6 +588,7 @@ export async function publishMultipleLinkedInJobs(jobIds: string[]): Promise<{ p
           tenantId: '', isActive: true, ...jobOwnership(admin),
           expiresAt: oneMonthFromNow(),
         })
+        signalMatching('offres', newDoc.$id, 'saved')
         await databases.updateDocument(DB_ID, COLLECTIONS.LINKEDIN_JOBS, jobId, { status: 'published' })
         if (liCfg?.autoPostOnPublish) {
           await tryAutoPostJobToLinkedIn({ ...newDoc, $id: newDoc.$id } as never)
