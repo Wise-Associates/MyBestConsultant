@@ -13,6 +13,7 @@ import { paramsOf, vivierFiltersFrom } from '@/lib/vivier-page'
 import { loadVivierPage, type VivierPageData } from '@/lib/vivier-page-store'
 import { after } from 'next/server'
 import { resumeVivierProfileQueue } from '@/lib/vivier-profile-queue-store'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // File des profils lancée après la réponse (import, ouverture de la page) : 300 s comme la page des viviers (ADR 0067).
 export const maxDuration = 300
@@ -47,7 +48,7 @@ export default async function VivierPage({ params, searchParams }: {
       background: 'var(--page-bg)',
     }}>
             <div className="sticky top-0 z-20" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)', boxShadow: '0 12px 30px rgba(0,0,0,0.15)' }}>
-        <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
             <BackLink fallbackHref="/recruiter/vivier" className="inline-flex items-center gap-1.5 text-xs font-semibold no-underline transition-opacity hover:opacity-80" style={{ color: 'var(--hero-fg-muted)' }} />
             <Link href={`/recruiter/pipeline/${jobId}/matching`}
@@ -68,7 +69,7 @@ export default async function VivierPage({ params, searchParams }: {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 py-10">
+      <div className={`${PAGE_WIDTH} py-10`}>
         <VivierClient jobId={jobId} data={data} viewer={viewer} cvExport={cvExport.access} cvExportError={cvExport.error} />
       </div>
 

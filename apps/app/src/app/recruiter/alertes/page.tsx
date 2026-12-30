@@ -8,6 +8,7 @@ import { ALERTS_SHOWN, isRecruiterAlertsConfigured, listRecruiterAlerts, loadAle
 import { isSavedSearchesConfigured, listOwnSavedSearches, savedSearchStats } from '@/lib/saved-searches-store'
 import { AlertEmailsToggle, AlertThresholdSelect } from './alert-emails-toggle'
 import { SavedSearchesList, type SavedSearchRow } from './saved-searches-list'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Alertes' }
 
@@ -61,7 +62,7 @@ export default async function AlertesPage() {
         <h1 style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>Alertes</h1>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div className={`${PAGE_WIDTH} py-6 space-y-5`}>
         <section id="recherches" className="scroll-mt-24" aria-labelledby="saved-searches">
           <div className="flex items-center gap-3 flex-wrap mb-3">
             <h2 id="saved-searches" className="flex-1" style={{ color: 'var(--color-text)', fontSize: '1rem', fontWeight: 600, lineHeight: 1.4 }}>

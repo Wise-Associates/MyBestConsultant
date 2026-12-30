@@ -9,6 +9,7 @@ import { featureDenial } from '@mbc/core/plans'
 import { loadTenantAccess } from '@/lib/tenant-access'
 import { MailboxesManager } from '@/components/ao/mailboxes-manager'
 import { deleteMailboxAction, saveMailboxAction, setMailboxEnabledAction, testMailboxAction } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Boîtes de réception des appels d'offres de l'organisation : tous ses recruteurs les voient et les gèrent.
 export default async function MailboxesPage() {
@@ -21,7 +22,7 @@ export default async function MailboxesPage() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <BackLink fallbackHref="/recruiter/parametres/boites-ao" className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80" style={{ color: 'var(--hero-fg-muted)' }} />
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}>
@@ -37,7 +38,7 @@ export default async function MailboxesPage() {
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-4">
+      <div className={`${PAGE_WIDTH} py-8 space-y-4`}>
         {refusal && (
           <p role="status" className="text-sm p-4 rounded-2xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
             {refusal === 'inactive'

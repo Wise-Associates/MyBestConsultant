@@ -7,6 +7,7 @@ import { Brain, ExternalLink, TrendingUp, AlertTriangle, ChevronRight, Target, A
 import { ResendInviteButton } from './resend-invite-button'
 import { RetryAnalysisButton } from './retry-analysis-button'
 import { AudioPlayer, MultiTrackAudioPlayer } from '@/components/shared/audio-player'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Mise en page (demande du 2026-11-10 : « pas optimisée pour l'espace », suivre le tableau de bord ou le pipeline) :
 // en-tête clair sur une ligne, sans bandeau ; à partir de 1024 px, enregistrements et retranscription à gauche,
@@ -43,7 +44,7 @@ export default async function InterviewDetailPage({ params }: { params: Promise<
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-5 sm:py-6">
+      <div className={`${PAGE_WIDTH} py-5 sm:py-6`}>
         <header className="flex items-end justify-between gap-x-4 gap-y-3 flex-wrap mb-5">
           <div className="min-w-0">
             <BackLink fallbackHref="/recruiter/interviews"

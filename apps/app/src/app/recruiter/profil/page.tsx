@@ -7,6 +7,7 @@ import { isEmailSenderConfigured, readEmailSender, type EmailSenderView } from '
 import { ProfileForm } from './profile-form'
 import { PasswordForm } from './password-form'
 import { EmailSenderForm } from './email-sender-form'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Mon profil' }
 
@@ -40,7 +41,7 @@ export default async function ProfilePage() {
         <h1 style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>Mon profil</h1>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-2 items-start">
+      <div className={`${PAGE_WIDTH} py-6 grid gap-5 lg:grid-cols-2 items-start`}>
         <section className="rounded-2xl p-5 sm:p-6" style={surface} aria-labelledby="profil-infos">
           <h2 id="profil-infos" className="mb-1" style={sectionTitle}>Informations personnelles</h2>
           <p className="text-sm mb-4" style={{ color: 'var(--color-text-muted)' }}>

@@ -13,12 +13,12 @@ import { loadOfferViewer } from '@/lib/offer-viewer'
 import { loadRecruitmentProgress } from '@/lib/recruitment-progress-store'
 import { loadWeightsForJob } from '@/lib/scoring-weights-store'
 import { SOURCING_MIN_SCORE } from '@/lib/sourcing-rules'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // « Trouver un candidat », deuxième étape du recrutement (demande du 2026-12-15) : combien de bons profils l'IA a trouvés
 // pour l'annonce, d'où ils viennent et les meilleurs. Lecture seule, mêmes personnes et mêmes scores que l'étape
 // « Analyser » (poids et critères du recruteur compris) ; aucun appel d'IA à l'ouverture.
 
-const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
 const muted: CSSProperties = { color: 'var(--color-text-muted)' }
 const card = 'rounded-[20px] p-5 sm:p-6'
 const cardStyle: CSSProperties = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
@@ -60,9 +60,9 @@ export default async function FindCandidatesPage({ params }: { params: Promise<{
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offerHeader(job)} current="trouver" progress={progress} width={width} />
+      <RecruitmentHeader offer={offerHeader(job)} current="trouver" progress={progress} />
 
-      <div className={`${width} mx-auto py-6`}>
+      <div className={`${PAGE_WIDTH} py-6`}>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] min-[90rem]:grid-cols-[minmax(0,1fr)_520px] items-start">
           <section aria-labelledby="profils" className={card} style={cardStyle}>
             <h2 id="profils" className="font-bold" style={{ color: 'var(--color-text)', fontSize: 18 }}>Combien ai-je de bons profils ?</h2>

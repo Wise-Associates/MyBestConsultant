@@ -20,6 +20,7 @@ import { accessClock } from '@/lib/trial-policy'
 import { CustomOfferCard, type CustomOfferView } from './custom-offer-card'
 import { PlanChoice } from './plan-choice'
 import { SubscriptionEnd } from './subscription-end'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Abonnement' }
 
@@ -136,7 +137,7 @@ export default async function SubscriptionPage() {
       </header>
 
       {/* Deux cartes côte à côte dès 1024 px, centrées : la page ne laisse plus la moitié droite vide. */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-2 items-start">
+      <div className={`${PAGE_WIDTH} py-6 grid gap-5 lg:grid-cols-2 items-start`}>
         {offerError && <p role="alert" className="text-sm lg:col-span-2" style={{ color: '#b91c1c' }}>{offerError}</p>}
         {timelineError && <p role="alert" className="text-sm lg:col-span-2" style={{ color: '#b91c1c' }}>{timelineError}</p>}
         {customOffer && <CustomOfferCard offer={customOffer} canAccept={canManageTeam(role)} />}

@@ -14,6 +14,7 @@ import { EsnExportDialog } from '@/components/cv-export/esn-export-dialog'
 import { RetainedSection } from './retained-section'
 import { getRecruiterCvExportVersions } from '@/app/recruiter/cvtheque/actions'
 import type { CvExportAccess } from '@/lib/cv-export/recruiter'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Écran de l'onglet « Réponse client » (maquette du 2026-11-17) : candidats envoyés au client à gauche, comptes rendus envoyés
 // et réponse du candidat choisi à droite ; « Envoyer une sélection au client » note un envoi et donne les fiches à imprimer.
@@ -66,7 +67,7 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offer} current="cv" progress={progress} width="max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8"
+      <RecruitmentHeader offer={offer} current="cv" progress={progress}
         actions={
           <button type="button" onClick={() => { setError(null); setSendIds([]) }} className={button}
             style={{ background: 'var(--color-primary)', color: 'var(--color-primary-fg)', border: '1px solid var(--color-primary)' }}>
@@ -74,7 +75,7 @@ export function ClientResponseView({ jobId, offer, progress, rows, cvExport, cli
           </button>
         } />
 
-      <div className="max-w-[1400px] min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 flex flex-col gap-4">
+      <div className={`${PAGE_WIDTH} py-6 flex flex-col gap-4`}>
         {(notice || error) && (
           <p role={error ? 'alert' : 'status'} className="flex items-center gap-2 flex-wrap px-4 py-2.5 rounded-xl text-[13px]"
             style={error ? { background: '#b91c1c12', color: '#b91c1c' } : { background: '#04785714', color: '#047857' }}>

@@ -6,6 +6,7 @@ import { loadCvStats } from '@/lib/search/cv-stats-store'
 import type { StatsScope } from '@/lib/search/cv-stats'
 import { STATS_PERIMETER_LABEL, statProfilesHref, statsHref, statsPerimeterOf, type StatsPerimeter } from '@/lib/search/cv-stats-selection'
 import { CvStatsBody, ScopeTabs } from '@/components/stats/cv-stats-sections'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // « CV Thèque · Statistiques » (ADR 0044, phase 3) : ce que contiennent les CV classés — familles de métiers, métiers,
 // compétences, séniorité, secteurs, langues, villes, niveau d'études, fraîcheur et tendances (dates de dépôt des CV) —
@@ -42,7 +43,7 @@ export default async function CvStatisticsPage({ searchParams }: { searchParams:
         <ScopeTabs items={tabs.map(key => ({ key, label: STATS_PERIMETER_LABEL[key], href: statsHref(key), current: key === current }))} />
       </header>
 
-      <main className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5">
+      <main className={`${PAGE_WIDTH} py-6 flex flex-col gap-5`}>
         <CvStatsBody result={result} scopeName={scopeName}
           emptyHint={current === 'vivier' ? 'Importez des CV dans votre vivier pour les voir ici.' : current === 'organisation' ? 'Les CV importés par les recruteurs de votre organisation apparaîtront ici.' : undefined}
           listHref={selection => statProfilesHref(current, selection)} />

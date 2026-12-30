@@ -112,7 +112,7 @@ export function AoOfferPage({ row, tracking, trackingError, neighbours, query, a
   return (
     <div className="admin-light min-h-full px-4 sm:px-8 pb-8">
       {titleInAdminBar && <AdminPageHeader title={copy.title} description={row.title} />}
-      <div className="mx-auto max-w-[1920px] space-y-4">
+      <div className={`space-y-4 ${titleInAdminBar ? 'mx-auto max-w-[1920px]' : ''}`}>
         {publications.notice && <div className="pt-4"><Banner tone={publications.notice.tone} text={publications.notice.text} onClose={publications.clearNotice} /></div>}
         {trackingError && <div className="pt-4"><Banner tone="error" text={trackingError} /></div>}
         {/* Clé de l'offre : l'étape affichée repart de là où en est la nouvelle offre. */}

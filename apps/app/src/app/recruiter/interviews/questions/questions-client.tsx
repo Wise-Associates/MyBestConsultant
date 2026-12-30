@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { BackLink } from '@/components/recruiter/back-link'
 import { Brain, Plus, Trash2, Check, Loader2, Info, ListChecks } from 'lucide-react'
 import { saveGenericQuestions, type GenericQuestion } from '../generic-questions-actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const CAT_LABELS: Record<GenericQuestion['category'], string> = {
   intro: 'Introduction', technical: 'Technique', behavioral: 'Comportemental',
@@ -52,7 +53,7 @@ export function GenericQuestionsClient({ initialQuestions }: { initialQuestions:
       background: 'var(--page-bg)',
     }}>
       <div className="sticky top-0 z-20" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)', boxShadow: '0 12px 30px rgba(0,0,0,0.15)' }}>
-        <div className="max-w-3xl mx-auto px-6 py-10">
+        <div className={`${PAGE_WIDTH} py-10`}>
           <BackLink fallbackHref="/recruiter/interviews"
             className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80"
             style={{ color: 'var(--hero-fg-muted)' }} />
@@ -68,7 +69,7 @@ export function GenericQuestionsClient({ initialQuestions }: { initialQuestions:
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6 py-10 space-y-4">
+      <div className={`${PAGE_WIDTH} py-10 space-y-4`}>
         <div className="flex items-start gap-3 p-4 rounded-2xl" style={{ background: 'var(--color-surface)', border: '1px solid rgba(124,58,237,0.3)', boxShadow: '0 8px 24px -6px rgba(124,58,237,0.25)' }}>
           <Info className="h-4 w-4 shrink-0 mt-0.5" style={{ color: '#7c3aed' }} />
           <p className="text-sm" style={{ color: 'var(--color-text)' }}>
@@ -82,7 +83,7 @@ export function GenericQuestionsClient({ initialQuestions }: { initialQuestions:
           </p>
         </div>
 
-        <div className="space-y-3">
+        <div className="grid gap-3 xl:grid-cols-2 items-start">
           {questions.map(q => (
             <div key={q.id} className="rounded-3xl p-4 transition-all duration-300"
               style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: q.enabled ? '0 10px 30px -10px rgba(124,58,237,0.2)' : '0 8px 24px rgba(11,29,81,0.06)', opacity: q.enabled ? 1 : 0.55 }}>
@@ -125,7 +126,7 @@ export function GenericQuestionsClient({ initialQuestions }: { initialQuestions:
           ))}
 
           <button onClick={add}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-sm transition-all"
+            className="xl:col-span-2 w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-sm transition-all"
             style={{ border: '1.5px dashed var(--color-border)', color: 'var(--color-text-muted)', background: 'none', cursor: 'pointer' }}>
             <Plus className="h-4 w-4" />Ajouter une question générique
           </button>

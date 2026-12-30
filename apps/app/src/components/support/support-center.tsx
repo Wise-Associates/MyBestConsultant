@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ChevronRight, Loader2, LifeBuoy, MessageSquarePlus, Send, X } from 'lucide-react'
@@ -23,7 +23,18 @@ function timeAgo(iso: string, now: number): string {
 
 const inputStyle = { background: 'var(--color-background)', border: '1px solid var(--color-border)', color: 'var(--color-text)' } as const
 
-export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: Ticket[]; basePath: string; backHref: string; now: string }) {
+/** Page du site d'où l'utilisateur vient, lue à l'envoi (aide le support à reproduire le problème) ; '' si inconnue. */
+function previousPagePath(): string {
+  if (!URL.canParse(document.referrer)) return ''
+  const { origin, pathname } = new URL(document.referrer)
+  return origin === location.origin && !pathname.includes('/support') ? pathname : ''
+}
+
+export function SupportCenter({ tickets, basePath, backHref, now, width = 'max-w-4xl mx-auto px-4 sm:px-6' }: {
+  tickets: Ticket[]; basePath: string; backHref: string; now: string
+  /** Largeur et marges de la page (l'espace recruteur prend toute la largeur : PAGE_WIDTH). */
+  width?: string
+}) {
   const router = useRouter()
   const [composing, setComposing] = useState(tickets.length === 0)
   const [filter, setFilter] = useState<'all' | 'open' | 'done'>('all')
@@ -31,19 +42,10 @@ export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: T
   const [priority, setPriority] = useState<TicketPriority>('normal')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
-  const [pageUrl, setPageUrl] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const files = useAttachments()
   const nowMs = new Date(now).getTime()
-
-  // Page d'où l'utilisateur vient (aide le support à reproduire le problème).
-  useEffect(() => {
-    try {
-      const ref = document.referrer ? new URL(document.referrer) : null
-      if (ref && ref.origin === location.origin && !ref.pathname.includes('/support')) setPageUrl(ref.pathname)
-    } catch { /* pas de referrer */ }
-  }, [])
 
   const visible = useMemo(() => tickets.filter(t => filter === 'all' || (filter === 'open' ? isOpenStatus(t.status) : !isOpenStatus(t.status))), [tickets, filter])
   const unread = tickets.filter(t => t.unreadUser).length
@@ -52,7 +54,7 @@ export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: T
     e.preventDefault()
     setError(null)
     startTransition(async () => {
-      const res = await createTicketAction({ subject, category, priority, body, pageUrl, attachmentIds: files.ids })
+      const res = await createTicketAction({ subject, category, priority, body, pageUrl: previousPagePath(), attachmentIds: files.ids })
       if (res.error || !res.ticket) { setError(res.error ?? 'Erreur lors de l’envoi'); return }
       router.push(`${basePath}/${res.ticket.id}`)
     })
@@ -63,7 +65,7 @@ export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: T
       {/* Couleurs du bandeau en variables --hero-* (globals.css) : composant partagé, bandeau clair dans l'espace
           recruteur depuis le 2026-11-13, sombre pour les candidats et les chasseurs. */}
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+        <div className={`${width} py-8`}>
           <Link href={backHref} className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80" style={{ color: 'var(--hero-fg-muted)' }}>
             <ArrowLeft className="h-3.5 w-3.5" /> Retour à mon espace
           </Link>
@@ -86,7 +88,7 @@ export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: T
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className={`${width} py-8 space-y-6`}>
         {composing && (
           <form onSubmit={submit} className="rounded-3xl p-5 sm:p-6 space-y-5" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 16px 40px -22px rgba(11,29,81,0.2)' }}>
             <div className="flex items-center justify-between">
@@ -121,7 +123,7 @@ export function SupportCenter({ tickets, basePath, backHref, now }: { tickets: T
             </label>
 
             <div>
-              <p className="text-xs font-semibold mb-2" style={{ color: 'var(--color-text)' }}>Pièces jointes <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}>(capture d'écran, document…)</span></p>
+              <p className="text-xs font-semibold mb-2" style={{ color: 'var(--color-text)' }}>Pièces jointes <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}>(capture d’écran, document…)</span></p>
               <AttachmentPicker state={files} />
             </div>
 

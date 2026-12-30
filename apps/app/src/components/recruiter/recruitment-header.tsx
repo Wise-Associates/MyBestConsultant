@@ -6,6 +6,7 @@ import { formatDateFr } from '@mbc/core/format-date'
 import { jobState, type JobState } from '@mbc/core/recruiter-dashboard'
 import { RECRUITMENT_STEPS, reportHref, stepIndex, type RecruitmentProgress, type RecruitmentStepKey } from '@/lib/recruitment-steps'
 import type { Job } from '@mbc/core/types'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Bandeau des pages d'une offre (demande du 2026-12-15, maquette « version A, un écran par étape ») : l'offre, les actions
 // de la page et la barre des 5 étapes du recrutement. Remplace les onglets Matching IA | Funnel | Réponse client et le
@@ -30,13 +31,11 @@ export function offerHeader(job: Job, now = new Date()): OfferHeader {
   }
 }
 
-export function RecruitmentHeader({ offer, current, progress, width, actions }: {
+export function RecruitmentHeader({ offer, current, progress, actions }: {
   offer: OfferHeader
   current: RecruitmentStepKey
   /** null : candidatures illisibles ; la barre reste, sans dire ce qui est fait. */
   progress: RecruitmentProgress | null
-  /** Largeur et marges du contenu de la page (mêmes classes que lui). */
-  width: string
   actions?: ReactNode
 }) {
   const badge = STATE_BADGES[offer.state]
@@ -49,7 +48,7 @@ export function RecruitmentHeader({ offer, current, progress, width, actions }: 
   )
   return (
     <header style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-      <div className={`${width} mx-auto py-4`}>
+      <div className={`${PAGE_WIDTH} py-4`}>
         <BackLink fallbackHref="/recruiter/dashboard"
           className="inline-flex items-center gap-1.5 text-xs font-semibold mb-2 no-underline transition-opacity hover:opacity-80"
           style={{ color: 'var(--hero-fg-muted)' }} />

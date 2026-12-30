@@ -45,10 +45,8 @@ export default async function RecruiterAoClientDossierPage({ params, searchParam
   if (!row || !setup || !allowed || !isClientLookupConfigured()) notFound()
   return (
     <div className="admin-light min-h-full px-4 sm:px-8 pb-8">
-      <div className="mx-auto max-w-[1920px]">
-        <AoClientDossier offer={{ id: row.$id, title: row.title, client: row.companyName }} api={setup.api} proposal={{ ...setup, offerId: row.$id }}
-          offerHref={offerHref} stickyTop={RECRUITER_NAVBAR_HEIGHT} />
-      </div>
+      <AoClientDossier offer={{ id: row.$id, title: row.title, client: row.companyName }} api={setup.api} proposal={{ ...setup, offerId: row.$id }}
+        offerHref={offerHref} stickyTop={RECRUITER_NAVBAR_HEIGHT} />
     </div>
   )
 }

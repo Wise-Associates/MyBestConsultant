@@ -12,6 +12,7 @@ import {
 } from '@mbc/core/brand'
 import type { EmployerBrand } from '@mbc/core/appwrite/brand'
 import { saveBrandAction, uploadBrandImageAction } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const inputCls = 'w-full px-3.5 py-2.5 rounded-xl text-sm outline-none transition-shadow focus:shadow-[0_0_0_3px_rgba(232,163,61,0.25)]'
 const inputStyle = { background: 'var(--color-background)', border: '1px solid var(--color-border)', color: 'var(--color-text)' } as const
@@ -122,7 +123,7 @@ export function BrandEditor({ initial, canEditIdentity }: { initial: EmployerBra
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)', paddingBottom: 96 }}>
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}>
@@ -145,7 +146,7 @@ export function BrandEditor({ initial, canEditIdentity }: { initial: EmployerBra
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid lg:grid-cols-[1fr_360px] gap-6 items-start">
+      <div className={`${PAGE_WIDTH} py-8 grid lg:grid-cols-[1fr_360px] gap-6 items-start`}>
         <div className="space-y-6 min-w-0">
           {/* ── Identité ── */}
           <Card title="Identité" hint="Ce que les candidats voient en premier." icon={<Building2 className="h-4 w-4" />}>
@@ -388,7 +389,7 @@ export function BrandEditor({ initial, canEditIdentity }: { initial: EmployerBra
 
       {/* ── Barre d'enregistrement ── (commence après le menu latéral de l'espace recruteur : --recruiter-sidebar-w, globals.css) */}
       <div className="fixed right-0 bottom-0 z-40" style={{ left: 'var(--recruiter-sidebar-w, 0px)', background: 'rgba(255,255,255,0.94)', backdropFilter: 'blur(10px)', borderTop: '1px solid var(--color-border)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className={`${PAGE_WIDTH} py-3 flex items-center justify-between gap-3`}>
           <p className="text-xs font-medium min-w-0" style={{ color: error ? '#dc2626' : (notice || publishBlocker) ? '#b45309' : justSaved ? '#059669' : 'var(--color-text-muted)' }}>
             {error ? error : justSaved ? (notice ? '✓ Enregistré — mais la page n’est pas encore publiée (voir l’encadré orange)' : published ? '✓ Enregistré — votre page est publiée' : '✓ Modifications enregistrées') : publishBlocker ? 'La publication est bloquée : voir l’encadré orange' : dirty ? 'Modifications non enregistrées' : 'Tout est à jour'}
           </p>
