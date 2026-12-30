@@ -146,7 +146,8 @@ export function BrandEditor({ initial, canEditIdentity }: { initial: EmployerBra
         </div>
       </div>
 
-      <div className={`${PAGE_WIDTH} py-8 grid lg:grid-cols-[1fr_360px] gap-6 items-start`}>
+      {/* Marge basse : la barre « Enregistrer », fixe en bas de l'écran, cacherait la fin de la page. */}
+      <div className={`${PAGE_WIDTH} pt-8 pb-28 grid lg:grid-cols-[1fr_360px] gap-6 items-start`}>
         <div className="space-y-6 min-w-0">
           {/* ── Identité ── */}
           <Card title="Identité" hint="Ce que les candidats voient en premier." icon={<Building2 className="h-4 w-4" />}>

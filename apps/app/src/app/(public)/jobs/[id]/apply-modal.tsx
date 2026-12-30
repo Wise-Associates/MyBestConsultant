@@ -4,6 +4,7 @@ import { useState, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Send, Upload, X, FileText, CheckCircle2, Loader2, Plus, Paperclip } from 'lucide-react'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { MobileApplyBar } from '@mbc/ui/jobs/mobile-apply-bar'
 import {
   APPLY_ACCEPT, APPLY_GENERIC_ERROR, APPLY_MAX_DOCS, APPLY_MAX_LETTER, applyErrorMessage, fileProblem, filesProblem,
@@ -316,7 +317,7 @@ export function ApplyModal({ jobId, jobTitle, hasCV, defaultOpen = false }: Prop
                 </div>
 
                 {/* Footer */}
-                <div className="px-7 pb-7 pt-4 shrink-0 space-y-3"
+                <div className="px-7 pb-3 pt-4 shrink-0 space-y-3"
                   style={{ borderTop: '1px solid var(--color-border, rgba(0,0,0,0.08))' }}>
                   {error && (
                     <div role="alert" className="px-4 py-3 rounded-xl text-sm"
@@ -345,6 +346,7 @@ export function ApplyModal({ jobId, jobTitle, hasCV, defaultOpen = false }: Prop
                     {loading ? 'Envoi…' : 'Envoyer ma candidature'}
                   </button>
                   </div>
+                  <LegalLinks />
                 </div>
               </>
             )}

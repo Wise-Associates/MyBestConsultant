@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
 import { LoadingProvider } from '@/components/shared/loading-provider'
 import { VerifyEmailBanner } from '@/components/shared/verify-email-banner'
 import { MbcAssistant } from '@/components/assistant/mbc-assistant'
@@ -21,7 +20,6 @@ export default async function CandidateLayout({ children }: { children: React.Re
         {children}
         <MbcAssistant role="candidate" verified={user.emailVerification} />
       </main>
-      <SiteFooter />
     </LoadingProvider>
   )
 }

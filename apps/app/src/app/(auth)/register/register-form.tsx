@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { Loader2, Mail, Lock, User, Building2, Phone, Hash } from 'lucide-react'
 import { registerAction } from '../actions'
 import { offerReturnPath } from '@/lib/dashboard-routes'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { GoogleIcon, LinkedInIcon } from '@/components/shared/oauth-icons'
 
 interface Props {
@@ -185,6 +186,8 @@ export function RegisterForm({ googleUrl, linkedinUrl, siretEnabled }: Props) {
             </p>
           </form>
         </div>
+
+        <LegalLinks className="mt-4" />
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { Users } from 'lucide-react'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { getInviteInfo } from '@/lib/team'
 import { JoinForm } from './join-form'
 
@@ -11,7 +12,7 @@ export default async function JoinTeamPage({ params }: { params: Promise<{ token
   const info = await getInviteInfo(decodeURIComponent(token))
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12" style={{ background: 'var(--color-background)' }}>
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center px-4 py-12" style={{ background: 'var(--color-background)' }}>
       <div className="w-full max-w-sm rounded-2xl overflow-hidden" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: 'var(--shadow-card)' }}>
         <div className="px-8 py-6 text-center" style={{ borderBottom: '1px solid var(--color-border)' }}>
           <div className="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center" style={{ background: 'rgba(232,163,61,0.14)' }}>
@@ -45,6 +46,7 @@ export default async function JoinTeamPage({ params }: { params: Promise<{ token
           )}
         </div>
       </div>
+      <LegalLinks className="mt-4" />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { getPublishedBlogPosts } from '@/lib/blog'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
+import { SiteFooter } from '@/components/shared/site-footer'
 import { ImageIcon } from 'lucide-react'
 
 export const metadata: Metadata = {

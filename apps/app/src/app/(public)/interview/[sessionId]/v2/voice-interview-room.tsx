@@ -7,6 +7,7 @@ import {
   attachRecordingToInterview, reportRecordingFailure, saveInterviewProgress,
 } from '../actions'
 import { interviewCompleted, transcribeInterviewAnswer } from './actions'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { uploadRecording } from '@/lib/upload-client'
 import { TURN_RULES, fallbackVoiceIndex, feedLevel, lineText, startTurn, type SpeechLine } from '@/lib/voice-turn'
 import { avatarRole, resolveAvatar, type InterviewAvatar } from '@/lib/interview-avatars'
@@ -995,6 +996,7 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, organis
               Commencer l’entretien
             </button>
             {stage === 'ready' && !consent && <p className="vr-muted" style={{ textAlign: 'center' }}>Cochez la case ci-dessus pour commencer.</p>}
+            <LegalLinks tone="dark" />
           </section>
         </main>
         <style>{STYLES}</style>
