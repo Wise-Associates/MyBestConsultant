@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Loader2, Mail, Lock, ShieldCheck, ArrowRight } from 'lucide-react'
 import { loginAction } from '../actions'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { GoogleIcon, LinkedInIcon } from '@/components/shared/oauth-icons'
 
 interface Props {
@@ -192,6 +193,8 @@ export function LoginForm({ googleUrl, linkedinUrl, oauthError, oauthReason, ret
             <p className="text-xs mt-0.5 font-bold" style={{ color: '#E8A33D' }}>Compte recruteur →</p>
           </Link>
         </div>
+
+        <LegalLinks tone="dark" className="mt-4" />
       </div>
 
       <style>{`

@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
 import { LoadingProvider } from '@/components/shared/loading-provider'
 import { VerifyEmailBanner } from '@/components/shared/verify-email-banner'
 import { HunterSubnav } from './hunter-shell'
@@ -22,7 +21,6 @@ export default async function HunterLayout({ children }: { children: React.React
         <HunterSubnav />
         {children}
       </main>
-      <SiteFooter />
     </LoadingProvider>
   )
 }

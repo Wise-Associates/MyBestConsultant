@@ -5,7 +5,6 @@ import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
 import { LoadingProvider } from '@/components/shared/loading-provider'
 import { VerifyEmailBanner } from '@/components/shared/verify-email-banner'
 import { RecruiterIdentityProvider } from '@/components/recruiter/identity-context'
@@ -77,7 +76,6 @@ export default async function RecruiterLayout({ children }: { children: React.Re
           <MbcAssistant role="recruiter" verified={user.emailVerification} />
         </main>
       </RecruiterIdentityProvider>
-      <SiteFooter />
     </LoadingProvider>
   )
 }

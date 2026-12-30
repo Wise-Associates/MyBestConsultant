@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import type { Metadata } from 'next'
 import { getBlogPostBySlug } from '@/lib/blog'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
+import { SiteFooter } from '@/components/shared/site-footer'
 
 interface Props { params: Promise<{ slug: string }> }
 

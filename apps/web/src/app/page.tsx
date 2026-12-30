@@ -1,7 +1,7 @@
 import { getHomepage } from '@/lib/homepage'
 import { getSiteConfig } from '@mbc/core/site-config'
 import { SiteNavbar } from '@mbc/ui/shared/site-navbar'
-import { SiteFooter } from '@mbc/ui/shared/site-footer'
+import { SiteFooter } from '@/components/shared/site-footer'
 import { SectionRenderer } from '@/components/page-builder/section-renderer'
 import { HomepageHero } from '@/components/homepage/homepage-hero'
 import { HomepageMission } from '@/components/homepage/homepage-mission'

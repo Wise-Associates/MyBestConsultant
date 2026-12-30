@@ -4,6 +4,7 @@ import { useState, useTransition, useEffect, useRef, useCallback, useSyncExterna
 import { Mic, MicOff, Send, CheckCircle2, Loader2, ChevronRight, Volume2, VolumeX, MessageSquare, RotateCcw } from 'lucide-react'
 import Image from 'next/image'
 import { getCandidateAIFollowUp, answerClosingQuestion, saveInterviewProgress, attachRecordingToInterview, generateInterviewSpeech, reportRecordingFailure } from './actions'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { uploadRecording } from '@/lib/upload-client'
 import type { InterviewQuestion, TranscriptEntry } from '@/app/recruiter/interviews/actions'
 
@@ -630,6 +631,7 @@ export function InterviewRoomCandidate({ sessionId, candidateName, jobTitle, que
             style={{ width: '100%', padding: '1rem 2rem', borderRadius: 16, background: 'linear-gradient(135deg,#6d28d9,#7c3aed)', color: 'white', fontWeight: 700, fontSize: '1rem', border: 'none', cursor: 'pointer', boxShadow: '0 8px 24px rgba(124,58,237,0.4)' }}>
             Commencer l&apos;entretien →
           </button>
+          <LegalLinks tone="dark" className="mt-3" />
         </div>
       </div>
     </div>
