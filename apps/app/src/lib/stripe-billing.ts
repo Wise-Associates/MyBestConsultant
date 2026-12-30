@@ -112,7 +112,8 @@ export async function saveBillingDetails(customer: Stripe.Customer, details: Bil
     email: details.email,
     preferred_locales: ['fr'],
     address: { line1: details.line1, line2: details.line2, postal_code: details.postalCode, city: details.city, country: 'FR' },
-    invoice_settings: { custom_fields: [{ name: SIRET_FIELD, value: details.siret }] },
+    // Chaîne vide : Stripe retire le champ (une valeur vide dans la liste serait refusée).
+    invoice_settings: { custom_fields: details.siret ? [{ name: SIRET_FIELD, value: details.siret }] : '' },
   })
   const saved = (customer.tax_ids?.data ?? []).filter(t => t.type === 'eu_vat')
   if (details.vatNumber && !saved.some(t => t.value === details.vatNumber)) {
