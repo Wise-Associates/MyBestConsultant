@@ -34,7 +34,7 @@ export function accessNotice(tenant: TenantPlan, role: TeamRole, clock: AccessCl
         ? { tone: 'error', text: `Un paiement de votre abonnement n’a pas abouti : les fonctions payantes sont fermées jusqu’à son règlement. ${KEPT}`, link: { href: '/recruiter/facturation#factures', label: 'Régler la facture' } }
         : { tone: 'error', text: `Un paiement de votre abonnement n’a pas abouti : les fonctions payantes sont fermées jusqu’à ce que le propriétaire de l’organisation le règle. ${KEPT}`, link: null }
   }
-  const end = isOnTrial(tenant) ? trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince) : null
+  const end = isOnTrial(tenant) ? trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince, tenant.trialMonths) : null
   if (!end || end.getTime() - clock.now.getTime() > TRIAL_NOTICE_DAYS * 86_400_000) return null
   return { tone: 'info', text: `Votre essai gratuit se termine le ${formatDateFr(end.toISOString())}.${who}`, link: choose }
 }

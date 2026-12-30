@@ -5,18 +5,20 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
-import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
+import { isTenantDetailsConfigured, listOrganisationSettings, readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { revalidatePath } from 'next/cache'
 import { adminEditDenial, offerDocument, offerPriceText, offerState, type OfferInput, type OfferState, type PlanOffer } from '@/lib/plan-offers'
 import { statusAfterSuspension } from '@/lib/admin/deletion-guards'
+import { changeOrganisationSetting } from '@/lib/admin/org-admin'
 import { isAdminHold } from '@/lib/billing'
 import { STRIPE_MISSING } from '@/lib/billing-caller'
 import { errorForLog } from '@/lib/stripe'
 import { invoiceCursor, listInvoices, type InvoicePage } from '@/lib/stripe-billing'
 import { recordedSubscription } from '@/lib/stripe-subscription'
 import { accessClock } from '@/lib/trial-policy'
-import { isOnTrial, trialEndsAt } from '@mbc/core/plans'
+import { TRIAL_MONTHS } from '@mbc/core/plans'
+import { TRIAL_MONTHS_MAX, trialMonthsSchema } from '@mbc/core/organisation-settings'
 import { isPlanOffersConfigured, loadOffer, loadOffers, withdrawOffer, writeOffer } from '@/lib/plan-offers-store'
 
 async function requireAdmin() {
@@ -51,8 +53,10 @@ export interface Subscriber {
   amount: number | null
   startedAt: string | null
   notes: string
-  /** Fin de l'essai gratuit ; null : pas à l'essai, ou fin d'essai pas encore appliquée (trial-policy.ts). */
-  trialEndsAt: string | null
+  /** Création de l'organisation : début de son essai gratuit. */
+  createdAt: string
+  /** Durée de l'essai choisie par l'admin, en mois ; null : la durée par défaut. */
+  trialMonths: number | null
   /** L'organisation a un client Stripe : ses factures peuvent être lues. */
   hasStripeCustomer: boolean
   offer: AdminOffer | null
@@ -81,12 +85,26 @@ function adminOffer(offer: PlanOffer | undefined, tenantPlan: unknown, now: Date
   }
 }
 
-export async function getSubscribers(): Promise<{ subscribers: Subscriber[]; offersEnabled: boolean; error?: string }> {
+export interface SubscriberList {
+  subscribers: Subscriber[]
+  offersEnabled: boolean
+  /** La durée de l'essai peut être changée (collection `tenant_details` configurée). */
+  trialSettingEnabled: boolean
+  /** Date à partir de laquelle la fin de l'essai est appliquée ; null : pas encore (trial-policy.ts). */
+  trialEnforcedSince: string | null
+  error?: string
+}
+
+export async function getSubscribers(): Promise<SubscriberList> {
   try {
     await requireAdmin()
     const { databases } = createAdminClient()
 
-    const tenants = await databases.listDocuments(DB_ID, COLLECTIONS.TENANTS, [Query.limit(500)])
+    // Réglages illisibles : la liste échoue, plutôt que d'afficher une durée d'essai fausse, qu'un enregistrement écrirait.
+    const [tenants, settings] = await Promise.all([
+      databases.listDocuments(DB_ID, COLLECTIONS.TENANTS, [Query.limit(500)]),
+      listOrganisationSettings(),
+    ])
     const recruiterIds = tenants.documents.map(t => t.recruiterId as string).filter(Boolean)
 
     const usersByAuthId = new Map<string, { name: string; email: string }>()
@@ -123,15 +141,16 @@ export async function getSubscribers(): Promise<{ subscribers: Subscriber[]; off
         amount: (t.subscriptionAmount as number) ?? null,
         startedAt: (t.subscriptionStartedAt as string) || null,
         notes: (t.subscriptionNotes as string) || '',
-        trialEndsAt: isOnTrial(t) ? trialEndsAt(t.$createdAt, trialEnforcedSince)?.toISOString() ?? null : null,
+        createdAt: t.$createdAt,
+        trialMonths: settings.get(t.$id)?.trialMonths ?? null,
         hasStripeCustomer: !!t.stripeCustomerId,
         offer: adminOffer(offers.get(t.$id), t.plan, now),
       }
     })
 
-    return { subscribers, offersEnabled: isPlanOffersConfigured() }
+    return { subscribers, offersEnabled: isPlanOffersConfigured(), trialSettingEnabled: isTenantDetailsConfigured(), trialEnforcedSince: trialEnforcedSince?.toISOString() ?? null }
   } catch (e) {
-    return { subscribers: [], offersEnabled: false, error: e instanceof Error ? e.message : 'Erreur inconnue' }
+    return { subscribers: [], offersEnabled: false, trialSettingEnabled: false, trialEnforcedSince: null, error: e instanceof Error ? e.message : 'Erreur inconnue' }
   }
 }
 
@@ -155,6 +174,7 @@ const subscriptionSchema = z.object({
   status: z.enum(['active', 'trialing', 'past_due', 'suspended', 'cancelled', 'refunded']).nullable(),
   period: z.enum(['monthly', 'annual']).nullable(),
   amount: z.number().int().min(0).max(10_000_000).nullable(),
+  trialMonths: trialMonthsSchema.optional(),
 })
 const tenantIdSchema = z.string().regex(/^[\w-]{1,36}$/)
 
@@ -173,13 +193,21 @@ export async function updateSubscription(tenantId: string, input: {
   status: SubStatus | null
   period: BillingPeriod | null
   amount: number | null
+  /** Durée de l'essai en mois, null pour la durée par défaut ; absente : inchangée. */
+  trialMonths?: number | null
 }): Promise<{ ok?: boolean; error?: string }> {
   try {
-    await requireAdmin()
+    const admin = await requireAdmin()
+    if (!trialMonthsSchema.optional().safeParse(input?.trialMonths).success) return { error: `Durée de l'essai : un nombre entier de mois, de 1 à ${TRIAL_MONTHS_MAX}, ou vide pour ${TRIAL_MONTHS} mois.` }
     const parsed = subscriptionSchema.safeParse(input)
     if (!parsed.success || !tenantIdSchema.safeParse(tenantId).success) return { error: 'Formule, statut, période ou montant (entier) invalide.' }
     const data = parsed.data
     if (await suspendedFromItsPage(tenantId)) return { error: SUSPENDED_FROM_PAGE }
+    // Écrite seulement si elle change : une formule reste modifiable sur un projet qui n'a pas encore l'attribut (schema:push).
+    if (data.trialMonths !== undefined && data.trialMonths !== (await readTenantDetails(tenantId)).trialMonths) {
+      const saved = await changeOrganisationSetting(admin.userId, tenantId, { trialMonths: data.trialMonths })
+      if (saved.error) return { error: saved.error }
+    }
     const { databases } = createAdminClient()
     const payload: Record<string, unknown> = {
       plan: data.plan,

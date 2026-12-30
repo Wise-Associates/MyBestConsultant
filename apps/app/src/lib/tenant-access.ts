@@ -5,6 +5,7 @@ import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { countActiveJobs } from '@mbc/core/appwrite/jobs'
 import { acceptedTerms } from '@/lib/plan-offers'
 import { loadOffer } from '@/lib/plan-offers-store'
+import { withTrialMonths } from '@/lib/trial-months'
 import { accessClock } from '@/lib/trial-policy'
 import { FULL_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@mbc/core/plans'
 
@@ -21,23 +22,19 @@ export interface TenantAccess {
 /** Organisation « plateforme » (offres et boîtes de l'admin) : pas de document `tenants`, tous les droits. */
 const PLATFORM_ACCESS: TenantAccess = { subscriptionStatus: 'active', entitlements: FULL_ENTITLEMENTS }
 
-/** Accès d'une organisation déjà lue (document `tenants`) ; `customTerms` : droits de son offre sur mesure acceptée. */
-function tenantAccessOf(tenant: Record<string, unknown>, customTerms: Entitlements | null): TenantAccess {
-  return {
-    subscriptionStatus: typeof tenant.subscriptionStatus === 'string' ? tenant.subscriptionStatus : null,
-    entitlements: entitlementsOf(tenant, customTerms, accessClock()),
-  }
-}
-
 /**
- * Relit l'organisation et, pour la formule « custom », son offre sur mesure acceptée (plan_offers ; sans elle, droits
- * standard). Une erreur d'Appwrite (organisation introuvable comprise) remonte à l'appelant.
+ * Relit l'organisation, la durée de son essai et, pour la formule « custom », son offre sur mesure acceptée (plan_offers ;
+ * sans elle, droits standard). Une erreur d'Appwrite (organisation introuvable comprise) remonte à l'appelant.
  */
 export async function loadTenantAccess(tenantId: string): Promise<TenantAccess> {
   if (tenantId === PLATFORM_TENANT_ID) return PLATFORM_ACCESS
-  const tenant = await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId)
+  const clock = accessClock()
+  const tenant = await withTrialMonths(await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId), clock)
   const customTerms = tenant.plan === 'custom' ? acceptedTerms(await loadOffer(tenantId)) : null
-  return tenantAccessOf(tenant, customTerms)
+  return {
+    subscriptionStatus: typeof tenant.subscriptionStatus === 'string' ? tenant.subscriptionStatus : null,
+    entitlements: entitlementsOf(tenant, customTerms, clock),
+  }
 }
 
 /**
