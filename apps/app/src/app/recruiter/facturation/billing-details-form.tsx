@@ -25,7 +25,7 @@ const FIELDS: Field[] = [
   { key: 'line2', label: 'Complément d’adresse', wide: true, optional: true, input: { autoComplete: 'address-line2' } },
   { key: 'postalCode', label: 'Code postal', input: { autoComplete: 'postal-code', inputMode: 'numeric', maxLength: 5 } },
   { key: 'city', label: 'Ville', input: { autoComplete: 'address-level2' } },
-  { key: 'siret', label: 'SIRET', input: { inputMode: 'numeric', placeholder: '14 chiffres' } },
+  { key: 'siret', label: 'SIRET', optional: true, input: { inputMode: 'numeric', placeholder: '14 chiffres' } },
   { key: 'vatNumber', label: 'N° de TVA', optional: true, input: { placeholder: 'FR…' } },
   { key: 'email', label: 'E-mail qui reçoit les factures', wide: true, input: { type: 'email', autoComplete: 'email' } },
 ]
@@ -59,7 +59,7 @@ export function BillingDetailsForm({ initial, submitLabel, onSaved }: { initial:
               {f.label}{f.optional && <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}> (facultatif)</span>}
             </label>
             <input id={`facturation-${f.key}`} maxLength={200} {...f.input} required={!f.optional} value={values[f.key]}
-              onChange={e => setValues(v => ({ ...v, [f.key]: e.target.value }))} className={inputClass} style={inputStyle} />
+              onChange={e => { setValues(v => ({ ...v, [f.key]: e.target.value })); setNotice(null) }} className={inputClass} style={inputStyle} />
           </div>
         ))}
       </div>

@@ -45,7 +45,9 @@ Mise en œuvre :
   désynchroniserait. En contrepartie, les pages Abonnement et Facturation dépendent de Stripe et le disent quand il ne répond pas.
 - **TVA par un taux fixe « compris »** posé sur chaque abonnement. Écarté : Stripe Tax, payant et utile pour plusieurs pays.
   Conséquence : seules les entreprises établies en France peuvent s'abonner seules.
-- **Coordonnées demandées avant le premier paiement** : une facture émise ne se corrige plus.
+- **Coordonnées demandées avant le premier paiement** : une facture émise ne se corrige plus. SIRET facultatif (demande du
+  2026-12-30) ; vide, la facture ne le porte pas. À revoir avant le 1er septembre 2027 : le SIREN du client devient alors une
+  mention obligatoire des factures des PME (service-public.gouv.fr, fiche F31808).
 - **Portail Stripe réduit au changement de carte**, avec des réglages créés par le code.
 - **Page de confirmation** : elle relit Stripe et applique la même règle que le webhook, sans l'attendre.
 - **Écrans de paiement rechargés en entier après une action** (résilier, reprendre, fermer la fenêtre après un paiement ou un

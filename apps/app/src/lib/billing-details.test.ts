@@ -21,11 +21,20 @@ describe('coordonnées de facturation', () => {
     assert.match(errorOf({ line1: '' }), /Adresse/)
     assert.match(errorOf({ postalCode: '1000' }), /5 chiffres/)
     assert.match(errorOf({ city: '' }), /Ville/)
-    assert.match(errorOf({ siret: '' }), /SIRET/)
-    assert.match(errorOf({ siret: '73282932000075' }), /SIRET invalide/)
     assert.match(errorOf({ email: 'compta' }), /e-mail/)
     assert.ok('error' in parseBillingDetails(null))
     assert.ok('error' in parseBillingDetails({ ...VALID, city: 42 }))
+  })
+
+  it('laisse le SIRET facultatif mais refuse un faux', () => {
+    for (const siret of ['', '  ']) {
+      const parsed = parseBillingDetails({ ...VALID, siret })
+      assert.ok('details' in parsed)
+      assert.equal(parsed.details.siret, '')
+      assert.equal(parsed.details.vatNumber, 'FR44732829320')
+    }
+    assert.match(errorOf({ siret: '73282932000075' }), /SIRET invalide/)
+    assert.match(errorOf({ siret: '732829320' }), /SIRET invalide/)
   })
 
   it('laisse le n° de TVA facultatif mais refuse un faux ou celui d\'une autre entreprise', () => {
@@ -50,5 +59,11 @@ describe('coordonnées de facturation', () => {
     assert.equal(filled.name, 'Déjà saisi')
     assert.equal(filled.siret, '73282932000074')
     assert.equal(filled.city, '')
+  })
+
+  it('ne remet pas un SIRET retiré de coordonnées suffisantes', () => {
+    const saved = { ...VALID, siret: '', vatNumber: '' }
+    assert.equal(hasBillingDetails(saved), true)
+    assert.equal(prefilledDetails(saved, { siret: '73282932000074' }).siret, '')
   })
 })
