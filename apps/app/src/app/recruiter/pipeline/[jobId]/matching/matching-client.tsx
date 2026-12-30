@@ -34,6 +34,7 @@ import { criteriaBreakdown, isCriteriaSummary, reasonWithoutCriteria } from '@/l
 import type { OfferCriteriaSet } from '@/lib/offer-criteria'
 import { SOURCING_MIN_SCORE } from '@/lib/sourcing-rules'
 import { POLL_MS, nextWatch, startWatch, type ScoringWatch } from '@/lib/matching-progress'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const PAGE_SIZE = 25
 
@@ -704,12 +705,11 @@ export function MatchingClient({
     )
   }
 
-  const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
   return (
     <div className={selected.size > 0 || justAdded ? 'pb-[88px]' : undefined} style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offer} current="analyser" progress={progress} width={width} />
+      <RecruitmentHeader offer={offer} current="analyser" progress={progress} />
 
-      <div className={`${width} mx-auto py-6`}>
+      <div className={`${PAGE_WIDTH} py-6`}>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-80">
             {/* En style : les règles h1–h6 de globals.css l'emportent sur les classes de taille. */}
@@ -840,7 +840,7 @@ export function MatchingClient({
       {(selected.size > 0 || justAdded) && (
         // Commence après le menu latéral de l'espace recruteur (--recruiter-sidebar-w, globals.css).
         <section aria-label="Sélection" className="fixed bottom-0 right-0 py-3 z-30" style={{ left: 'var(--recruiter-sidebar-w, 0px)', background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
-          <div className={`${width} mx-auto flex items-center justify-between gap-x-6 gap-y-2 flex-wrap`}>
+          <div className={`${PAGE_WIDTH} flex items-center justify-between gap-x-6 gap-y-2 flex-wrap`}>
             {selected.size > 0 ? (
               <>
                 <p className="min-w-0 flex-1 text-sm truncate" style={muted}>

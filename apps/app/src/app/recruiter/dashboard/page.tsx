@@ -26,6 +26,7 @@ import { JobsListClient, type DashboardJobRow } from './jobs-list-client'
 import { DashboardStats } from './dashboard-stats'
 import { RecruiterFilter } from './recruiter-filter'
 import type { Application } from '@mbc/core/types'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Les Server Actions de cette page (« Publier sur les réseaux », « Republier ») envoient la publication en arrière-plan :
 // photo de l'affiche par OpenAI (jusqu'à 2 min) puis envoi à Make. La création d'une offre est sur « Publier un job ».
@@ -225,9 +226,9 @@ export default async function RecruiterDashboard({ searchParams }: {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      {/* Grand écran (1440 px et plus) : toute la largeur, jusqu'à 1920 px, avec le panneau d'aperçu de « Mes offres »
+      {/* Grand écran (1440 px et plus) : avec le panneau d'aperçu de « Mes offres »
           dès 1800 px (dashboard-layout.ts). Les filtres sont dans le panneau du bouton « Filtres » (jobs-filter-panel.tsx). */}
-      <div className="max-w-6xl min-[90rem]:max-w-[1920px] mx-auto px-4 sm:px-6 min-[90rem]:px-8 py-6 sm:py-8 min-[90rem]:py-6 space-y-6 sm:space-y-7">
+      <div className={`${PAGE_WIDTH} py-6 sm:py-8 min-[90rem]:py-6 space-y-6 sm:space-y-7`}>
         {/* Indicateurs puis « Mes offres » ; les tuiles « À traiter » sont dans le panneau « Filtres » et filtrent la liste.
             Les autres outils sont dans le menu latéral de l'espace (layout recruteur). */}
         <JobsListClient rows={rows} appsByJob={appsByJobRecord} funnelStages={funnelStages} header={header}

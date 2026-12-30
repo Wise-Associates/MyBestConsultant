@@ -144,8 +144,9 @@ export function CreateJobForm({ organisationName }: { organisationName: string }
               <ImportPanel tenantName={organisationName} onClose={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }} onImported={() => router.refresh()} />
             )}
 
-            <form ref={formRef} action={submit} className={`p-6 space-y-4 ${tab === 'import' ? 'hidden' : ''}`}>
-              <div className="rounded-xl p-4 space-y-2.5" style={{ background: 'rgba(232,163,61,0.06)', border: '1px solid rgba(232,163,61,0.25)' }}>
+            {/* Deux colonnes dès 1024 px, dans l'ordre des champs : l'essentiel de l'offre, puis compétences et description. */}
+            <form ref={formRef} action={submit} className={tab === 'import' ? 'hidden' : 'p-6 grid gap-4 lg:grid-cols-2 lg:gap-x-6'}>
+              <div className="lg:col-span-2 rounded-xl p-4 space-y-2.5" style={{ background: 'rgba(232,163,61,0.06)', border: '1px solid rgba(232,163,61,0.25)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest"
                     style={{ color: 'var(--color-primary)' }}>
@@ -196,90 +197,94 @@ export function CreateJobForm({ organisationName }: { organisationName: string }
                 </button>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                  style={{ color: 'var(--color-text-muted)' }}>Titre du poste *</label>
-                <input name="title" required className={inp} style={inpStyle}
-                  value={title} onChange={e => setTitle(e.target.value)}
-                  placeholder="Consultant SAP FI/CO Senior" />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                  style={{ color: 'var(--color-text-muted)' }}>Localisation *</label>
-                <input name="location" required className={inp} style={inpStyle}
-                  value={location} onChange={e => setLocation(e.target.value)}
-                  placeholder="Paris, Lyon, Remote…" />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-4 min-w-0">
                 <div>
                   <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                    style={{ color: 'var(--color-text-muted)' }}>Type de contrat</label>
-                  <select name="contractType" className={inp} style={inpStyle}
-                    value={contractType} onChange={e => setContractType(e.target.value)}>
-                    <option value="">Sélectionner</option>
-                    <option value="mission">Mission</option>
-                    <option value="freelance">Freelance</option>
-                    <option value="cdi">CDI</option>
-                    <option value="cdd">CDD</option>
-                  </select>
+                    style={{ color: 'var(--color-text-muted)' }}>Titre du poste *</label>
+                  <input name="title" required className={inp} style={inpStyle}
+                    value={title} onChange={e => setTitle(e.target.value)}
+                    placeholder="Consultant SAP FI/CO Senior" />
                 </div>
+
                 <div>
                   <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                    style={{ color: 'var(--color-text-muted)' }}>Télétravail</label>
-                  <select name="remote" className={inp} style={inpStyle}
-                    value={remote} onChange={e => setRemote(e.target.value)}>
-                    <option value="">Non précisé</option>
-                    <option value="onsite">Présentiel</option>
-                    <option value="hybrid">Hybride</option>
-                    <option value="remote">Full remote</option>
-                  </select>
+                    style={{ color: 'var(--color-text-muted)' }}>Localisation *</label>
+                  <input name="location" required className={inp} style={inpStyle}
+                    value={location} onChange={e => setLocation(e.target.value)}
+                    placeholder="Paris, Lyon, Remote…" />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
+                      style={{ color: 'var(--color-text-muted)' }}>Type de contrat</label>
+                    <select name="contractType" className={inp} style={inpStyle}
+                      value={contractType} onChange={e => setContractType(e.target.value)}>
+                      <option value="">Sélectionner</option>
+                      <option value="mission">Mission</option>
+                      <option value="freelance">Freelance</option>
+                      <option value="cdi">CDI</option>
+                      <option value="cdd">CDD</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
+                      style={{ color: 'var(--color-text-muted)' }}>Télétravail</label>
+                    <select name="remote" className={inp} style={inpStyle}
+                      value={remote} onChange={e => setRemote(e.target.value)}>
+                      <option value="">Non précisé</option>
+                      <option value="onsite">Présentiel</option>
+                      <option value="hybrid">Hybride</option>
+                      <option value="remote">Full remote</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Unité fixée par le contrat (job-pay.ts) : TJM pour une mission ou un freelance, salaire annuel brut pour un
+                    CDI ou un CDD. La même unité est reprise sur la page de l'offre et dans les publications (LinkedIn…). */}
+                <div>
+                  <label htmlFor="create-job-salary" className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
+                    style={{ color: 'var(--color-text-muted)' }}>{contractType ? PAY_FIELD_LABEL[payUnitFor(contractType)] : 'TJM / Salaire annuel (€)'}</label>
+                  <input id="create-job-salary" name="salary" type="number" min={0} className={inp} style={inpStyle}
+                    value={salary} onChange={e => setSalary(e.target.value)} aria-describedby="create-job-salary-hint"
+                    placeholder={contractType ? (payUnitFor(contractType) === 'an' ? 'ex. 55000' : 'ex. 650') : '650 (TJM) ou 55000 (annuel)'} />
+                  <p id="create-job-salary-hint" className="mt-1.5 text-xs" style={{ color: hint.warning ? '#b45309' : 'var(--color-text-muted)' }}>
+                    {hint.text}
+                  </p>
+                </div>
+
+                <div className="rounded-lg px-3 py-2.5 text-xs" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
+                  Cette offre sera visible pendant <strong>1 mois</strong> puis désactivée automatiquement.
                 </div>
               </div>
 
-              {/* Unité fixée par le contrat (job-pay.ts) : TJM pour une mission ou un freelance, salaire annuel brut pour un
-                  CDI ou un CDD. La même unité est reprise sur la page de l'offre et dans les publications (LinkedIn…). */}
-              <div>
-                <label htmlFor="create-job-salary" className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                  style={{ color: 'var(--color-text-muted)' }}>{contractType ? PAY_FIELD_LABEL[payUnitFor(contractType)] : 'TJM / Salaire annuel (€)'}</label>
-                <input id="create-job-salary" name="salary" type="number" min={0} className={inp} style={inpStyle}
-                  value={salary} onChange={e => setSalary(e.target.value)} aria-describedby="create-job-salary-hint"
-                  placeholder={contractType ? (payUnitFor(contractType) === 'an' ? 'ex. 55000' : 'ex. 650') : '650 (TJM) ou 55000 (annuel)'} />
-                <p id="create-job-salary-hint" className="mt-1.5 text-xs" style={{ color: hint.warning ? '#b45309' : 'var(--color-text-muted)' }}>
-                  {hint.text}
-                </p>
-              </div>
+              <div className="flex flex-col gap-4 min-w-0">
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
+                    style={{ color: 'var(--color-text-muted)' }}>Compétences requises</label>
+                  <input name="skills" className={inp} style={inpStyle}
+                    value={skills} onChange={e => setSkills(e.target.value)}
+                    placeholder="SAP, ABAP, Finance, S/4HANA (séparées par virgule)" />
+                </div>
 
-              <div className="rounded-lg px-3 py-2.5 text-xs" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
-                Cette offre sera visible pendant <strong>1 mois</strong> puis désactivée automatiquement.
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                  style={{ color: 'var(--color-text-muted)' }}>Compétences requises</label>
-                <input name="skills" className={inp} style={inpStyle}
-                  value={skills} onChange={e => setSkills(e.target.value)}
-                  placeholder="SAP, ABAP, Finance, S/4HANA (séparées par virgule)" />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
-                  style={{ color: 'var(--color-text-muted)' }}>Description du poste *</label>
-                <textarea name="description" required rows={5}
-                  className={inp} style={{ ...inpStyle, resize: 'vertical' }}
-                  value={description} onChange={e => setDescription(e.target.value)}
-                  placeholder="Contexte de la mission, responsabilités, profil recherché…" />
+                <div className="flex flex-col grow">
+                  <label className="block text-xs font-semibold mb-1.5 uppercase tracking-widest"
+                    style={{ color: 'var(--color-text-muted)' }}>Description du poste *</label>
+                  <textarea name="description" required rows={5}
+                    className={`${inp} grow`} style={{ ...inpStyle, resize: 'vertical' }}
+                    value={description} onChange={e => setDescription(e.target.value)}
+                    placeholder="Contexte de la mission, responsabilités, profil recherché…" />
+                </div>
               </div>
 
               {error && (
-                <p className="text-sm px-3 py-2 rounded-lg"
+                <p className="lg:col-span-2 text-sm px-3 py-2 rounded-lg"
                   style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
                   {error}
                 </p>
               )}
 
-              <div className="flex gap-3 pt-2">
+              <div className="lg:col-span-2 flex gap-3 pt-2">
                 <button type="button" onClick={() => { startNavigationProgress(); router.push('/recruiter/dashboard') }}
                   className="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-opacity hover:opacity-70"
                   style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>

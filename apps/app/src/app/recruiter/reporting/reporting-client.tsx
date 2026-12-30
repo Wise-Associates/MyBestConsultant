@@ -5,6 +5,7 @@ import Link from 'next/link'
 import {
   BarChart3, Users, Video, Clock, Mail, Brain, Download, AlertTriangle, TrendingUp, CheckCircle2,
 } from 'lucide-react'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export interface ReportData {
   jobs: { id: string; title: string }[]
@@ -188,7 +189,7 @@ export function ReportingClient({ data }: { data: ReportData }) {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}>
@@ -218,7 +219,7 @@ export function ReportingClient({ data }: { data: ReportData }) {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+      <div className={`${PAGE_WIDTH} py-8 space-y-6`}>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Kpi label="Candidatures dans le funnel" value={String(r.total)} sub={`${r.onHold} en vivier · ${r.rejected} refusés`} color="#6b7280" icon={<Users className="h-4 w-4" />} />
           <Kpi label="Taux d'acceptation" value={`${pct(r.funnel[4].value, r.total)}%`} sub={`${r.funnel[4].value} accepté${r.funnel[4].value > 1 ? 's' : ''}`} color="#10b981" icon={<CheckCircle2 className="h-4 w-4" />} />

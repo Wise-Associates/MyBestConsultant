@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Brain, ChevronRight, ListChecks, Mic, Play, ScanSearch, Search, Video, X } from 'lucide-react'
 import { Pagination } from '@/components/shared/pagination'
 import type { InterviewSession } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Liste des entretiens IA du recruteur (refonte du 2026-11-21) : en-tête d'une ligne comme les autres pages de l'espace
 // recruteur, onglets de statut avec leur nombre, recherche, puis une liste dense — tableau à partir de 1024 px (candidat,
@@ -107,7 +108,7 @@ export function InterviewsIndexClient({ sessions }: { sessions: InterviewSession
         </nav>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <div className={`${PAGE_WIDTH} py-5 space-y-4`}>
         {sessions.length === 0 ? (
           <div className="rounded-2xl px-6 py-16 text-center" style={{ border: '1px dashed var(--color-border)' }}>
             <Brain className="h-9 w-9 mx-auto mb-3" style={{ color: 'var(--color-text-muted)', opacity: 0.4 }} aria-hidden />

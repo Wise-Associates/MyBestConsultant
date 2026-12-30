@@ -20,6 +20,7 @@ import { formatDateFr } from '@mbc/core/format-date'
 import { jobOriginView } from '@/lib/job-origin'
 import { loadJobOrigin } from '@/lib/job-origin-store'
 import { EditJobButton } from './edit-job-button'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // « Mon annonce », première étape du recrutement (2026-12-15) : ouverte par le titre d'une offre dans « Mes offres ». Où
 // l'annonce est diffusée, sa description, le suivi (candidatures, correspondances IA, candidats par phase), les
@@ -30,7 +31,6 @@ const CONTRACT: Record<string, string> = { cdi: 'CDI', cdd: 'CDD', freelance: 'F
 const REMOTE: Record<string, string> = { onsite: 'Sur site', hybrid: 'Hybride', remote: 'Télétravail' }
 
 /** Largeur et marges de la page, bandeau compris. */
-const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
 const muted: CSSProperties = { color: 'var(--color-text-muted)' }
 const card = 'rounded-[20px] p-5 sm:p-6'
 const cardStyle: CSSProperties = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
@@ -114,10 +114,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ jobI
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offerHeader(job)} current="offre" progress={progress} width={width}
+      <RecruitmentHeader offer={offerHeader(job)} current="offre" progress={progress}
         actions={!shared && <EditJobButton job={job} className={heroButton} style={heroButtonStyle} />} />
 
-      <div className={`${width} mx-auto py-6`}>
+      <div className={`${PAGE_WIDTH} py-6`}>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] min-[90rem]:grid-cols-[minmax(0,1fr)_400px] items-start">
         <div className="min-w-0 flex flex-col gap-5">
         <section aria-labelledby="diffusion" className={card} style={cardStyle}>

@@ -5,6 +5,7 @@ import type { ClientSheet } from '@/lib/client-sheet'
 import type { JobClient } from '@mbc/core/client-response'
 import type { Job } from '@mbc/core/types'
 import { loadClientSheets } from '../data'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Fiches candidats imprimables (« Enregistrer en PDF » du navigateur), une page par candidat envoyé au client (demande du
 // 2026-11-17 : MBC n'envoie rien, le recruteur transmet ce document). ?ids= : candidatures à reprendre, parmi celles notées
@@ -26,7 +27,7 @@ export default async function ClientSynthesisPage({ params, searchParams }: {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div className="client-synthesis max-w-[820px] mx-auto px-4 sm:px-6 py-8">
+      <div className={`${PAGE_WIDTH} client-synthesis py-8`}>
         <div className="no-print flex items-center justify-between gap-4 mb-6">
           <div className="min-w-0">
             <p className={`${eyebrow} mb-1`} style={muted}>Fiches candidats pour le client</p>
@@ -40,7 +41,7 @@ export default async function ClientSynthesisPage({ params, searchParams }: {
         {sheets.length === 0 ? (
           <p className="text-sm" style={muted}>Aucun candidat envoyé au client ne correspond à ce lien.</p>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className={`flex flex-col gap-6 ${sheets.length > 1 ? 'min-[90rem]:grid min-[90rem]:grid-cols-2 min-[90rem]:items-start' : ''}`}>
             {sheets.map(s => <CandidateSheet key={s.appId} job={job} client={client} sheet={s} today={today} />)}
           </div>
         )}

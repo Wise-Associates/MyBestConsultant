@@ -44,6 +44,7 @@ import { CandidateWeightsPanel } from './weights-override-panel'
 import {
   STEP_TYPES, currentIndex as funnelCurrent, hasReport, isRetained, isUnfavourable, moveRefusalMessage, stepBlockingMove, type FunnelStep,
 } from '@mbc/core/candidate-funnel'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export interface PipelineInterview {
   id: string
@@ -1277,16 +1278,15 @@ export function PipelineClient({
     </div>
   )
 
-  const width = 'max-w-[1400px] min-[90rem]:max-w-[1920px] px-4 sm:px-6 min-[90rem]:px-8'
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <RecruitmentHeader offer={offer} current="funnel" width={width}
+      <RecruitmentHeader offer={offer} current="funnel"
         progress={recruitmentProgress(candidates.map(c => {
           const { refused = false, atClient = false, closed = false } = clientSide[c.appId] ?? {}
           return { status: c.status, atClient, closed, retained: !refused && isRetained(c.funnel ?? [], c.status, resolveStatus(stages, 'accepted')) }
         }), stages, found)} />
 
-      <div className={`${width} mx-auto py-6`}>
+      <div className={`${PAGE_WIDTH} py-6`}>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-80">
             {/* En style : les règles h1–h6 de globals.css l'emportent sur les classes de taille. */}

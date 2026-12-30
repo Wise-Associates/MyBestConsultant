@@ -11,6 +11,7 @@ import { InterviewConfigForm, skillsOf } from '@/components/interviews/interview
 import { InterviewQuestionsEditor } from '@/components/interviews/interview-questions-editor'
 import { interviewPath } from '@/lib/interview-room'
 import { DEFAULT_AVATAR_ID, type AvatarId } from '@/lib/interview-avatars'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 /** `notIncluded` : refus des entretiens IA par la formule de l'organisation (Essentiel), montré à la place du formulaire. */
 export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIncluded = null }: {
@@ -88,7 +89,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
           className="inline-flex items-center justify-center w-9 h-9 rounded-lg no-underline transition-opacity hover:opacity-80"
           style={{ color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }} />
       } />
-      <div className="max-w-xl mx-auto px-4 sm:px-6 py-6">
+      <div className={`${PAGE_WIDTH} py-6`}>
         <div className="space-y-3 text-sm px-4 py-3 rounded-xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
           <p>{notIncluded}</p>
           <Link href="/recruiter/abonnement#formules" className="inline-flex font-semibold no-underline hover:underline" style={{ color: '#7c3aed' }}>Voir les formules</Link>
@@ -102,7 +103,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
       minHeight: '100vh',
       background: 'var(--page-bg)',
     }}>
-      <div className="max-w-xl mx-auto px-6 py-16 text-center">
+      <div className={`${PAGE_WIDTH} py-16 text-center`}>
         <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6" style={{ background: 'rgba(16,185,129,0.12)' }}>
           {emailSent ? <Mail className="h-7 w-7" style={{ color: '#10b981' }} /> : <Brain className="h-7 w-7" style={{ color: '#10b981' }} />}
         </div>
@@ -146,7 +147,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
           <ArrowLeft className="h-4 w-4" aria-hidden />Modifier
         </button>
       } />
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6">
+      <div className={`${PAGE_WIDTH} py-6`}>
 
         <div className="mb-8">
           <InterviewQuestionsEditor questions={questions} onChange={setQuestions} disabled={isPending}
@@ -156,7 +157,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
         {error && <p className="text-sm mb-4" style={{ color: '#ef4444' }}>{error}</p>}
 
         <button onClick={startInterview} disabled={!questions.some(q => q.text.trim()) || isPending}
-          className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-semibold text-base disabled:opacity-40 transition-all"
+          className="w-full lg:w-auto lg:px-10 flex items-center justify-center gap-2 py-4 rounded-2xl font-semibold text-base disabled:opacity-40 transition-all"
           style={{ background: '#7c3aed', color: 'white', boxShadow: '0 8px 20px rgba(124,58,237,0.3)' }}>
           {isPending ? <><Loader2 className="h-5 w-5 animate-spin" />Envoi au candidat…</>
             : <><Mail className="h-5 w-5" />Envoyer l&apos;entretien au candidat</>}
@@ -176,7 +177,7 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
           style={{ color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }} />
       } />
 
-      <div className="max-w-xl mx-auto px-4 sm:px-6 py-6">
+      <div className={`${PAGE_WIDTH} py-6`}>
         {prefilled && (
           <div className="flex items-center gap-2 mb-6 px-4 py-3 rounded-xl" style={{ background: 'var(--color-surface)', border: '1px solid rgba(16,185,129,0.35)', boxShadow: '0 8px 24px -6px rgba(16,185,129,0.25)' }}>
             <Sparkles className="h-4 w-4 shrink-0" style={{ color: '#10b981' }} />
@@ -189,19 +190,21 @@ export function NewInterviewClient({ initialForm, prefilled, appId, jobId, notIn
 
         {error && <p className="text-sm mt-4" style={{ color: '#ef4444' }}>{error}</p>}
 
-        <button onClick={generateQuestions}
-          disabled={!form.candidateName || !form.jobTitle || isPending}
-          className="w-full mt-8 flex items-center justify-center gap-2 py-4 rounded-2xl font-semibold text-base disabled:opacity-40 transition-all"
-          style={{ background: '#7c3aed', color: 'white', boxShadow: '0 8px 20px rgba(124,58,237,0.3)' }}>
-          {isPending ? <><Loader2 className="h-5 w-5 animate-spin" />Préparation des questions…</>
-            : <><Brain className="h-5 w-5" />Générer les questions <ChevronRight className="h-4 w-4" /></>}
-        </button>
-        <button onClick={writeOwnQuestions}
-          disabled={!form.candidateName || !form.jobTitle || isPending}
-          className="w-full mt-3 flex items-center justify-center gap-2 py-3 rounded-2xl font-semibold text-sm disabled:opacity-40 transition-all"
-          style={{ background: 'var(--color-surface)', color: '#7c3aed', border: '1.5px solid rgba(124,58,237,0.35)' }}>
-          <PenLine className="h-4 w-4" aria-hidden />Écrire ou importer mes questions
-        </button>
+        <div className="mt-8 grid gap-3 lg:grid-cols-2">
+          <button onClick={generateQuestions}
+            disabled={!form.candidateName || !form.jobTitle || isPending}
+            className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-semibold text-base disabled:opacity-40 transition-all"
+            style={{ background: '#7c3aed', color: 'white', boxShadow: '0 8px 20px rgba(124,58,237,0.3)' }}>
+            {isPending ? <><Loader2 className="h-5 w-5 animate-spin" />Préparation des questions…</>
+              : <><Brain className="h-5 w-5" />Générer les questions <ChevronRight className="h-4 w-4" /></>}
+          </button>
+          <button onClick={writeOwnQuestions}
+            disabled={!form.candidateName || !form.jobTitle || isPending}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-semibold text-sm disabled:opacity-40 transition-all"
+            style={{ background: 'var(--color-surface)', color: '#7c3aed', border: '1.5px solid rgba(124,58,237,0.35)' }}>
+            <PenLine className="h-4 w-4" aria-hidden />Écrire ou importer mes questions
+          </button>
+        </div>
       </div>
     </div>
   )

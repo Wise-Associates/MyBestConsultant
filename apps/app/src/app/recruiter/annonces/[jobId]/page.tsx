@@ -12,6 +12,7 @@ import { FileText, MapPin, Clock } from 'lucide-react'
 import { loadTenantOverview } from '../data'
 import { PrintButton } from './print-button'
 import { withOrphanStages, resolveStatus } from '@/lib/funnel-stage-utils'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const CONTRACT: Record<string, string> = { cdi: 'CDI', cdd: 'CDD', freelance: 'Freelance', mission: 'Mission' }
 const REMOTE: Record<string, string> = { onsite: 'Sur site', hybrid: 'Hybride', remote: 'Télétravail' }
@@ -88,7 +89,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ jobI
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div className="no-print" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-4xl mx-auto px-6 py-7">
+        <div className={`${PAGE_WIDTH} py-7`}>
           <BackLink fallbackHref="/recruiter/annonces" className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80" style={{ color: 'var(--hero-fg-muted)' }} />
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4">
@@ -105,7 +106,7 @@ export default async function JobReportPage({ params }: { params: Promise<{ jobI
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className={`${PAGE_WIDTH} py-8 space-y-6`}>
         {/* Titre du document (visible aussi à l'impression) */}
         <div>
           <p className="hidden print-only text-xs font-bold uppercase tracking-widest mb-1" style={{ color: 'var(--color-text-muted)' }}>Rapport d&apos;annonce</p>

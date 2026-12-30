@@ -10,6 +10,7 @@ import type { FunnelData } from './data'
 import {
   assignJobsAction, createPipelineAction, deletePipelineAction, renamePipelineAction, savePipelineStagesAction, saveStatusesAction,
 } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export type FunnelTab = 'pipelines' | 'phases' | 'statuts'
 
@@ -106,7 +107,7 @@ export function FunnelClient({ initial, initialTab, initialPipeline }: { initial
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
+        <div className={`${PAGE_WIDTH} pt-8`}>
           <div className="flex items-center gap-4 mb-6">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}><GitBranch className="h-6 w-6" style={{ color: 'var(--hero-accent)' }} /></div>
             <div>
@@ -125,7 +126,7 @@ export function FunnelClient({ initial, initialTab, initialPipeline }: { initial
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+      <div className={`${PAGE_WIDTH} py-8 space-y-5`}>
         {error && (
           <div className="rounded-2xl px-4 py-3 text-sm flex items-start gap-2" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', color: '#b91c1c' }}>
             <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" /><span className="flex-1">{error}</span>

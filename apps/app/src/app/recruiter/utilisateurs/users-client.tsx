@@ -9,6 +9,7 @@ import type { TeamMember } from '@/lib/team'
 import { TEAM_ROLE_LABEL, canManageTeam, filterTeam, teamActionDenial, type TeamAction, type TeamListFilter, type TeamRole, type TeamStatus } from '@/lib/team-roles'
 import { timeAgoFr } from '@mbc/core/format-date'
 import { inviteUserAction, removeUserAction, resendInviteAction, setUserActiveAction, setUserRoleAction, transferOwnershipAction } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Utilisateurs de l'organisation (demande du 2026-11-13, inspirée de la page Utilisateurs de l'admin) : chiffres,
 // recherche et filtres, tableau des comptes avec leur rôle, leur état et les actions permises (team-roles.ts ; le
@@ -228,7 +229,7 @@ export function UsersClient({ members, currentUserId, myRole, rolesAvailable, ma
         )}
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div className={`${PAGE_WIDTH} py-6 space-y-5`}>
         {inviteOpen && manager && (
           <section className="rounded-2xl p-5" style={surface} aria-labelledby="invite-title">
             <div className="flex items-start justify-between gap-3 mb-4">

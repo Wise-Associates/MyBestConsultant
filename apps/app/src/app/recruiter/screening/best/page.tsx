@@ -8,6 +8,7 @@ import { createAdminClient } from '@mbc/core/appwrite/client'
 import { DB_ID, COLLECTIONS } from '@mbc/core/appwrite/config'
 import { Query } from 'node-appwrite'
 import { Trophy, FileText, Video, Mail, Users } from 'lucide-react'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const RECO: Record<string, { label: string; color: string; darkBg: string }> = {
   top:     { label: 'Top profil',    color: '#10b981', darkBg: '#065f46' },
@@ -79,7 +80,7 @@ export default async function BestCandidatesPage({
       background: 'var(--page-bg)',
     }}>
             <div className="sticky top-0 z-20" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)', boxShadow: '0 12px 30px rgba(0,0,0,0.15)' }}>
-        <div className="max-w-4xl mx-auto px-6 py-10">
+        <div className={`${PAGE_WIDTH} py-10`}>
           <BackLink fallbackHref="/recruiter/screening"
             className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80"
             style={{ color: 'var(--hero-fg-muted)' }} />
@@ -95,7 +96,7 @@ export default async function BestCandidatesPage({
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-6 py-10 space-y-6">
+      <div className={`${PAGE_WIDTH} py-10 space-y-6`}>
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2 flex-wrap">

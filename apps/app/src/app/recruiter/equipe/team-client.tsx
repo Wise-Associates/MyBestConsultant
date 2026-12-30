@@ -8,6 +8,7 @@ import type { TeamMember } from '@/lib/team'
 import { TEAM_ROLE_LABEL } from '@/lib/team-roles'
 import { timeAgoFr } from '@mbc/core/format-date'
 import type { ActivityItem } from './data'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Équipe du recruteur : ses membres (lecture seule) et l'historique partagé de l'équipe. La gestion des comptes
 // (inviter, désactiver, rôles, retirer) est sur la page « Utilisateurs » (/recruiter/utilisateurs, 2026-11-13).
@@ -42,7 +43,7 @@ export function TeamClient({ members, activity, currentUserId, now }: {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}>
               <Users className="h-6 w-6" style={{ color: 'var(--color-primary)' }} />
@@ -55,7 +56,7 @@ export function TeamClient({ members, activity, currentUserId, now }: {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid lg:grid-cols-[1fr_380px] gap-6 items-start">
+      <div className={`${PAGE_WIDTH} py-8 grid lg:grid-cols-[1fr_380px] gap-6 items-start`}>
         <div className="space-y-6 min-w-0">
           {/* ── Membres (lecture seule) ── */}
           <section className="rounded-3xl overflow-hidden" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 16px 40px -22px rgba(11,29,81,0.18)' }}>

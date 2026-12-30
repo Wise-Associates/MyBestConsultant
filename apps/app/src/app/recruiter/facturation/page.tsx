@@ -13,6 +13,7 @@ import { canManageTeam, roleOf } from '@/lib/team-roles'
 import { BillingDetailsForm } from './billing-details-form'
 import { ChangeCardButton } from './change-card-button'
 import { InvoiceList } from './invoice-list'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Facturation' }
 
@@ -101,7 +102,7 @@ export default async function BillingPage() {
         <h1 style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>Facturation</h1>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
+      <div className={`${PAGE_WIDTH} py-6 grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start`}>
         {!canManageTeam(role) ? (
           <Message>Les factures et le paiement sont réservés au propriétaire de l’organisation.</Message>
         ) : !configured ? (

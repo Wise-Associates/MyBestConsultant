@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { CreditCard } from 'lucide-react'
 import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { PaymentStatus } from './payment-status'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Confirmation du paiement' }
 
@@ -17,7 +18,7 @@ export default async function PaymentConfirmationPage() {
         {/* Taille écrite ici : la règle globale des titres (globals.css, modèle du site) l'emporte sur les classes. */}
         <h1 style={{ color: 'var(--color-text)', fontSize: '1.125rem', fontWeight: 600, lineHeight: 1.4 }}>Confirmation du paiement</h1>
       </header>
-      <div className="max-w-xl mx-auto px-4 sm:px-6 py-10">
+      <div className={`${PAGE_WIDTH} py-10`}>
         <PaymentStatus />
       </div>
     </div>

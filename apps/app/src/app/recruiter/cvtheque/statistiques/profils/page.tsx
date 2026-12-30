@@ -10,6 +10,7 @@ import {
   statProfilesHref, statsHref, statsPerimeterOf,
 } from '@/lib/search/cv-stats-selection'
 import { loadStatProfiles, type ProfilesScope, type StatProfile } from '@/lib/search/cv-stats-profiles'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Profils derrière un nombre de « CV Thèque · Statistiques » (demande du 2026-11-19) : la sélection (?champ=&valeur=)
 // relue et bornée par parseSelection, le périmètre tiré de la session comme sur la page des statistiques — base
@@ -75,7 +76,7 @@ export default async function StatProfilesPage({ searchParams }: { searchParams:
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4">
+      <main className={`${PAGE_WIDTH} py-6 flex flex-col gap-4`}>
         {denial && <Notice title="Liste non disponible" alert>{denial}</Notice>}
         {result?.state === 'off' && <Notice title="Liste pas encore disponible">Elle s’affichera dès que l’index de recherche des CV sera activé sur la plateforme.</Notice>}
         {result?.state === 'error' && <Notice title="Liste momentanément indisponible" alert>Rechargez la page dans quelques instants.</Notice>}

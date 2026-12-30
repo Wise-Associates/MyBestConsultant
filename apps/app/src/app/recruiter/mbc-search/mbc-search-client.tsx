@@ -24,6 +24,7 @@ import { AssistantMessage, ProgressSteps, PromptBox, QuestionCard, UserBubble } 
 import { CriteriaEditor, ResultRow, ResultsBlock } from './mbc-search-results'
 import { CompareDialog } from './mbc-compare-dialog'
 import { COMPARE_MAX, FOLLOW_STATUSES, countByStatus, toggleCompared, type FollowStatus, type MbcFollow } from '@/lib/mbc-search/follow'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // MBC Search en conversation (demande du 2026-11-13, à la place du brief puis de l'espace de travail en trois colonnes) :
 // l'accueil (mbc-search-home.tsx) reçoit le besoin ; dans le fil, l'IA pose au plus 3 questions à choix (sauf
@@ -949,12 +950,11 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
   }
 
   // Discussion, résultats et sélection sur toute la largeur à côté du menu (demande du 2026-12-10 ; avant : colonne de
-  // 896 px), jusqu'à 1920 px comme les autres pages larges. Les textes de la discussion gardent une largeur de lecture.
-  const content = 'w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8'
+  // 896 px). Les textes de la discussion gardent une largeur de lecture.
 
   return (
     <div className="min-h-[calc(100vh-68px)] flex flex-col" style={{ background: 'var(--color-surface)' }}>
-      <header className="px-4 sm:px-6 lg:px-8 pt-3" style={{ borderBottom: '1px solid var(--color-border)' }}>
+      <header className={`${PAGE_WIDTH} pt-3`} style={{ borderBottom: '1px solid var(--color-border)' }}>
         <div className="flex items-center gap-3 min-h-10">
           <button type="button" onClick={() => setView('home')} disabled={busy} aria-label="Retour à l’accueil de MBC Search" title="Accueil de MBC Search"
             className="inline-flex items-center justify-center w-9 h-9 rounded-xl shrink-0 disabled:opacity-40 hover:bg-[var(--color-background)]" style={{ ...surface, color: 'var(--color-text)' }}>
@@ -1006,7 +1006,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
       <div className="flex-1 flex items-start">
         <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-180px)]">
           {notice && (
-            <div className={`${content} pt-4`}>
+            <div className={`${PAGE_WIDTH} pt-4`}>
               <ErrorNote>
                 <span className="flex-1">{notice}</span>
                 <button type="button" onClick={() => setNotice(null)} aria-label="Fermer le message" className="rounded p-0.5" style={{ color: 'var(--color-text-muted)' }}><X className="h-4 w-4" /></button>
@@ -1016,7 +1016,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
 
           {tab === 'search' ? (
             <>
-              <div className={`flex-1 ${content} py-6 space-y-6`}>
+              <div className={`flex-1 ${PAGE_WIDTH} py-6 space-y-6`}>
                 {messages.length === 0 && (
                   <div className="py-16 text-center space-y-3">
                     <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Aucune recherche en cours.</p>
@@ -1102,20 +1102,18 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
               {messages.length > 0 && (
                 // Marge à droite à toutes les largeurs : le bouton rond de l'assistant IA est en bas à droite par défaut
                 // (déplaçable depuis le 2026-12-10) et cachait le bouton d'envoi.
-                <div className="sticky bottom-0 z-10 pt-3 pb-4 pl-4 sm:pl-6 lg:pl-8 pr-24" style={{ background: 'var(--color-surface)' }}>
-                  <div className="max-w-[1920px] mx-auto">
-                    <PromptBox id="mbc-composer" label="Message pour ajuster la recherche" rows={2} maxLength={QUESTION_LIMITS.message} minLength={2}
-                      disabled={busy || !configured || Boolean(questions)}
-                      placeholder={questions ? 'Répondez à la question ci-dessus, ou passez-la.'
-                        : run ? 'Dites-moi ce qui ne va pas, ce qui manque ou où chercher ensuite.'
-                          : 'Précisez votre besoin…'}
-                      onSend={sendFromComposer} />
-                  </div>
+                <div className="sticky bottom-0 z-10 pt-3 pb-4 pl-4 sm:pl-6 pr-24" style={{ background: 'var(--color-surface)' }}>
+                  <PromptBox id="mbc-composer" label="Message pour ajuster la recherche" rows={2} maxLength={QUESTION_LIMITS.message} minLength={2}
+                    disabled={busy || !configured || Boolean(questions)}
+                    placeholder={questions ? 'Répondez à la question ci-dessus, ou passez-la.'
+                      : run ? 'Dites-moi ce qui ne va pas, ce qui manque ou où chercher ensuite.'
+                        : 'Précisez votre besoin…'}
+                    onSend={sendFromComposer} />
                 </div>
               )}
             </>
           ) : (
-            <div className={`${content} py-6`}>
+            <div className={`${PAGE_WIDTH} py-6`}>
               <section className="rounded-2xl overflow-hidden" style={surface} aria-label="Personnes enregistrées">
                 <p className="px-4 py-3 text-sm" style={{ color: 'var(--color-text-muted)' }}>
                   <strong style={{ color: 'var(--color-text)' }}>{savedPersons.length} personne{savedPersons.length > 1 ? 's' : ''} enregistrée{savedPersons.length > 1 ? 's' : ''}</strong>
@@ -1159,7 +1157,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
             </div>
           )}
 
-          <p className={`${content} pb-6 text-xs`} style={{ color: 'var(--color-text-muted)' }}>
+          <p className={`${PAGE_WIDTH} pb-6 text-xs`} style={{ color: 'var(--color-text-muted)' }}>
             <span className="block max-w-4xl">Source : Apollo.io. Un profil complet (nom entier, e-mail professionnel, LinkedIn, lieu, parcours) coûte un crédit Apollo ; son téléphone se demande à part, jusqu&apos;à 8 crédits de plus si un numéro est trouvé. Un profil révélé est gardé 90 jours pour votre organisation (sans second crédit) ; une personne enregistrée reste dans votre sélection jusqu&apos;à ce que vous la retiriez ; votre besoin et vos critères restent dans votre historique ; une recherche enregistrée (marque-page) garde aussi sa discussion et les personnes révélées pendant celle-ci, jusqu&apos;à ce que vous la retiriez. Utilisez ces données pour un recrutement, conformément au RGPD.</span>
           </p>
         </div>

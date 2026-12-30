@@ -13,6 +13,7 @@ import { useLoading } from '@/components/shared/loading-provider'
 import { ResultActions } from './result-actions'
 import { Pagination } from '@/components/shared/pagination'
 import { CvPreviewModal } from '@/components/shared/cv-preview-modal'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const PAGE_SIZE = 50
 
@@ -258,7 +259,7 @@ export function ScreeningClient({
     }}>
             {/* Header */}
       <div className="sticky top-0 z-10" style={{ background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)', boxShadow: '0 8px 24px rgba(11,29,81,0.06)' }}>
-        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
+        <div className={`${PAGE_WIDTH} py-4 flex items-center gap-4`}>
           <BackLink fallbackHref="/recruiter/screening" iconOnly iconClassName="h-4 w-4"
             className="p-2 rounded-xl no-underline transition-all shrink-0"
             style={{ color: '#7c3aed', background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)' }} />
@@ -289,7 +290,7 @@ export function ScreeningClient({
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-6 py-6 space-y-4">
+      <div className={`${PAGE_WIDTH} py-6 space-y-4`}>
 
         {/* Candidate list (pre-run) */}
         {!done && (

@@ -31,8 +31,10 @@ export function StatusPill({ status, user = false }: { status: TicketStatus; use
   )
 }
 
-export function TicketView({ initialTicket, initialMessages, mode, backHref, adminName }: {
+export function TicketView({ initialTicket, initialMessages, mode, backHref, adminName, width = 'max-w-6xl mx-auto px-4 sm:px-6' }: {
   initialTicket: Ticket; initialMessages: TicketMessage[]; mode: 'user' | 'admin'; backHref: string; adminName?: string
+  /** Largeur et marges de la page (l'espace recruteur prend toute la largeur : PAGE_WIDTH). */
+  width?: string
 }) {
   const admin = mode === 'admin'
   const P = PALETTE[admin ? 'dark' : 'light']
@@ -91,7 +93,7 @@ export function TicketView({ initialTicket, initialMessages, mode, backHref, adm
   const selectStyle = { background: P.input, border: `1px solid ${P.border}`, color: P.text }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div className={`${width} py-6 sm:py-8`}>
       <Link href={backHref} className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80" style={{ color: P.muted }}>
         <ArrowLeft className="h-3.5 w-3.5" /> {admin ? 'Tous les tickets' : 'Mes demandes'}
       </Link>

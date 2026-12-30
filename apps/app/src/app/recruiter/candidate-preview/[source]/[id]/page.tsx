@@ -6,6 +6,7 @@ import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { Mail, Phone, FileText, Briefcase, GraduationCap } from 'lucide-react'
 import type { CvProfile } from '@/lib/cv-profile-extract'
 import { BackLink } from '@/components/recruiter/back-link'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 const isNotFound = (err: unknown) => (err as { code?: unknown } | null)?.code === 404
 
@@ -66,7 +67,7 @@ export default async function CandidatePreviewPage({ params }: { params: Promise
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       <div className="sticky top-0 z-20" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-2xl mx-auto px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <BackLink fallbackHref={parentHref}
             className="inline-flex items-center gap-1.5 text-xs font-semibold mb-4 no-underline transition-opacity hover:opacity-80"
             style={{ color: 'var(--hero-fg-muted)' }} />
@@ -89,10 +90,10 @@ export default async function CandidatePreviewPage({ params }: { params: Promise
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-6 py-8 space-y-5">
+      <div className={`${PAGE_WIDTH} py-8 grid gap-5 lg:grid-cols-2 items-start`}>
         {cvFileId && (
           <a href={cvHref} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline transition-opacity hover:opacity-85"
+            className="lg:col-span-2 justify-self-start inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline transition-opacity hover:opacity-85"
             style={{ background: 'var(--color-primary)', color: 'white' }}>
             <FileText className="h-4 w-4" /> Voir le CV
           </a>
@@ -125,7 +126,7 @@ export default async function CandidatePreviewPage({ params }: { params: Promise
         )}
 
         {!profile.experienceSummary && (!profile.skills || profile.skills.length === 0) && (
-          <p className="text-sm text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="lg:col-span-2 text-sm text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
             Aucun profil détaillé disponible — consultez le CV directement.
           </p>
         )}

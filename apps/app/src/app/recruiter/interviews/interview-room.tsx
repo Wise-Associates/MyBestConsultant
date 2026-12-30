@@ -11,6 +11,7 @@ import {
   getAIFollowUp, analyseInterview,
   type InterviewQuestion, type TranscriptEntry, type InterviewAnalysis,
 } from './actions'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // ── Analysis report ────────────────────────────────────────────────
 function AnalysisReport({ analysis, candidateName, onRestart }: {
@@ -62,7 +63,7 @@ function AnalysisReport({ analysis, candidateName, onRestart }: {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-12 space-y-8">
+    <div className={`${PAGE_WIDTH} py-12 space-y-8`}>
       {/* Header */}
       <div className="text-center space-y-4">
         <div className="w-24 h-24 mx-auto relative">
@@ -85,29 +86,31 @@ function AnalysisReport({ analysis, candidateName, onRestart }: {
         </div>
       </div>
 
-      {/* Summary */}
-      <div className="p-5 rounded-3xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 8px 24px rgba(11,29,81,0.06)' }}>
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>{analysis.summary}</p>
-      </div>
+      <div className="grid gap-8 lg:grid-cols-2 items-start">
+        {/* Summary */}
+        <div className="p-5 rounded-3xl" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', boxShadow: '0 8px 24px rgba(11,29,81,0.06)' }}>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>{analysis.summary}</p>
+        </div>
 
-      {/* Score bars */}
-      <div className="space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--color-text-muted)' }}>Scores détaillés</h3>
-        {metrics.map(m => (
-          <div key={m.label} className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span style={{ color: 'var(--color-text-muted)' }}>{m.label}</span>
-              <span className="font-bold" style={{ color: 'var(--color-text)' }}>{m.score}</span>
+        {/* Score bars */}
+        <div className="space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--color-text-muted)' }}>Scores détaillés</h3>
+          {metrics.map(m => (
+            <div key={m.label} className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span style={{ color: 'var(--color-text-muted)' }}>{m.label}</span>
+                <span className="font-bold" style={{ color: 'var(--color-text)' }}>{m.score}</span>
+              </div>
+              <div className="h-2 rounded-full overflow-hidden" style={{ background: 'rgba(11,29,81,0.08)' }}>
+                <div className="h-full rounded-full transition-all duration-700"
+                  style={{
+                    width: `${m.score}%`,
+                    background: m.score >= 70 ? '#10b981' : m.score >= 50 ? '#f59e0b' : '#ef4444',
+                  }} />
+              </div>
             </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ background: 'rgba(11,29,81,0.08)' }}>
-              <div className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${m.score}%`,
-                  background: m.score >= 70 ? '#10b981' : m.score >= 50 ? '#f59e0b' : '#ef4444',
-                }} />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-5">

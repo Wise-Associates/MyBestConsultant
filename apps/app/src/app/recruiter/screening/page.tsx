@@ -3,6 +3,7 @@ import { getCurrentUser } from '@mbc/core/appwrite/auth'
 import { getJobsByTenant, getApplicationsByTenant } from '@mbc/core/appwrite/jobs'
 import Link from 'next/link'
 import { Brain, ChevronRight, Users, Trophy } from 'lucide-react'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export default async function ScreeningIndexPage() {
   const user = await getCurrentUser()
@@ -25,7 +26,7 @@ export default async function ScreeningIndexPage() {
       background: 'var(--page-bg)',
     }}>
             <div className="sticky top-0 z-20" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)', boxShadow: '0 12px 30px rgba(0,0,0,0.15)' }}>
-        <div className="max-w-3xl mx-auto px-6 py-10">
+        <div className={`${PAGE_WIDTH} py-10`}>
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(124,58,237,0.18)' }}>
               <Brain className="h-6 w-6" style={{ color: '#7c3aed' }} />
@@ -38,7 +39,7 @@ export default async function ScreeningIndexPage() {
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6 py-10">
+      <div className={`${PAGE_WIDTH} py-10`}>
         <Link href="/recruiter/screening/best"
           className="flex items-center gap-4 p-5 rounded-3xl mb-6 no-underline transition-all duration-300 hover:-translate-y-1"
           style={{ background: 'linear-gradient(135deg, rgba(184,134,11,0.15), rgba(184,134,11,0.05))', border: '1px solid rgba(184,134,11,0.3)', boxShadow: '0 10px 30px -10px rgba(184,134,11,0.2)' }}>

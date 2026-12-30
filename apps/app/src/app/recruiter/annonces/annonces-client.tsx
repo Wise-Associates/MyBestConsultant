@@ -10,6 +10,7 @@ import {
 import { withOrphanStages, resolveStatus } from '@/lib/funnel-stage-utils'
 import { annoncesViewFromSearchParams, withAnnoncesView, type AnnoncesSort, type AnnoncesStatus, type AnnoncesView } from '@/lib/annonces-filters'
 import { initialUrlListSync, noteListWrite, syncFromUrl } from '@/lib/url-list-state'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export interface AnnoncesData {
   jobs: { id: string; title: string; location: string; contractType: string | null; remote: string | null; isActive: boolean; createdAt: string; expiresAt: string | null }[]
@@ -180,7 +181,7 @@ export function AnnoncesClient({ data }: { data: AnnoncesData }) {
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
       {/* ── En-tête écran ── */}
       <div className="no-print" style={{ background: 'var(--hero-bg)', borderBottom: '1px solid var(--hero-line)' }}>
-        <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className={`${PAGE_WIDTH} py-8`}>
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ background: 'rgba(232,163,61,0.15)' }}>
@@ -213,7 +214,7 @@ export function AnnoncesClient({ data }: { data: AnnoncesData }) {
 
       {/* ── Indicateurs globaux + filtres : fixés en haut au défilement (sous la navigation) ── */}
       <div className="mbc-sticky-bar sticky z-30" style={{ top: 68, background: 'rgba(248,247,244,0.94)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid var(--color-border)', boxShadow: '0 12px 24px -18px rgba(11,29,81,0.35)' }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 space-y-3">
+        <div className={`${PAGE_WIDTH} py-3 space-y-3`}>
           <div className="flex sm:grid sm:grid-cols-5 gap-2 sm:gap-3 overflow-x-auto sm:overflow-visible" style={{ scrollbarWidth: 'none' }}>
             <MiniKpi label="Annonces actives" value={String(totals.active)} sub={`sur ${rows.length}`} color="#6366f1" icon={<Briefcase className="h-4 w-4" />} />
             <MiniKpi label="Candidatures" value={String(totals.apps)} sub={totals.todo > 0 ? `${totals.todo} à trier` : 'triées'} color="#0ea5e9" icon={<Users className="h-4 w-4" />} />
@@ -245,7 +246,7 @@ export function AnnoncesClient({ data }: { data: AnnoncesData }) {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className={`${PAGE_WIDTH} py-8 space-y-6`}>
         <div ref={listRef} style={{ scrollMarginTop: 250 }} />
 
         {/* ── Annonces ── */}

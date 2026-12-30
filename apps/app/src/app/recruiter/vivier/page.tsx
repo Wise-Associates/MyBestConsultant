@@ -15,6 +15,7 @@ import { VivierTabs } from './vivier-tabs'
 import { loadVivierViewer } from '@/lib/vivier-owners'
 import { paramsOf, vivierFiltersFrom } from '@/lib/vivier-page'
 import { loadVivierPage, type VivierPageData } from '@/lib/vivier-page-store'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Import d'un CV dans le vivier général (Server Action de cette page) : profil créé par l'IA, puis comparaison aux
 // offres ouvertes par lots en parallèle, avec repli sur un autre modèle en cas d'échec ; « Synchroniser » de même.
@@ -106,8 +107,7 @@ export default async function VivierIndexPage({ searchParams }: { searchParams: 
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      {/* Toute la largeur à côté du menu (demande du 2026-12-10), jusqu'à 1920 px comme le tableau de bord. */}
-      <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className={`${PAGE_WIDTH} py-8`}>
         {/* Vue lue dans l'adresse par les onglets (?vue=offres : liste des offres ; sinon le vivier général). */}
         <VivierTabs heading={heading} counts={{ general: general?.all ?? 0, offres: jobs.length }}
           general={generalView} offers={offersView} />

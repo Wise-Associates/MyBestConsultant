@@ -12,6 +12,7 @@ import { loadTenantAccess } from '@/lib/tenant-access'
 import { OrganisationForm } from './organisation-form'
 import { loadCvStats } from '@/lib/search/cv-stats-store'
 import { CvStatsBody } from '@/components/stats/cv-stats-sections'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 export const metadata = { title: 'Organisation' }
 
@@ -62,7 +63,7 @@ export default async function OrganisationPage() {
       </header>
 
       {/* Deux cartes côte à côte dès 1024 px, centrées : la page ne laisse plus la moitié droite vide. */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-2 items-start">
+      <div className={`${PAGE_WIDTH} py-6 grid gap-5 lg:grid-cols-2 items-start`}>
         <section className="rounded-2xl p-5 sm:p-6" style={surface} aria-labelledby="org-identity">
           <div className="flex items-center gap-4 mb-5">
             <span className="w-14 h-14 rounded-xl flex items-center justify-center overflow-hidden shrink-0" style={surface}>

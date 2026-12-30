@@ -8,6 +8,7 @@ import { initialsOf, type RecruitmentReport } from '@/lib/recruitment-report'
 import { RECRUITMENT_STEPS } from '@/lib/recruitment-steps'
 import type { ClientRow } from '../client/data'
 import { CvFiles } from '../client/retained-section'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Rapport du recrutement : les cinq étapes, de l'annonce au CV, sur une page à imprimer. Document interne : les candidats y
 // sont nommés.
@@ -27,7 +28,7 @@ export function ReportView({ jobId, offer, report, chosen, today }: {
 }) {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }}>
-      <div className="recruitment-report max-w-[960px] mx-auto px-4 sm:px-6 pt-5 pb-14 flex flex-col gap-5">
+      <div className={`${PAGE_WIDTH} recruitment-report pt-5 pb-14 flex flex-col gap-5`}>
         <BackLink fallbackHref={`/recruiter/pipeline/${jobId}/client`} className="no-print self-start inline-flex items-center gap-1.5 text-xs font-semibold no-underline transition-opacity hover:opacity-80" style={muted} />
         <header className="flex items-start justify-between gap-x-6 gap-y-3 flex-wrap">
           <div className="min-w-0 flex-1 basis-80">

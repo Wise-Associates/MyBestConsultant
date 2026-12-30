@@ -5,6 +5,7 @@ import { CRITERIA_LIMITS } from '@/lib/mbc-search/rules'
 import type { MbcSearchEntry } from '@/lib/mbc-search/history'
 import { ErrorNote, Toggle, orangeTint, surface } from './mbc-search-ui'
 import { PromptBox } from './mbc-search-thread'
+import { PAGE_WIDTH } from '@/components/recruiter/page-width'
 
 // Accueil de MBC Search : salutation, grand champ pour décrire le besoin (envoi = début de la conversation),
 // « Recherche directe » (sans questions), filtres, puis les recherches précédentes du recruteur.
@@ -67,7 +68,7 @@ export function MbcSearchHome({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-16">
+    <div className={`${PAGE_WIDTH} pt-10 sm:pt-16 pb-16`}>
       <div className="flex items-center justify-center gap-3 mb-2">
         <span aria-hidden className="inline-flex items-center justify-center w-10 h-10 rounded-full" style={{ background: orangeTint(12), color: 'var(--color-brand-orange)' }}>
           <Radar className="h-5 w-5" />
