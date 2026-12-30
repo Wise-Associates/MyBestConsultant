@@ -2,10 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { CUSTOM_PLAN_CARD, PAID_PLAN_CARDS, QUOTE_REQUEST_HREF, checkoutLabel } from '@mbc/core/plan-catalog'
-import type { PaidPlanId } from '@mbc/core/plans'
+import { planLabel, type PaidPlanId } from '@mbc/core/plans'
 import { startSubscriptionCheckout } from './actions'
 import { CheckoutModal } from './checkout-modal'
 
@@ -14,13 +13,17 @@ const surface = { background: 'var(--color-surface)', border: '1px solid var(--c
 // Choix d'une formule par le propriétaire ou un administrateur (ADR 0034, étape 3) : carte bancaire (Stripe Elements),
 // ou changement sur l'abonnement en cours. Le serveur revérifie le rôle, la suspension et l'abonnement Stripe
 // (startSubscriptionCheckout) ; `blockedReason` évite seulement d'ouvrir un paiement qui serait refusé.
-export function PlanChoice({ currentPlan, canChoose, blockedReason, hasCustomOffer }: {
+export function PlanChoice({ currentPlan, subscribed, ending, canChoose, blockedReason, hasCustomOffer }: {
+  /** Formule dont l'organisation dispose ; null si elle est résiliée ou à l'essai : toutes peuvent être choisies. */
   currentPlan: string | null
+  /** Abonnement en cours chez Stripe : un choix le change (à confirmer), sans nouveau paiement par carte. */
+  subscribed: boolean
+  /** Résiliation programmée : choisir une formule l'annule (startSubscriptionCheckout), à dire avant. */
+  ending: boolean
   canChoose: boolean
   blockedReason: string | null
   hasCustomOffer: boolean
 }) {
-  const router = useRouter()
   const [paying, setPaying] = useState<PaidPlanId | null>(null)
 
   return (
@@ -31,7 +34,7 @@ export function PlanChoice({ currentPlan, canChoose, blockedReason, hasCustomOff
         <p className="text-sm mt-1" style={{ color: 'var(--color-text-muted)' }}>
           {!canChoose
             ? 'Le propriétaire et les administrateurs de l’organisation peuvent changer de formule.'
-            : blockedReason ?? 'Paiement mensuel par carte, sans engagement ; un changement de formule est calculé au prorata.'}
+            : blockedReason ?? 'Prix TTC, TVA de 20 % comprise. Paiement mensuel par carte, sans engagement ; un changement de formule est calculé au prorata.'}
         </p>
       </div>
 
@@ -99,10 +102,12 @@ export function PlanChoice({ currentPlan, canChoose, blockedReason, hasCustomOff
         <CheckoutModal
           title={`Abonnement — ${checkoutLabel(paying)}`}
           payLabel={`Payer ${checkoutLabel(paying).split(' — ')[1]}`}
-          paidText={`Votre abonnement ${checkoutLabel(paying)} est actif dès la confirmation du paiement (quelques secondes).`}
           doneText={`Votre abonnement passe à ${checkoutLabel(paying)}. La différence au prorata figurera sur votre prochaine facture.`}
-          start={() => startSubscriptionCheckout(paying)}
-          onClose={() => { setPaying(null); router.refresh() }}
+          confirmText={subscribed
+            ? `Votre organisation passe tout de suite ${currentPlan ? `de la formule ${planLabel(currentPlan)} ` : ''}à ${checkoutLabel(paying)}. Rien n’est débité maintenant : la différence, calculée au prorata, figurera sur votre prochaine facture.${ending ? ' La résiliation programmée est annulée : les prélèvements mensuels reprennent.' : ''}`
+            : undefined}
+          start={() => startSubscriptionCheckout(paying, subscribed)}
+          onClose={() => setPaying(null)}
         />
       )}
     </section>

@@ -99,6 +99,9 @@ describe('statusAfterSuspension', () => {
     assert.equal(statusAfterSuspension('suspended', 'active'), 'suspended')
     assert.equal(statusAfterSuspension('active', 'incomplete'), 'active')
   })
+  it('ne transforme pas un essai en abonnement résilié après un premier paiement abandonné', () => {
+    assert.equal(statusAfterSuspension('active', 'incomplete_expired'), 'active')
+  })
 })
 
 describe('isLiveStripeStatus', () => {

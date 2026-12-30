@@ -100,8 +100,10 @@ export function statusAfterSuspension(before: string, stripeStatus: string | nul
   if (stripeStatus === undefined || before === 'suspended' || before === 'refunded') return before
   if (stripeStatus === 'active' || stripeStatus === 'trialing') return stripeStatus
   if (stripeStatus === 'past_due' || stripeStatus === 'unpaid' || stripeStatus === 'paused') return 'past_due'
-  if (stripeStatus === null || stripeStatus === 'canceled' || stripeStatus === 'incomplete_expired') return 'cancelled'
-  return before // incomplete : premier paiement encore attendu, l'état d'avant tient
+  if (stripeStatus === null || stripeStatus === 'canceled') return 'cancelled'
+  // incomplete, incomplete_expired : premier paiement attendu ou abandonné. Jamais payé, donc jamais résilié : l'état d'avant
+  // tient (« cancelled » fermerait l'essai d'une organisation, ADR 0092).
+  return before
 }
 
 /** Abonnement Stripe encore actif : tout état sauf résilié (`canceled`) et premier paiement expiré (`incomplete_expired`). */

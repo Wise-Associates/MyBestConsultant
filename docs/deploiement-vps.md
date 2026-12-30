@@ -19,6 +19,7 @@ les valeurs entre `<…>` sont à remplacer. Comptez une demi-journée pour l'in
 9. [Exploitation](#9-exploitation)
 10. [Dépannage](#10-dépannage)
 11. [Mise en ligne de la séparation www / app](#11-mise-en-ligne-de-la-séparation-www--app-adr-0068)
+12. [Mise en ligne du paiement et de la facturation](#12-mise-en-ligne-du-paiement-et-de-la-facturation-adr-0092)
 
 ## 1. Vue d'ensemble
 
@@ -714,3 +715,38 @@ Toutes les étapes sont faites par un humain ; **l'ordre compte**.
 commit (`git -C /opt/mybestconsultant/repo show <commit>:deploy/mbc-deploy.sh`, puis 3.7) ;
 `sudo -u deploy mbc-deploy rollback <commit>` (son image doit être encore sur le serveur : `mbc-deploy status`) ;
 `sudo docker rm -f mbc-web-blue mbc-web-green` ; webhook Stripe et services extérieurs remis sur www.
+
+## 12. Mise en ligne du paiement et de la facturation (ADR 0092)
+
+Par un humain, dans cet ordre. Aucune structure Appwrite à pousser.
+
+### Avant
+
+1. **Compte Stripe, mode réel** : activation terminée (encaissements autorisés) ; Paramètres → Facturation → Factures : nom, adresse,
+   n° de TVA de l'entreprise et pied de page des factures (forme juridique, capital, RCS, pénalités de retard et indemnité
+   de 40 €) ; e-mails aux clients : factures et échecs de paiement activés.
+   Paramètres → Moyens de paiement : activer le **virement bancaire** (offres sur mesure payées sur facture ; absent par défaut)
+   et désactiver ceux que vous ne voulez pas sur ces factures (Klarna, Amazon Pay, Satispay, Link…).
+   Paramètres → Facturation → Abonnements : relances d'un paiement refusé, et ce que devient l'abonnement après la dernière
+   (résilié : l'accès reste fermé et la facture reste ouverte chez Stripe, à annuler ou à recouvrer).
+2. **Webhook** (Développeurs → Webhooks) : `https://app.mybestconsultant.fr/api/stripe/webhook`, avec les cinq évènements
+   `invoice.payment_succeeded`, `invoice.payment_failed`, `invoice.overdue`, `customer.subscription.updated`,
+   `customer.subscription.deleted`. Sa clé de signature → `STRIPE_WEBHOOK_SECRET`.
+3. **Clés réelles** : `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET` dans `/etc/mybestconsultant/app.env` (jamais dans `web.env`) ;
+   `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` dans les variables de l'environnement GitHub `production` (écrite dans l'image au build).
+4. **Fin de l'essai** : `TRIAL_END_ENFORCED_SINCE=<jour de la mise en production, AAAA-MM-JJ>` dans `app.env`. Les premières
+   fermetures ont lieu 30 jours après. Prévenir les organisations avant ; laisser vide pour ne pas encore l'appliquer.
+5. **Vérifier** depuis un poste qui a le fichier de production : `npm run stripe:check -- <fichier>`. Aucune ligne « ✗ ».
+6. Mentions légales et conditions générales de vente publiées sur le site.
+
+### Déployer, puis vérifier
+
+1. Workflow « Déployer en production ».
+2. Un vrai paiement Essentiel avec une carte de l'équipe : page de confirmation « Paiement confirmé », facture dans
+   « Facturation » (82,50 € HT + 16,50 € de TVA), webhook en 2xx chez Stripe ; puis résilier, et rembourser depuis Stripe.
+3. `/admin/subscriptions` : date de fin d'essai affichée pour les organisations à l'essai.
+
+### Revenir en arrière
+
+Fin d'essai seule : vider `TRIAL_END_ENFORCED_SINCE` dans `app.env`, puis relancer la même version
+(`sudo -u deploy mbc-deploy rollback <commit en ligne>`, partie 8). Code : `mbc-deploy rollback <commit précédent>`, sans rien à défaire dans Appwrite ; les abonnements ouverts entre-temps restent valables chez Stripe.

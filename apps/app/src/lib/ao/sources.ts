@@ -6,6 +6,7 @@ import { batchByLength } from './repo'
 import { acceptedTerms, type PlanOffer } from '@/lib/plan-offers'
 import { loadOffers } from '@/lib/plan-offers-store'
 import { entitlementsOf } from '@mbc/core/plans'
+import { accessClock } from '@/lib/trial-policy'
 import { aoRefusal, PLATFORM_NAME, PLATFORM_TENANT_ID } from './tenancy'
 
 // Boîtes de réception lues par AO Offers (collection AO_SOURCES, sans permission client) : celles de la plateforme
@@ -158,9 +159,10 @@ export async function loadOrganizations(tenantIds: string[]): Promise<Map<string
       console.error('AO: offres sur mesure illisibles, boîtes des organisations « custom » non lues', err instanceof Error ? err.message : String(err))
       offers = null
     }
+    const clock = accessClock()
     for (const doc of res.documents) {
       const unreadable = doc.plan === 'custom' && offers === null
-      const entitlements = entitlementsOf({ plan: doc.plan, subscriptionStatus: doc.subscriptionStatus }, acceptedTerms(offers?.get(doc.$id) ?? null))
+      const entitlements = entitlementsOf(doc, acceptedTerms(offers?.get(doc.$id) ?? null), clock)
       orgs.set(doc.$id, { tenantId: doc.$id, name: str(doc.name), entitled: !unreadable && aoRefusal(doc.$id, str(doc.subscriptionStatus), entitlements) === null })
     }
   }

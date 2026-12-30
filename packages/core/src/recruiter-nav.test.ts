@@ -11,10 +11,12 @@ describe('menu latéral de l\'espace recruteur', () => {
     ])
   })
 
-  it('met utilisateurs, abonnement et organisation en bas du menu', () => {
-    assert.deepEqual(recruiterAccountSections().map(s => s.label), ['Organisation', 'Utilisateurs', 'Abonnement'])
+  it('met organisation, utilisateurs, abonnement et facturation en bas du menu', () => {
+    assert.deepEqual(recruiterAccountSections().map(s => s.label), ['Organisation', 'Utilisateurs', 'Abonnement', 'Facturation'])
     assert.equal(recruiterSectionOf('/recruiter/utilisateurs'), 'utilisateurs')
     assert.equal(recruiterSectionOf('/recruiter/abonnement'), 'abonnement')
+    assert.equal(recruiterSectionOf('/recruiter/abonnement/confirmation'), 'abonnement')
+    assert.equal(recruiterSectionOf('/recruiter/facturation'), 'facturation')
     assert.equal(recruiterSectionOf('/recruiter/organisation'), 'organisation')
   })
 

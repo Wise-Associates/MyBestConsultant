@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
-import { openBillingPortalAction } from './actions'
+import { changeCardAction } from './actions'
 
-/** « Factures et moyen de paiement » : ouvre le portail Stripe de l'organisation (propriétaire seulement). */
-export function BillingPortalButton() {
+/** « Changer de carte » : page Stripe de l'organisation, qui ramène ici une fois la carte remplacée (propriétaire). */
+export function ChangeCardButton() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -20,12 +20,12 @@ export function BillingPortalButton() {
     setPending(true)
     setError(null)
     try {
-      const res = await openBillingPortalAction()
+      const res = await changeCardAction()
       if (res.url) {
         window.location.assign(res.url)
         return
       }
-      setError(res.error ?? 'Portail de facturation indisponible.')
+      setError(res.error ?? 'Changement de carte indisponible.')
     } catch {
       setError('Le serveur ne répond pas : vérifiez votre connexion puis réessayez.')
     }
@@ -36,9 +36,9 @@ export function BillingPortalButton() {
     <div className="space-y-2">
       <button type="button" onClick={open} disabled={pending}
         className="inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold disabled:opacity-50"
-        style={{ background: 'var(--color-text)', color: 'var(--color-surface)' }}>
+        style={{ background: 'var(--color-background)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
         {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ExternalLink className="h-4 w-4" aria-hidden />}
-        Factures et moyen de paiement
+        Changer de carte
       </button>
       {error && <p role="alert" className="text-sm" style={{ color: '#b91c1c' }}>{error}</p>}
     </div>

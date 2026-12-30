@@ -1,11 +1,12 @@
 import { planLabel, type PaidPlanId } from '@mbc/core/plans'
+import { teamActionDenial, type TeamRole } from '@/lib/team-roles'
 
 /** Formule payée par Stripe : une formule de la page des formules, ou l'offre sur mesure acceptée. */
 export type StripePlanId = PaidPlanId | 'custom'
 
 // Abonnement Stripe d'une organisation (ADR 0034) : que faire quand elle choisit une formule payante, et ce qu'un
 // évènement Stripe change sur l'organisation (`tenants`). Règles pures, testées dans billing.test.ts ; les appels à
-// Stripe sont dans src/app/(public)/abonnement/actions.ts et src/app/api/stripe/webhook/route.ts.
+// Stripe sont dans src/app/recruiter/abonnement/actions.ts et src/lib/stripe-sync.ts (webhook, page de confirmation).
 
 /** Abonnement Stripe en cours de l'organisation (`tenants.stripeSubscriptionId`), tel que Stripe le décrit. */
 export interface CurrentSubscription { status: string; planId: string | null }
@@ -23,13 +24,48 @@ export function checkoutStep(current: CurrentSubscription | null, wanted: Stripe
   if (!current || current.status === 'canceled' || current.status === 'incomplete_expired') return { step: 'create' }
   if (current.status === 'incomplete') return { step: 'replace' }
   if (current.status === 'past_due' || current.status === 'unpaid' || current.status === 'paused') {
-    return { error: 'Un paiement de votre abonnement est en attente : réglez-le (« Factures et moyen de paiement ») avant de changer de formule.' }
+    return { error: 'Un paiement de votre abonnement est en attente : réglez-le (page « Facturation ») avant de changer de formule.' }
   }
   if (current.status !== 'active' && current.status !== 'trialing') {
     return { error: 'État de votre abonnement inattendu : contactez-nous pour changer de formule.' }
   }
   if (current.planId === wanted) return { error: `Votre organisation a déjà la formule ${planLabel(wanted)}.` }
   return { step: 'update' }
+}
+
+/**
+ * Changer de formule reprend un abonnement résilié. Résilier est réservé au propriétaire : un administrateur ne doit pas
+ * pouvoir défaire sa décision en changeant de formule. `ending` : une résiliation est programmée.
+ */
+export function resumeDenial(ending: boolean, role: TeamRole): string | null {
+  return ending && teamActionDenial(role, 'billing')
+    ? 'Votre abonnement a été résilié par le propriétaire de l’organisation : lui seul peut le reprendre ou changer de formule.'
+    : null
+}
+
+/** Ce qui est facturé par un abonnement Stripe, réduit à ce qui est comparé à une offre sur mesure. */
+export interface BilledTerms {
+  unitAmountCents: number | null
+  interval: string | null
+  collectionMethod: string
+  daysUntilDue: number | null
+  taxRateIds: string[]
+  /** Résiliation programmée. */
+  ending: boolean
+}
+
+/**
+ * L'abonnement en cours facture-t-il déjà exactement l'offre acceptée ? Sinon il est à mettre à jour, même au même prix :
+ * une offre passée de la carte à la facture continuerait d'être débitée sur la carte.
+ */
+export function billsOffer(billed: BilledTerms, offer: { priceCents: number; period: 'monthly' | 'annual'; paymentMethod: 'card' | 'invoice'; daysUntilDue: number }, vatRateId: string): boolean {
+  const byInvoice = offer.paymentMethod === 'invoice'
+  return billed.unitAmountCents === offer.priceCents
+    && billed.interval === (offer.period === 'annual' ? 'year' : 'month')
+    && billed.collectionMethod === (byInvoice ? 'send_invoice' : 'charge_automatically')
+    && (!byInvoice || billed.daysUntilDue === offer.daysUntilDue)
+    && billed.taxRateIds.includes(vatRateId)
+    && !billed.ending
 }
 
 /** Ce que le webhook lit d'un abonnement Stripe. */

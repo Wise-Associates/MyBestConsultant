@@ -76,7 +76,15 @@ export interface Entitlements {
   maxActiveJobs: number | null
   features: Record<Feature, boolean>
   dailyQuotas: Record<DailyQuota, number>
+  /** Pourquoi les fonctions payantes sont fermées (accessClosure) ; absent : la formule est en cours. */
+  closure?: Closure
 }
+
+/**
+ * Fonctions payantes fermées, quelle que soit la formule (décisions du 2026-12-30) : `trial_ended`, essai gratuit terminé ;
+ * `unpaid`, abonnement résilié ou en retard de paiement ; `suspended`, gel posé par l'équipe (suspension, remboursement).
+ */
+export type Closure = 'trial_ended' | 'unpaid' | 'suspended'
 
 /**
  * Quotas du jour des formules standard. Ce sont les valeurs qu'avaient toutes les organisations avant les offres sur
@@ -123,8 +131,8 @@ export const PAID_PLAN_ENTITLEMENTS: Readonly<Record<PaidPlanId, Readonly<Entitl
 
 /**
  * Formule gratuite (l'« Essai » de la page des formules) : tous les droits, sauf le téléphone de MBC Search, réservé aux
- * formules payées (demande du 2026-11-17, ADR 0042 : jusqu'à 8 crédits Apollo par numéro, l'inscription est libre). Aussi
- * le plafond d'une formule payée qui ne l'est plus (entitlementsOf).
+ * formules payées (demande du 2026-11-17, ADR 0042 : jusqu'à 8 crédits Apollo par numéro, l'inscription est libre). Six mois
+ * au plus (trialEndsAt). Aussi le plafond des quotas d'une formule payée qui ne l'est plus (entitlementsOf).
  */
 export const UNPAID_ENTITLEMENTS: Readonly<Entitlements> = {
   ...FULL_ENTITLEMENTS,
@@ -153,24 +161,92 @@ export function lowerOf(a: Entitlements, b: Entitlements): Entitlements {
 
 /** États d'abonnement payé (essai compris). */
 const PAYING = new Set(['active', 'trialing'])
+/** États posés par l'équipe (/admin/subscriptions, fiche de l'organisation) : elle seule les lève. */
+const HELD = new Set(['suspended', 'refunded'])
+
+/** Durée de l'essai gratuit annoncée par la page des formules. */
+export const TRIAL_MONTHS = 6
+/** Délai laissé, à partir de la mise en production de la fin d'essai, aux organisations déjà au-delà des 6 mois. */
+export const TRIAL_GRACE_DAYS = 30
+
+/** Date du jour et date à partir de laquelle la fin de l'essai est appliquée (null : elle ne l'est pas encore). */
+export interface AccessClock { now: Date; trialEnforcedSince: Date | null }
+
+/** `months` mois plus tard ; le 31 août donne le dernier jour de février, pas le 2 ou 3 mars. */
+function addMonths(date: Date, months: number): Date {
+  const end = new Date(date)
+  end.setUTCMonth(end.getUTCMonth() + months)
+  if (end.getUTCDate() !== date.getUTCDate()) end.setUTCDate(0)
+  return end
+}
+
+/**
+ * Fin de l'essai gratuit : 6 mois après la création de l'organisation, jamais avant 30 jours après la mise en production
+ * de cette règle. null tant qu'elle n'est pas appliquée. Date de création illisible : ce délai de 30 jours seulement.
+ */
+export function trialEndsAt(createdAt: unknown, enforcedSince: Date | null): Date | null {
+  if (!enforcedSince) return null
+  const grace = new Date(enforcedSince.getTime() + TRIAL_GRACE_DAYS * 86_400_000)
+  const created = typeof createdAt === 'string' ? new Date(createdAt) : null
+  if (!created || Number.isNaN(created.getTime())) return grace
+  const end = addMonths(created, TRIAL_MONTHS)
+  return end > grace ? end : grace
+}
+
+/** Organisation telle que les droits la lisent (document `tenants`). */
+export interface TenantPlan { plan?: unknown; subscriptionStatus?: unknown; $createdAt?: unknown }
+
+/** L'organisation est à l'essai : formule gratuite (ou inconnue) en cours, ou jamais abonnée. */
+export function isOnTrial(tenant: TenantPlan): boolean {
+  const status = tenant.subscriptionStatus
+  if (!status) return true
+  return PAYING.has(String(status)) && planEntitlements(tenant.plan) === UNPAID_ENTITLEMENTS
+}
+
+/** Pourquoi les fonctions payantes de l'organisation sont fermées ; null si elles sont ouvertes. */
+export function accessClosure(tenant: TenantPlan, clock: AccessClock): Closure | null {
+  if (isOnTrial(tenant)) {
+    const end = trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince)
+    return end && clock.now >= end ? 'trial_ended' : null
+  }
+  const status = String(tenant.subscriptionStatus)
+  if (PAYING.has(status)) return null
+  return HELD.has(status) ? 'suspended' : 'unpaid'
+}
 
 /**
  * Droits en vigueur pour une organisation. `customTerms` : conditions de son offre sur mesure acceptée ; elles ne
- * s'appliquent qu'à la formule « custom ». Sinon, les droits de sa formule (planEntitlements). Formule qui n'est plus
- * payée (retard, résiliation, suspension) : les plus bas de sa formule et des droits de l'essai — ni les droits payés
- * sans les payer, ni plus de droits que la formule n'en donnait (revue de sécurité du 2026-11-13 pour les offres sur
- * mesure, étendue le 2026-12-22 à Essentiel et Pro : sans cela, ne plus payer Essentiel rouvrait les offres sans limite
- * et les entretiens IA de l'essai).
+ * s'appliquent qu'à la formule « custom ». Sinon, les droits de sa formule (planEntitlements). Essai terminé ou formule
+ * qui n'est plus payée (décisions du 2026-12-30) : plus aucune fonction payante ni nouvelle offre — les offres en ligne,
+ * les comptes et les données restent. Les quotas du jour restent ceux de l'essai au plus : un entretien déjà envoyé à un
+ * candidat se termine (la salle les lit, interview-room-access.ts). `clock` : heure injectée, obligatoire.
  */
-export function entitlementsOf(tenant: { plan?: unknown; subscriptionStatus?: unknown }, customTerms?: Entitlements | null): Entitlements {
+export function entitlementsOf(tenant: TenantPlan, customTerms: Entitlements | null | undefined, clock: AccessClock): Entitlements {
   const rights = tenant.plan === 'custom' && customTerms ? customTerms : planEntitlements(tenant.plan)
+  const closure = accessClosure(tenant, clock)
+  if (closure) {
+    return {
+      ...lowerOf(rights, UNPAID_ENTITLEMENTS),
+      maxActiveJobs: 0,
+      features: Object.fromEntries(FEATURES.map(f => [f, false])) as Record<Feature, boolean>,
+      closure,
+    }
+  }
   return PAYING.has(String(tenant.subscriptionStatus)) ? rights : lowerOf(rights, UNPAID_ENTITLEMENTS)
 }
 
-/** Refus d'une fonction que la formule ne comprend pas ; null si elle la comprend. */
+/** Message d'un accès fermé, le même pour toutes les fonctions payantes. */
+export const CLOSURE_MESSAGE: Record<Closure, string> = {
+  trial_ended: 'Votre essai gratuit est terminé : choisissez une formule pour rouvrir cette fonction (menu de l\'organisation → Abonnement). Vos offres en ligne et vos données sont conservées.',
+  unpaid: 'Votre abonnement n\'est plus en cours : réglez votre facture ou choisissez une formule (menu de l\'organisation → Abonnement). Vos offres en ligne et vos données sont conservées.',
+  suspended: 'L\'abonnement de votre organisation est suspendu : contactez-nous pour le rétablir.',
+}
+
+/** Refus d'une fonction que la formule ne comprend pas, ou que l'organisation n'a plus ; null si elle est ouverte. */
 export function featureDenial(entitlements: Entitlements, feature: Feature): string | null {
-  return entitlements.features[feature]
-    ? null
+  if (entitlements.features[feature]) return null
+  return entitlements.closure
+    ? CLOSURE_MESSAGE[entitlements.closure]
     : `${NOT_INCLUDED[feature]} dans la formule de votre organisation : changez de formule (menu de l'organisation → Abonnement) ou contactez-nous pour l'ajouter.`
 }
 
@@ -179,6 +255,7 @@ export function featureDenial(entitlements: Entitlements, feature: Feature): str
  * la dépasserait ; null sinon.
  */
 export function activeJobsDenial(entitlements: Entitlements, activeJobs: number, adding = 1): string | null {
+  if (entitlements.closure) return CLOSURE_MESSAGE[entitlements.closure]
   const max = entitlements.maxActiveJobs
   if (max === null || activeJobs + adding <= max) return null
   const allowed = `Votre formule permet ${max} ${max > 1 ? 'offres actives' : 'offre active'} à la fois`
