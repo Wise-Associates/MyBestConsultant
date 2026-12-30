@@ -1,5 +1,5 @@
 // Composant client : importé seulement par mbc-search-client.tsx (« use client »), qui en fait du code navigateur.
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, ArrowUp, Check, ChevronLeft, ChevronRight, Circle, Loader2, PenLine, Radar } from 'lucide-react'
 import { QUESTION_LIMITS, type MbcAnswer, type MbcQuestion } from '@/lib/mbc-search/conversation'
 import { orangeTint, surface } from './mbc-search-ui'
@@ -170,16 +170,10 @@ export function QuestionCard({ questions, disabled, onSubmit }: {
  * Champ de saisie avec bouton d'envoi : Entrée envoie, Maj + Entrée va à la ligne. `minLength` : envoi grisé en dessous.
  * Le champ est vidé à l'envoi : le texte envoyé reste lisible dans le fil (message du recruteur).
  */
-export function PromptBox({ id, label, placeholder, rows, maxLength, minLength = 1, disabled, autoFocus, footer, onSend, value, onValueChange, inputRef }: {
-  id: string; label: string; placeholder: string; rows: number; maxLength: number; minLength?: number; disabled: boolean; autoFocus?: boolean
-  footer?: ReactNode; onSend: (text: string) => void; value?: string; onValueChange?: (v: string) => void
-  inputRef?: React.RefObject<HTMLTextAreaElement | null>
+export function PromptBox({ id, label, placeholder, rows, maxLength, minLength = 1, disabled, onSend }: {
+  id: string; label: string; placeholder: string; rows: number; maxLength: number; minLength?: number; disabled: boolean; onSend: (text: string) => void
 }) {
-  const [own, setOwn] = useState('')
-  const text = value ?? own
-  const setText = onValueChange ?? setOwn
-  const localRef = useRef<HTMLTextAreaElement>(null)
-  const ref = inputRef ?? localRef
+  const [text, setText] = useState('')
   const ready = !disabled && text.trim().length >= minLength
   const send = () => {
     if (!ready) return
@@ -191,7 +185,7 @@ export function PromptBox({ id, label, placeholder, rows, maxLength, minLength =
       style={{ background: 'var(--color-surface)', border: '1.5px solid var(--color-border)', boxShadow: '0 16px 40px -28px rgba(0,0,0,0.35)' }}>
       <div className="flex items-start gap-2 px-4 pt-3 pb-2">
         <label htmlFor={id} className="sr-only">{label}</label>
-        <textarea id={id} ref={ref} value={text} onChange={e => setText(e.target.value)} rows={rows} maxLength={maxLength} autoFocus={autoFocus}
+        <textarea id={id} value={text} onChange={e => setText(e.target.value)} rows={rows} maxLength={maxLength}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
           placeholder={placeholder} className="flex-1 min-w-0 resize-none bg-transparent py-1 text-sm sm:text-base outline-none" style={{ color: 'var(--color-text)' }} />
         <button type="button" onClick={send} disabled={!ready} aria-label="Envoyer"
@@ -200,7 +194,6 @@ export function PromptBox({ id, label, placeholder, rows, maxLength, minLength =
           <ArrowUp className="h-4 w-4" />
         </button>
       </div>
-      {footer && <div className="px-4 pb-3">{footer}</div>}
     </div>
   )
 }

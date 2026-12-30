@@ -1,12 +1,14 @@
 import {
   CLASSIFICATION_LIMITS, CLASSIFICATION_VERSION, EDUCATION_LEVELS, LANGUAGE_LEVELS, seniorityOf,
-  type CvClassification, type JobFamily, type Sector,
+  type CvClassification, type JobFamily,
 } from './cv-classification'
 import {
   AMBIGUOUS_CITIES, AMBIGUOUS_TERMS, CERTIFICATION_PATTERNS, COUNTRY_NAMES, GENERIC_ROLES, LANGUAGE_NAMES, ROLE_SEED,
-  SECTOR_FALSE_FRIENDS, SECTOR_KEYWORDS, SENSITIVE_WORDS, SKILL_SEED, SOFT_SKILL_WORDS,
+  SENSITIVE_WORDS, SKILL_SEED, SOFT_SKILL_WORDS,
 } from './cv-classification-rules-data'
 import { FRANCE_REGIONS, INTERNATIONAL_LOCATIONS } from '@mbc/core/regions'
+import { sectorsIn } from './cv-sectors'
+import { byFrequency, byPosition, cleanText, findTerms, fold, keyOf, lazy, matcherOf, titleCase, type Found, type Matcher } from './text-terms'
 
 // Classement d'un CV sans IA (ADR 0044) : quand ni Claude ni GPT-4o mini ne répondent (panne, crédits, aucune clé) ou
 // que leur réponse est illisible, les champs de la classification sont tirés du texte du CV par des listes et des motifs,
@@ -30,86 +32,7 @@ export interface RuleVocabulary { skills: VocabularyTerm[]; roles: VocabularyTer
 type Level = (typeof LANGUAGE_LEVELS)[number]
 type Education = (typeof EDUCATION_LEVELS)[number]
 
-// ---------- Texte ----------
-
-/** Sans accents, casse gardée. Un texte en NFC garde sa longueur (positions comparables). */
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '')
-/** Forme de comparaison : sans « = » de tête, sans accents, en minuscules, espaces réduits. */
-const keyOf = (s: string) => fold(s.replace(/^=+/, '')).toLowerCase().replace(/\s+/g, ' ').trim()
-/** Texte du CV : fins de ligne, espaces insécables, tabulations et apostrophes typographiques unifiés. */
-const cleanText = (raw: string) =>
-  raw.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[  \t]/g, ' ').replace(/[’‘`´]/g, "'")
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-// Bornes d'un terme : ni lettre, chiffre, « + », « # » ou « . » collés devant (« ASP.NET » n'est pas « .NET » seul) ;
-// derrière, ni lettre ni chiffre, ni un point suivi d'une lettre (« Node.js » pour « Node »). Un tiret est une borne :
-// listes écrites « Java-Spring Boot-Docker » (« go-live » ne donne rien : « Go » seul n'est jamais cherché).
-const BEFORE = String.raw`(?<![\p{L}\p{N}_+#.])`
-const AFTER = String.raw`(?![\p{L}\p{N}_+#]|\.[\p{L}\p{N}])`
-/**
- * Motif d'une écriture : ses mots séparés par des espaces ou des tirets (« Power BI », « Power-BI », « e-commerce »),
- * sans accents. Découpé aussi sur les tirets : un séparateur `[\s-]+` n'est jamais à côté d'un tiret du motif — sinon
- * un terme fait de tirets (« - - - a ») donnait des répétitions qui se recouvrent, et un CV plein de tirets figeait le
- * serveur des dizaines de secondes (revue de sécurité du 2026-11-18).
- */
-const patternOf = (written: string) =>
-  fold(written).trim().split(/[\s-]+/).filter(Boolean).map(escapeRe).join(String.raw`[\s-]+`)
-/** Forme sous laquelle une écriture et le texte reconnu se retrouvent l'un l'autre. */
-const matchKey = (s: string) => keyOf(s).replace(/[\s-]+/g, ' ')
-
-/**
- * Toutes les écritures d'une liste en deux expressions compilées une fois (une par expression : environ 1 500 motifs
- * compilés un à un prenaient 2 s au premier CV) : sans casse, puis à la casse exacte (sigles courts, « =SAFe »). Les
- * plus longues d'abord : à une même position, « Power BI » l'emporte sur « Power ».
- */
-interface Matcher<T> { insensitive: RegExp | null; exact: RegExp | null; byKey: Map<string, T> }
-
-function matcherOf<T>(items: readonly { item: T; variants: readonly string[] }[], caseSensitive: (written: string) => boolean): Matcher<T> {
-  const lists = { i: new Set<string>(), s: new Set<string>() }
-  const byKey = new Map<string, T>()
-  for (const { item, variants } of items) {
-    for (const variant of variants) {
-      const written = variant.replace(/^=+/, '')
-      const mode = variant.startsWith('=') || caseSensitive(written) ? 's' : 'i'
-      const key = `${mode}:${matchKey(written)}`
-      if (!byKey.has(key)) byKey.set(key, item)
-      lists[mode].add(written)
-    }
-  }
-  const compile = (list: Set<string>, flags: string) => (list.size
-    ? new RegExp(`${BEFORE}(?:${[...list].sort((a, b) => b.length - a.length).map(patternOf).join('|')})${AFTER}`, flags)
-    : null)
-  return { insensitive: compile(lists.i, 'giu'), exact: compile(lists.s, 'gu'), byKey }
-}
-
-interface Found<T> { item: T; index: number; end: number; count: number }
-
-/**
- * Termes présents dans le texte : première position, fin de cette première occurrence, nombre d'occurrences. Chaque
- * passage reconnu est effacé avant la seconde expression : « BI » n'est pas compté dans « Power BI ».
- */
-function findTerms<T>(text: string, matcher: Matcher<T>): Found<T>[] {
-  const found = new Map<T, Found<T>>()
-  let work = text
-  for (const [mode, re] of [['i', matcher.insensitive], ['s', matcher.exact]] as const) {
-    if (!re) continue
-    re.lastIndex = 0
-    work = work.replace(re, (match: string, ...rest: unknown[]) => {
-      const offset = rest[rest.length - 2] as number
-      const item = matcher.byKey.get(`${mode}:${matchKey(match)}`)
-      if (item !== undefined) {
-        const hit = found.get(item)
-        if (!hit) found.set(item, { item, index: offset, end: offset + match.length, count: 1 })
-        else {
-          hit.count++
-          if (offset < hit.index) Object.assign(hit, { index: offset, end: offset + match.length })
-        }
-      }
-      return ' '.repeat(match.length)
-    })
-  }
-  return [...found.values()]
-}
+// ---------- Vocabulaire compilé ----------
 
 // Expressions du vocabulaire, compilées une fois par vocabulaire (cv-classify.ts le garde une heure).
 const vocabularyMatchers = new WeakMap<VocabularyTerm[], Matcher<VocabularyTerm>>()
@@ -122,16 +45,8 @@ function vocabularyMatcher(terms: VocabularyTerm[]): Matcher<VocabularyTerm> {
   return matcher
 }
 
-/** Expression construite au premier usage (listes fixes : villes, pays, secteurs, langues). */
-function lazy<T>(build: () => T): () => T {
-  let value: T | undefined
-  return () => (value ??= build())
-}
-
 /** Sigle de deux caractères en capitales (« BI », « UX », « C# ») : reconnu seulement écrit ainsi. */
 const shortAcronym = (written: string) => written.length <= 2 && written === written.toUpperCase()
-const byPosition = <T>(a: Found<T>, b: Found<T>) => a.index - b.index
-const byFrequency = <T>(a: Found<T>, b: Found<T>) => b.count - a.count || a.index - b.index
 
 // ---------- Rubriques du CV ----------
 
@@ -435,11 +350,6 @@ function certificationsOf(lines: Line[]): string[] {
 
 // ---------- Lieu, disponibilité, TJM ----------
 
-const SMALL_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'sur', 'sous', 'en', "l'", "d'"])
-/** « issy-les-moulineaux » → « Issy-les-Moulineaux » (listes de regions.ts en minuscules). */
-const titleCase = (s: string) => s.split(/([ -])/).map((part, i) =>
-  (i > 0 && SMALL_WORDS.has(part) ? part : part.charAt(0).toUpperCase() + part.slice(1))).join('')
-
 const cityMatcher = lazy(() => matcherOf([
   ...Object.values(FRANCE_REGIONS).flatMap(cities => cities.map(city => ({ city, country: 'France' }))),
   ...Object.entries(INTERNATIONAL_LOCATIONS).flatMap(([country, cities]) => cities.map(city => ({ city, country: titleCase(country) }))),
@@ -505,23 +415,6 @@ function dailyRateOf(text: string): number | null {
   return null
 }
 
-// ---------- Secteurs ----------
-
-// Sigle de 4 caractères au plus (« AXA », « BRED », « CIC ») : casse exacte ; les autres noms sans tenir compte de la
-// casse (« BNP PARIBAS » écrit en capitales) ; « =Orange » : casse exacte (pas la couleur).
-const sectorMatcher = lazy(() => matcherOf(
-  (Object.entries(SECTOR_KEYWORDS) as [Exclude<Sector, 'autre'>, readonly string[]][]).map(([sector, words]) => ({ item: sector, variants: words })),
-  written => written.length <= 4 && /\p{Lu}/u.test(written),
-))
-const falseFriends = lazy(() => matcherOf([{ item: true, variants: SECTOR_FALSE_FRIENDS }], () => false).insensitive)
-
-/** Secteurs cités (mots du secteur, grandes entreprises), les plus cités d'abord ; expressions trompeuses effacées. */
-function sectorsOf(text: string): Sector[] {
-  const blank = falseFriends()
-  const cleaned = blank ? text.replace(blank, m => ' '.repeat(m.length)) : text
-  return findTerms(cleaned, sectorMatcher()).sort(byFrequency).map(f => f.item).slice(0, CLASSIFICATION_LIMITS.sectors)
-}
-
 // ---------- Classement ----------
 
 /** Classification d'un CV par les règles, mêmes champs et mêmes bornes que celle de l'IA (parseClassification). */
@@ -544,7 +437,7 @@ export function classifyCvByRules(raw: string, vocabulary: RuleVocabulary, now: 
     yearsOfExperience: years,
     seniority: seniorityOf(years),
     skills: skillsFound.sort(byFrequency).map(f => f.item.name).slice(0, CLASSIFICATION_LIMITS.skills),
-    sectors: sectorsOf(all),
+    sectors: sectorsIn(all).slice(0, CLASSIFICATION_LIMITS.sectors),
     clients: [],
     languages: languagesOf(lines),
     city: place.city,

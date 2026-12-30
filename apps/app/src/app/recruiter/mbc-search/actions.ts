@@ -34,6 +34,7 @@ import {
 import {
   answersSchema, briefForAi, briefWithAnswers, criteriaForAi, parseQuestionsAnswer, parseRefinement, refineMessageSchema, type MbcQuestion,
 } from '@/lib/mbc-search/conversation'
+import { BRIEF_MIN, withoutRemovedCriteria } from '@/lib/mbc-search/brief-reading'
 import { SAVED_SEARCHES_MAX, searchIdSchema, searchNameSchema, type MbcSearchEntry } from '@/lib/mbc-search/history'
 import {
   MbcDiscussionUnavailableError, deleteMbcSearch, getMbcDiscussion, isMbcHistoryConfigured, recordMbcSearch, setMbcSearchPinned, writeMbcDiscussion,
@@ -102,7 +103,7 @@ async function searchSlot(): Promise<{ error: string } | { user: UserProfile & {
   }
 }
 
-const briefSchema = z.string().trim().min(20, 'Décrivez le profil en quelques phrases (20 caractères au moins).').max(CRITERIA_LIMITS.brief, `Brief limité à ${CRITERIA_LIMITS.brief} caractères.`)
+const briefSchema = z.string().trim().min(BRIEF_MIN, `Décrivez le profil en quelques phrases (${BRIEF_MIN} caractères au moins).`).max(CRITERIA_LIMITS.brief, `Brief limité à ${CRITERIA_LIMITS.brief} caractères.`)
 
 /**
  * Questions de l'IA avant la recherche (conversation, demande du 2026-11-13) : au plus 3, à choix, sur ce que le brief
@@ -145,7 +146,10 @@ export async function analyseMbcBrief(brief: unknown, answers: unknown = []): Pr
     console.error('[mbc-search] analyse du brief impossible', llmFailureDetail(err))
     return { error: 'L\'IA n\'a pas pu lire le brief : réessayez, ou renseignez les critères vous-même.' }
   }
-  const criteria = parseBriefCriteria(text)
+  const read = parseBriefCriteria(text)
+  // Critère retiré sur l'accueil (« Lieu : peu importe ») : le texte le cite toujours. Des réponses aux questions peuvent
+  // l'avoir remis : l'IA, qui a lu les deux, décide alors.
+  const criteria = read && replies.data.length === 0 ? withoutRemovedCriteria(read, parsed.data) : read
   if (!criteria) return { error: 'L\'IA n\'a pas trouvé d\'intitulé ni de compétence dans ce brief : précisez-le, ou renseignez les critères vous-même.' }
   return { criteria }
 }
