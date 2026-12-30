@@ -949,7 +949,7 @@ export function CvthequeSkeleton() {
   )
 }
 
-// ── Pages du bas du menu : Utilisateurs, Abonnement, Organisation (ADR 0033) ─────────────────────────────────────
+// ── Pages du bas du menu : Utilisateurs, Abonnement, Facturation, Organisation (ADR 0033, 0092) ─────────────────────────────────────
 // Même structure que les pages : ligne de titre, puis le contenu centré (deux cartes côte à côte dès 1024 px pour
 // l'abonnement et l'organisation). À changer avec elles.
 
@@ -1035,6 +1035,34 @@ export function SubscriptionSkeleton() {
           <Skeleton className="h-5 w-44" />
           <Skeleton className="h-4 w-36" />
           <Skeleton className="h-10 w-60 max-w-full rounded-lg" />
+        </div>
+      </div>
+    </SkeletonRegion>
+  )
+}
+
+export function BillingSkeleton() {
+  return (
+    <SkeletonRegion label="Chargement de la facturation" style={accountPage}>
+      <AccountHeaderSkeleton />
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
+        <div className="grid gap-5">
+          <div className="rounded-2xl p-5 sm:p-6 space-y-4" style={card}>
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-10 w-40 rounded-lg" />
+          </div>
+          <div className="rounded-2xl p-5 sm:p-6 space-y-4" style={card}>
+            <Skeleton className="h-5 w-24" />
+            {Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
+          </div>
+        </div>
+        <div className="rounded-2xl p-5 sm:p-6 space-y-4" style={card}>
+          <Skeleton className="h-5 w-52 max-w-full" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="space-y-1.5"><Skeleton className="h-3 w-28" /><Skeleton className="h-10 w-full rounded-lg" /></div>
+          ))}
         </div>
       </div>
     </SkeletonRegion>

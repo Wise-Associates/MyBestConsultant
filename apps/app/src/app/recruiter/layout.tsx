@@ -15,6 +15,10 @@ import { AoSyncProvider } from '@/components/ao/ao-sync-provider'
 import { RecruiterShell } from '@/components/recruiter/recruiter-sidebar'
 import { SIDEBAR_COOKIE } from '@mbc/core/recruiter-nav'
 import { RecruiterTrailRecorder } from '@/components/recruiter/back-link'
+import { AccessNoticeBanner } from '@/components/recruiter/access-notice-banner'
+import { accessNotice, type AccessNotice } from '@/lib/access-notice'
+import { roleOf } from '@/lib/team-roles'
+import { accessClock } from '@/lib/trial-policy'
 
 // « Modèle CV » s'ouvre depuis le menu de l'organisation sur n'importe quelle page de l'espace (2026-12-10) : son dépôt
 // (cartographie par l'IA, deux réponses de 120 s) prend la durée maximale de la page où il est lancé. Valeur des pages
@@ -28,11 +32,18 @@ export default async function RecruiterLayout({ children }: { children: React.Re
 
   // Nom du recruteur + de son entreprise : sert à pré-remplir les modèles de message (ex. WhatsApp).
   let company = ''
+  // Accès fermé ou fin d'essai proche (ADR 0092).
+  let notice: AccessNotice | null = null
   if (user.tenantId) {
     try {
       const { databases } = createAdminClient()
-      company = ((await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId)).name as string) ?? ''
-    } catch { /* nom d'entreprise vide : les modèles s'adaptent */ }
+      const tenant = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId)
+      company = (tenant.name as string) ?? ''
+      notice = accessNotice(tenant, roleOf(user.userId, tenant as unknown as Record<string, unknown>), accessClock())
+    } catch (err) {
+      // Nom d'entreprise vide (les modèles s'adaptent) et pas de bandeau : chaque action revérifie les droits elle-même.
+      console.error('[espace recruteur] organisation illisible', user.tenantId, err instanceof Error ? err.message : String(err))
+    }
   }
 
   // Menu latéral réduit à ses icônes si le recruteur l'a choisi (recruiter-sidebar.tsx).
@@ -45,6 +56,7 @@ export default async function RecruiterLayout({ children }: { children: React.Re
           un vide noir fantôme sous la barre. */}
       <SiteNavbar />
       <VerifyEmailBanner verified={user.emailVerification} />
+      {notice && <AccessNoticeBanner notice={notice} />}
       <RecruiterIdentityProvider value={{ name: `${user.firstName} ${user.lastName}`.trim(), company }}>
         <main className="mbc-app">
           {/* Pages visitées dans l'onglet, pour les liens « Retour : <page d'origine> » (back-link.tsx). */}

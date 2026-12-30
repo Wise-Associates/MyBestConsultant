@@ -151,18 +151,18 @@ export const PRICING_FAQ: { question: string; answer: string }[] = [
     answer: 'Non. L’essai de 6 mois ne demande aucune carte bancaire.',
   },
   {
-    // Décision du 2026-11-13 : la fin de l'essai n'est pas gérée par la plateforme ; l'équipe contacte l'organisation.
+    // Décision du 2026-12-30 (accessClosure, plans.ts) ; avant : l'équipe contactait l'organisation, rien n'était fermé.
     question: 'Que se passe-t-il à la fin des 6 mois d’essai ?',
-    answer: 'Avant la fin de l’essai, nous vous contactons pour choisir la formule qui vous convient. Vos annonces, vos candidats et vos données restent les vôtres.',
+    answer: 'Votre espace vous prévient 30 jours avant. Sans formule choisie, la publication d’annonces et les fonctions payantes se ferment ; vos annonces en ligne, vos candidats et vos données sont conservés, et tout se rouvre dès que vous choisissez une formule.',
   },
   {
     question: 'Puis-je résilier à tout moment ?',
-    answer: 'Oui. Toutes les formules sont sans engagement : vous résiliez depuis « Gérer mon abonnement ».',
+    answer: 'Oui. Essentiel et Pro sont sans engagement : vous résiliez depuis la page « Abonnement » de votre espace. Votre formule reste ouverte jusqu’à la fin du mois payé, sans nouveau prélèvement.',
   },
   {
     // Changement de formule : sur l'abonnement en cours, prorata sur la facture suivante (billing.ts, ADR 0034).
     question: 'Puis-je changer de formule en cours de mois ?',
-    answer: 'Oui, depuis « Gérer mon abonnement ». Le changement s’applique tout de suite ; la différence est calculée au prorata et figure sur votre prochaine facture.',
+    answer: 'Oui, depuis la page « Abonnement » de votre espace. Le changement s’applique tout de suite ; la différence est calculée au prorata et figure sur votre prochaine facture.',
   },
   {
     // Décision du 2026-12-22 : les annonces en ligne au-delà de la limite restent en ligne (activeJobsDenial, plans.ts).
@@ -180,4 +180,4 @@ export const PRICING_FAQ: { question: string; answer: string }[] = [
 ]
 
 /** Mention des prix (décision du 2026-11-13 : prix TTC). */
-export const PRICES_NOTE = 'Prix indiqués toutes taxes comprises (TTC)'
+export const PRICES_NOTE = 'Prix indiqués toutes taxes comprises (TTC), TVA de 20 % incluse'

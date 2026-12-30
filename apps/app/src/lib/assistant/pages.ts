@@ -8,7 +8,7 @@ export const ASSISTANT_PAGES = {
   app: [
     '/candidate/dashboard', '/candidate/support', '/jobs',
     '/recruiter/abonnement', '/recruiter/alertes', '/recruiter/annonces', '/recruiter/cvtheque', '/recruiter/dashboard', '/recruiter/equipe',
-    '/recruiter/funnel', '/recruiter/interviews', '/recruiter/interviews/questions', '/recruiter/marque-employeur', '/recruiter/mbc-search',
+    '/recruiter/facturation', '/recruiter/funnel', '/recruiter/interviews', '/recruiter/interviews/questions', '/recruiter/marque-employeur', '/recruiter/mbc-search',
     '/recruiter/organisation', '/recruiter/parametres/boites-ao', '/recruiter/parametres/boites-ao/boites', '/recruiter/profil', '/recruiter/publier',
     '/recruiter/reporting', '/recruiter/screening', '/recruiter/screening/best', '/recruiter/support', '/recruiter/utilisateurs', '/recruiter/vivier',
   ],

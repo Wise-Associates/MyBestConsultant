@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
   BellRing, BotMessageSquare, Building2, ChartColumnIncreasing, ChevronDown, CreditCard, FileText, FileUser, FolderHeart, LayoutDashboard, Loader2,
-  Megaphone, PanelLeftClose, PanelLeftOpen, ScrollText, Search, SquareKanban, UserCog, Users,
+  Megaphone, PanelLeftClose, PanelLeftOpen, ReceiptText, ScrollText, Search, SquareKanban, UserCog, Users,
 } from 'lucide-react'
 import {
   SIDEBAR_COOKIE, recruiterAccountSections, recruiterNavGroups, recruiterSectionOf, type RecruiterSection, type RecruiterSectionKey,
@@ -19,7 +19,7 @@ import { useCvTemplateMenu, type CvTemplateMenu } from './cv-template-menu'
 // cookie, relu par le layout pour que la page arrive déjà dans le bon état). Largeur : variable CSS
 // --recruiter-sidebar-w (globals.css), reprise par les barres fixées en bas des pages pour commencer après le menu.
 // En bas de la colonne (maquette du 2026-11-13) : le sélecteur de l'organisation (son nom), qui ouvre ses pages
-// (organisation, utilisateurs, abonnement) et la fenêtre « Modèle CV » (2026-12-10), et à côté l'icône qui réduit ou rouvre le menu. Plus étroit : une barre sous la barre du site, qui montre la rubrique courante et ouvre la liste des rubriques.
+// (organisation, utilisateurs, abonnement, facturation) et la fenêtre « Modèle CV » (2026-12-10), et à côté l'icône qui réduit ou rouvre le menu. Plus étroit : une barre sous la barre du site, qui montre la rubrique courante et ouvre la liste des rubriques.
 // Couleurs du thème du site (var(--color-…)), comme le reste de l'espace recruteur.
 
 // Icônes de la maquette « Icônes de la barre latérale » (demande du 2026-12-16).
@@ -37,6 +37,7 @@ const ICONS: Record<RecruiterSectionKey, ComponentType<{ className?: string; str
   interviews: BotMessageSquare,
   utilisateurs: UserCog,
   abonnement: CreditCard,
+  facturation: ReceiptText,
   organisation: Building2,
 }
 
@@ -200,7 +201,7 @@ function OrganisationMenu({ name, current, collapsed, templateMenu }: {
           <Building2 className="h-4 w-4" strokeWidth={STROKE} />
         </span>
         <span className={collapsed ? 'sr-only' : 'sr-only xl:not-sr-only xl:flex-1 xl:min-w-0 xl:truncate xl:text-left text-[14px] font-semibold'}>{label}</span>
-        <span className="sr-only"> : organisation, utilisateurs, abonnement et modèle CV</span>
+        <span className="sr-only"> : organisation, utilisateurs, abonnement, facturation et modèle CV</span>
         <ChevronDown className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''} ${collapsed ? 'hidden' : 'hidden xl:block'}`}
           aria-hidden style={{ color: 'var(--color-text-muted)' }} />
       </button>

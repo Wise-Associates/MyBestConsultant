@@ -9,6 +9,14 @@ import { readTenantDetails } from '@mbc/core/appwrite/tenant-details'
 import { isDocumentId } from '@mbc/core/appwrite/document-id'
 import { revalidatePath } from 'next/cache'
 import { adminEditDenial, offerDocument, offerPriceText, offerState, type OfferInput, type OfferState, type PlanOffer } from '@/lib/plan-offers'
+import { statusAfterSuspension } from '@/lib/admin/deletion-guards'
+import { isAdminHold } from '@/lib/billing'
+import { STRIPE_MISSING } from '@/lib/billing-caller'
+import { errorForLog } from '@/lib/stripe'
+import { invoiceCursor, listInvoices, type InvoicePage } from '@/lib/stripe-billing'
+import { recordedSubscription } from '@/lib/stripe-subscription'
+import { accessClock } from '@/lib/trial-policy'
+import { isOnTrial, trialEndsAt } from '@mbc/core/plans'
 import { isPlanOffersConfigured, loadOffer, loadOffers, withdrawOffer, writeOffer } from '@/lib/plan-offers-store'
 
 async function requireAdmin() {
@@ -43,6 +51,10 @@ export interface Subscriber {
   amount: number | null
   startedAt: string | null
   notes: string
+  /** Fin de l'essai gratuit ; null : pas à l'essai, ou fin d'essai pas encore appliquée (trial-policy.ts). */
+  trialEndsAt: string | null
+  /** L'organisation a un client Stripe : ses factures peuvent être lues. */
+  hasStripeCustomer: boolean
   offer: AdminOffer | null
 }
 
@@ -92,7 +104,7 @@ export async function getSubscribers(): Promise<{ subscribers: Subscriber[]; off
     }
 
     // Offres sur mesure (ADR 0034) : illisibles, la liste s'affiche sans elles (journalisé).
-    const now = new Date()
+    const { now, trialEnforcedSince } = accessClock()
     const offers = await loadOffers(tenants.documents.map(t => t.$id)).catch(err => {
       console.error('[admin abonnements] offres sur mesure illisibles', err instanceof Error ? err.message : String(err))
       return new Map<string, PlanOffer>()
@@ -111,6 +123,8 @@ export async function getSubscribers(): Promise<{ subscribers: Subscriber[]; off
         amount: (t.subscriptionAmount as number) ?? null,
         startedAt: (t.subscriptionStartedAt as string) || null,
         notes: (t.subscriptionNotes as string) || '',
+        trialEndsAt: isOnTrial(t) ? trialEndsAt(t.$createdAt, trialEnforcedSince)?.toISOString() ?? null : null,
+        hasStripeCustomer: !!t.stripeCustomerId,
         offer: adminOffer(offers.get(t.$id), t.plan, now),
       }
     })
@@ -118,6 +132,20 @@ export async function getSubscribers(): Promise<{ subscribers: Subscriber[]; off
     return { subscribers, offersEnabled: isPlanOffersConfigured() }
   } catch (e) {
     return { subscribers: [], offersEnabled: false, error: e instanceof Error ? e.message : 'Erreur inconnue' }
+  }
+}
+
+/** Factures Stripe d'une organisation, les plus récentes d'abord (ADR 0092) ; `before` : la suite après cette facture. */
+export async function getTenantInvoices(tenantId: string, before: string | null): Promise<InvoicePage | { error: string }> {
+  try {
+    await requireAdmin()
+    if (!tenantIdSchema.safeParse(tenantId).success || (before !== null && !invoiceCursor(before))) return { error: 'Organisation ou facture invalide.' }
+    if (!process.env.STRIPE_SECRET_KEY) return { error: STRIPE_MISSING }
+    const tenant = await createAdminClient().databases.getDocument(DB_ID, COLLECTIONS.TENANTS, tenantId)
+    return await listInvoices(tenant, before, new Date())
+  } catch (err) {
+    console.error('[admin abonnements] factures illisibles', errorForLog(err))
+    return { error: 'Factures illisibles pour le moment : réessayez dans quelques instants.' }
   }
 }
 
@@ -172,14 +200,29 @@ export async function updateSubscription(tenantId: string, input: {
   }
 }
 
-export async function setSubscriptionStatus(tenantId: string, status: SubStatus): Promise<{ ok?: boolean; error?: string }> {
+/**
+ * « Suspendre » / « Réactiver » de la liste. Réactivée, une organisation abonnée chez Stripe reprend l'état que Stripe
+ * donne maintenant : résiliée ou impayée pendant la suspension (le webhook ne lève jamais une suspension), elle ne
+ * redevient pas « active » sans payer. Stripe injoignable : rien n'est changé. Rend l'état enregistré.
+ */
+export async function setSuspendedAction(tenantId: unknown, suspended: unknown): Promise<{ status?: SubStatus; error?: string }> {
   try {
     await requireAdmin()
-    if (await suspendedFromItsPage(tenantId)) return { error: SUSPENDED_FROM_PAGE }
+    const id = tenantIdSchema.safeParse(tenantId)
+    if (!id.success || typeof suspended !== 'boolean') return { error: 'Demande invalide : rechargez la page.' }
+    if (await suspendedFromItsPage(id.data)) return { error: SUSPENDED_FROM_PAGE }
     const { databases } = createAdminClient()
-    await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, tenantId, { subscriptionStatus: status })
+    let status: SubStatus = 'suspended'
+    if (!suspended) {
+      const tenant = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, id.data)
+      if (!isAdminHold(tenant.subscriptionStatus)) return { error: 'Cette organisation n’est plus suspendue : rechargez la page.' }
+      const stripeStatus = tenant.stripeSubscriptionId ? (await recordedSubscription(tenant))?.status ?? null : undefined
+      // À partir de « active », la règle ne rend que des valeurs de SubStatus (testée dans deletion-guards.test.ts).
+      status = statusAfterSuspension('active', stripeStatus) as SubStatus
+    }
+    await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, id.data, { subscriptionStatus: status })
     revalidatePath('/admin/subscriptions')
-    return { ok: true }
+    return { status }
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Erreur inconnue' }
   }

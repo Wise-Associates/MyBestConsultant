@@ -3,15 +3,17 @@
 import { useMemo, useState, useTransition } from 'react'
 import {
   CreditCard, Users, TrendingUp, Ban, Search, Edit2, Gift, Power, PowerOff,
-  AlertCircle, Loader2, X, Building2, FileSignature,
+  AlertCircle, Loader2, X, Building2, FileSignature, ReceiptText,
 } from 'lucide-react'
 import {
-  updateSubscription, setSubscriptionStatus, grantFreeMonth,
+  updateSubscription, setSuspendedAction, grantFreeMonth,
   type AdminOffer, type Subscriber, type SubStatus, type BillingPeriod,
 } from './actions'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { PLAN_PRICE_CENTS, planLabel } from '@mbc/core/plans'
+import { formatDateFr } from '@mbc/core/format-date'
 import { CustomOfferModal } from './custom-offer-modal'
+import { InvoicesModal } from './invoices-modal'
 import { fieldLabel, inputStyle } from './form-styles'
 
 // Une seule liste de formules (plans.ts, ADR 0034) ; montants pré-remplis : prix des formules payées par carte. Une
@@ -150,6 +152,7 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
   const [statusFilter, setStatusFilter] = useState<SubStatus | 'all'>('all')
   const [editing, setEditing] = useState<Subscriber | null>(null)
   const [offering, setOffering] = useState<Subscriber | null>(null)
+  const [invoicing, setInvoicing] = useState<Subscriber | null>(null)
   const [rowError, setRowError] = useState('')
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set())
   const [, startTransition] = useTransition()
@@ -190,11 +193,14 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
   }
 
   function toggleSuspend(sub: Subscriber) {
-    const next: SubStatus = sub.status === 'suspended' ? 'active' : 'suspended'
+    const suspend = sub.status !== 'suspended'
     withPending(sub.tenantId, async () => {
-      const res = await setSubscriptionStatus(sub.tenantId, next)
-      if (res.error) { setRowError(res.error); return }
-      setSubs(prev => prev.map(s => s.tenantId === sub.tenantId ? { ...s, status: next } : s))
+      const { status, error } = await setSuspendedAction(sub.tenantId, suspend)
+      if (!status) { setRowError(error ?? 'Changement impossible : rechargez la page.'); return }
+      setSubs(prev => prev.map(s => s.tenantId === sub.tenantId ? { ...s, status } : s))
+      if (status === 'cancelled' || status === 'past_due') {
+        setRowError(`Suspension levée pour ${sub.companyName}, mais son abonnement est ${status === 'cancelled' ? 'résilié' : 'impayé'} chez Stripe : ses fonctions payantes restent fermées.`)
+      }
     })
   }
 
@@ -312,6 +318,9 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
                           {statusCfg.label}
                         </span>
                       ) : <span style={{ color: 'rgba(255,255,255,0.2)' }}>—</span>}
+                      {s.trialEndsAt && (
+                        <p className="text-xs mt-1 whitespace-nowrap" style={{ color: 'rgba(255,255,255,0.45)' }}>Fin de l&apos;essai : {formatDateFr(s.trialEndsAt)}</p>
+                      )}
                     </td>
                     <td className="px-4 py-4" style={{ color: 'rgba(255,255,255,0.6)' }}>
                       {s.amount != null ? `${s.amount} € / ${s.period === 'annual' ? 'an' : 'mois'}` : '—'}
@@ -326,6 +335,12 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
                           style={{ padding: 7, borderRadius: 8, border: 'none', display: 'flex', background: 'rgba(255,255,255,0.05)', color: s.status === 'suspended' ? '#34d399' : '#f59e0b', cursor: isPending ? 'default' : 'pointer', opacity: isPending ? 0.5 : 1 }}>
                           {isPending ? <Loader2 size={14} className="animate-spin" /> : s.status === 'suspended' ? <Power size={14} /> : <PowerOff size={14} />}
                         </button>
+                        {s.hasStripeCustomer && (
+                          <button onClick={() => setInvoicing(s)} title="Factures" aria-label={`Factures — ${s.companyName}`}
+                            style={{ padding: 7, borderRadius: 8, border: 'none', display: 'flex', background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)', cursor: 'pointer' }}>
+                            <ReceiptText size={14} />
+                          </button>
+                        )}
                         {offersEnabled && (
                           <button onClick={() => setOffering(s)} title="Offre sur mesure" aria-label={`Offre sur mesure — ${s.companyName}`}
                             style={{ padding: 7, borderRadius: 8, border: 'none', display: 'flex', background: 'rgba(255,255,255,0.05)', color: '#B8860B', cursor: 'pointer' }}>
@@ -356,6 +371,7 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
           }}
         />
       )}
+      {invoicing && <InvoicesModal sub={invoicing} onClose={() => setInvoicing(null)} />}
       {offering && (
         <CustomOfferModal
           sub={offering}

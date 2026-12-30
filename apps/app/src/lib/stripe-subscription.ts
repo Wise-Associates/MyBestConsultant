@@ -10,17 +10,32 @@ import type { UserProfile } from '@mbc/core/types'
 // d'une offre sur mesure (/recruiter/abonnement). Règles de choix : src/lib/billing.ts (ADR 0034).
 
 /**
- * Client Stripe de l'organisation, créé au premier paiement puis réutilisé. Clé d'idempotence : deux demandes
- * simultanées (deux onglets) reçoivent le même client au lieu d'en créer deux.
+ * Client Stripe de l'organisation, avec ses coordonnées de facturation ; créé au premier paiement puis réutilisé. Clé
+ * d'idempotence : deux demandes simultanées (deux onglets) reçoivent le même client au lieu d'en créer deux. Un client
+ * enregistré que Stripe ne connaît pas (supprimé, ou recopié de la base d'un autre mode, test ou production) est remplacé.
  */
-export async function ensureStripeCustomer(tenant: Models.Document, user: UserProfile): Promise<string> {
-  if (typeof tenant.stripeCustomerId === 'string' && tenant.stripeCustomerId) return tenant.stripeCustomerId
+export async function ensureStripeCustomer(tenant: Models.Document, user: UserProfile): Promise<Stripe.Customer> {
+  const recorded = typeof tenant.stripeCustomerId === 'string' ? tenant.stripeCustomerId : ''
+  const known = recorded ? await retrieveCustomer(recorded) : null
+  if (known) return known
+  if (recorded) console.warn('[abonnement] client Stripe enregistré inconnu de Stripe, remplacé', tenant.$id, recorded)
   const customer = await getStripe().customers.create(
-    { email: user.email, name: String(tenant.name ?? ''), metadata: { tenantId: tenant.$id } },
-    { idempotencyKey: `mbc-customer-${tenant.$id}` },
+    { email: user.email, name: String(tenant.name ?? ''), preferred_locales: ['fr'], metadata: { tenantId: tenant.$id } },
+    { idempotencyKey: `mbc-customer-${tenant.$id}${recorded ? `-${recorded}` : ''}` },
   )
   await createAdminClient().databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, tenant.$id, { stripeCustomerId: customer.id })
-  return customer.id
+  return customer
+}
+
+/** Client Stripe avec ses n° de TVA ; null s'il est inconnu de Stripe ou supprimé. */
+export async function retrieveCustomer(id: string): Promise<Stripe.Customer | null> {
+  try {
+    const customer = await getStripe().customers.retrieve(id, { expand: ['tax_ids'] })
+    return customer.deleted ? null : customer
+  } catch (err) {
+    if (stripeStatusOf(err) !== 404) throw err
+    return null
+  }
 }
 
 /** Abonnement Stripe enregistré sur l'organisation ; null s'il n'y en a pas ou si Stripe ne le connaît pas (supprimé). */
@@ -46,9 +61,13 @@ export async function openCustomSubscription(customerId: string, tenantId: strin
 
 /**
  * Annule un abonnement jamais payé avant de le remplacer. Détaché de l'organisation d'abord : l'évènement « abonnement
- * supprimé » de l'ancien ne la touche plus (billing.ts) ; rattaché de nouveau si l'annulation échoue.
+ * supprimé » de l'ancien ne la touche plus (billing.ts) ; rattaché de nouveau si l'annulation échoue. Relu juste avant :
+ * payé entre-temps (autre onglet, autre administrateur), il n'est pas annulé, et la réponse est `false`.
  */
-export async function replaceUnpaidSubscription(tenantId: string, sub: Stripe.Subscription): Promise<void> {
+export async function replaceUnpaidSubscription(tenantId: string, sub: Stripe.Subscription): Promise<boolean> {
+  const { status } = await getStripe().subscriptions.retrieve(sub.id)
+  if (status === 'incomplete_expired' || status === 'canceled') return true
+  if (status !== 'incomplete') return false
   const { databases } = createAdminClient()
   await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, tenantId, { stripeSubscriptionId: null })
   try {
@@ -57,6 +76,7 @@ export async function replaceUnpaidSubscription(tenantId: string, sub: Stripe.Su
     await databases.updateDocument(DB_ID, COLLECTIONS.TENANTS, tenantId, { stripeSubscriptionId: sub.id })
     throw err
   }
+  return true
 }
 
 /** `client_secret` du premier paiement par carte d'un abonnement créé avec `expand: ['latest_invoice.confirmation_secret']`. */

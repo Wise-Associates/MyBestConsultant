@@ -1,10 +1,33 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkoutStep, isAdminHold, tenantPatchFor, type SubscriptionSnapshot } from './billing'
+import { billsOffer, checkoutStep, isAdminHold, resumeDenial, tenantPatchFor, type SubscriptionSnapshot } from './billing'
 
 const NOW = new Date('2026-11-13T10:00:00.000Z')
 const sub = (patch: Partial<SubscriptionSnapshot> = {}): SubscriptionSnapshot => ({
   id: 'sub_new', status: 'active', planId: 'pro', interval: 'month', unitAmountCents: 19900, ...patch,
+})
+
+describe('abonnement en cours et offre sur mesure acceptée', () => {
+  const offer = { priceCents: 34900, period: 'monthly', paymentMethod: 'invoice', daysUntilDue: 30 } as const
+  const billed = { unitAmountCents: 34900, interval: 'month', collectionMethod: 'send_invoice', daysUntilDue: 30, taxRateIds: ['txr_1'], ending: false }
+
+  it('laisse tel quel un abonnement qui facture exactement l\'offre', () => {
+    assert.equal(billsOffer(billed, offer, 'txr_1'), true)
+    assert.equal(billsOffer({ ...billed, collectionMethod: 'charge_automatically', daysUntilDue: null }, { ...offer, paymentMethod: 'card' }, 'txr_1'), true)
+  })
+
+  it('demande une mise à jour au même prix quand le paiement, le délai, la TVA ou la résiliation diffère', () => {
+    assert.equal(billsOffer({ ...billed, collectionMethod: 'charge_automatically', daysUntilDue: null }, offer, 'txr_1'), false)
+    assert.equal(billsOffer(billed, { ...offer, paymentMethod: 'card' }, 'txr_1'), false)
+    assert.equal(billsOffer(billed, { ...offer, daysUntilDue: 45 }, 'txr_1'), false)
+    assert.equal(billsOffer({ ...billed, taxRateIds: [] }, offer, 'txr_1'), false)
+    assert.equal(billsOffer({ ...billed, ending: true }, offer, 'txr_1'), false)
+  })
+
+  it('demande une mise à jour quand le prix ou la période diffère', () => {
+    assert.equal(billsOffer({ ...billed, unitAmountCents: 19900 }, offer, 'txr_1'), false)
+    assert.equal(billsOffer(billed, { ...offer, period: 'annual' }, 'txr_1'), false)
+  })
 })
 
 describe('choix d\'une formule payante', () => {
@@ -26,9 +49,20 @@ describe('choix d\'une formule payante', () => {
   it('refuse la formule déjà en cours, un paiement en retard et un état inconnu', () => {
     assert.match((checkoutStep({ status: 'active', planId: 'pro' }, 'pro') as { error: string }).error, /déjà la formule Pro/)
     for (const status of ['past_due', 'unpaid', 'paused']) {
-      assert.match((checkoutStep({ status, planId: 'essentiel' }, 'pro') as { error: string }).error, /Factures et moyen de paiement/)
+      assert.match((checkoutStep({ status, planId: 'essentiel' }, 'pro') as { error: string }).error, /page « Facturation »/)
     }
     assert.ok('error' in checkoutStep({ status: 'bizarre', planId: 'pro' }, 'pro'))
+  })
+})
+
+describe('reprise d\'un abonnement résilié par un changement de formule', () => {
+  it('est réservée au propriétaire, qui l\'a résilié', () => {
+    assert.equal(resumeDenial(true, 'owner'), null)
+    assert.match(resumeDenial(true, 'admin') ?? '', /propriétaire/)
+    assert.match(resumeDenial(true, 'member') ?? '', /propriétaire/)
+  })
+  it('ne bloque pas un administrateur quand rien n\'est résilié', () => {
+    assert.equal(resumeDenial(false, 'admin'), null)
   })
 })
 

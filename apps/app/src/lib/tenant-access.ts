@@ -5,6 +5,7 @@ import { PLATFORM_TENANT_ID } from '@/lib/ao/tenancy'
 import { countActiveJobs } from '@mbc/core/appwrite/jobs'
 import { acceptedTerms } from '@/lib/plan-offers'
 import { loadOffer } from '@/lib/plan-offers-store'
+import { accessClock } from '@/lib/trial-policy'
 import { FULL_ENTITLEMENTS, activeJobsDenial, entitlementsOf, type Entitlements } from '@mbc/core/plans'
 
 // Abonnement et droits d'une organisation, relus côté serveur au moment d'agir (ADR 0034) : par chaque Server Action,
@@ -24,7 +25,7 @@ const PLATFORM_ACCESS: TenantAccess = { subscriptionStatus: 'active', entitlemen
 function tenantAccessOf(tenant: Record<string, unknown>, customTerms: Entitlements | null): TenantAccess {
   return {
     subscriptionStatus: typeof tenant.subscriptionStatus === 'string' ? tenant.subscriptionStatus : null,
-    entitlements: entitlementsOf(tenant, customTerms),
+    entitlements: entitlementsOf(tenant, customTerms, accessClock()),
   }
 }
 

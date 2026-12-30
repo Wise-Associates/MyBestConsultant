@@ -5,9 +5,9 @@
 
 export type RecruiterSectionKey =
   | 'publier' | 'dashboard' | 'funnel' | 'ao' | 'reporting' | 'vivier' | 'alertes' | 'cvtheque' | 'mbcsearch' | 'equipe' | 'interviews'
-  | 'utilisateurs' | 'abonnement' | 'organisation'
+  | 'utilisateurs' | 'abonnement' | 'facturation' | 'organisation'
 
-/** `compte` : rubriques du bas du menu (utilisateurs, abonnement, organisation), hors des groupes du haut. */
+/** `compte` : rubriques du bas du menu (organisation, utilisateurs, abonnement, facturation), hors des groupes du haut. */
 export type RecruiterGroupKey = 'recherche' | 'recrutement' | 'pilotage' | 'compte'
 
 export interface RecruiterSection {
@@ -58,6 +58,8 @@ export const RECRUITER_SECTIONS: RecruiterSection[] = [
   { key: 'organisation', label: 'Organisation', href: '/recruiter/organisation', group: 'compte', also: [] },
   { key: 'utilisateurs', label: 'Utilisateurs', href: '/recruiter/utilisateurs', group: 'compte', also: [] },
   { key: 'abonnement', label: 'Abonnement', href: '/recruiter/abonnement', group: 'compte', also: [] },
+  // Factures, carte et coordonnées de facturation (2026-12-30, ADR 0092).
+  { key: 'facturation', label: 'Facturation', href: '/recruiter/facturation', group: 'compte', also: [] },
 ]
 
 /** Rubriques du bas du menu, dans l'ordre affiché. */

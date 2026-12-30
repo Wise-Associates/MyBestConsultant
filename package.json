@@ -42,6 +42,7 @@
     "schema:pull": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/appwrite-schema.mts pull",
     "schema:check": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/appwrite-schema.mts check",
     "schema:push": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/appwrite-schema.mts push",
+    "stripe:check": "tsx --tsconfig apps/app/tsconfig.json apps/app/scripts/stripe-check.mts",
     "veille:seed": "tsx --tsconfig apps/app/tsconfig.json --network-family-autoselection-attempt-timeout=2000 apps/app/scripts/veille-seed.mts"
   },
   "devDependencies": {
