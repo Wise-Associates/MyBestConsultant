@@ -15,6 +15,7 @@ import { errorForLog } from '@/lib/stripe'
 import { loadTimeline } from '@/lib/stripe-billing'
 import { subscriptionView, type SubscriptionTone } from '@/lib/subscription-view'
 import { canManageTeam, roleOf } from '@/lib/team-roles'
+import { withTrialMonths } from '@/lib/trial-months'
 import { accessClock } from '@/lib/trial-policy'
 import { CustomOfferCard, type CustomOfferView } from './custom-offer-card'
 import { PlanChoice } from './plan-choice'
@@ -71,7 +72,10 @@ export default async function SubscriptionPage() {
   if (!user || user.role !== 'recruiter' || !user.tenantId) redirect('/login')
 
   const { databases } = createAdminClient()
-  const tenant = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId) as unknown as Record<string, unknown>
+  const clock = accessClock()
+  const document = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId)
+  const tenant = document as unknown as Record<string, unknown>
+  const tenantPlan = await withTrialMonths(document, clock)
   const ownerId = typeof tenant.recruiterId === 'string' ? tenant.recruiterId : ''
   // Nom du propriétaire : facultatif, la page s'affiche sans.
   const owner = ownerId
@@ -91,8 +95,7 @@ export default async function SubscriptionPage() {
       offerError = 'Votre offre sur mesure est momentanément illisible : rechargez la page dans quelques instants.'
     }
   }
-  const clock = accessClock()
-  const closure = accessClosure(tenant, clock)
+  const closure = accessClosure(tenantPlan, clock)
   const customOffer = offerView(offer, tenant.plan, closure === null, clock.now)
   // Échéance lue chez Stripe : illisible, la page s'affiche avec un message, sans proposer de résilier ni de changer.
   let timeline: SubscriptionTimeline | null = null
@@ -107,7 +110,7 @@ export default async function SubscriptionPage() {
   }
   // Droits en vigueur, lus comme le serveur les applique (loadTenantAccess) ; offre sur mesure illisible : pas affichés,
   // le message ci-dessus le dit (ils ne seraient pas ceux de l'offre).
-  const rights = tenant.plan === 'custom' && offerError ? null : entitlementsOf(tenant, tenant.plan === 'custom' ? acceptedTerms(offer) : null, clock)
+  const rights = tenant.plan === 'custom' && offerError ? null : entitlementsOf(tenantPlan, tenant.plan === 'custom' ? acceptedTerms(offer) : null, clock)
   const role = roleOf(user.userId, tenant)
   const currentPlan = typeof tenant.plan === 'string' && tenant.plan ? tenant.plan : null
   // Changement de formule refusé d'avance (le serveur le revérifie) : organisation suspendue par l'admin, ou contrat sur
@@ -119,7 +122,7 @@ export default async function SubscriptionPage() {
       : timelineError || resumeDenial(!!timeline?.endsAt, role)
 
   const view = subscriptionView(tenant)
-  const trialEnd = isOnTrial(tenant) ? trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince) : null
+  const trialEnd = isOnTrial(tenant) ? trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince, tenantPlan.trialMonths) : null
   const status = !isOnTrial(tenant) ? { label: view.statusLabel, tone: view.tone }
     : closure ? { label: 'Essai terminé', tone: 'error' as const } : { label: 'Essai gratuit', tone: 'ok' as const }
   const startedAt = typeof tenant.subscriptionStartedAt === 'string' && tenant.subscriptionStartedAt ? formatDateFr(tenant.subscriptionStartedAt) : null

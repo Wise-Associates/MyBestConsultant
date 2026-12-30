@@ -6019,6 +6019,15 @@
                     "required": false,
                     "array": false,
                     "default": null
+                },
+                {
+                    "key": "trialMonths",
+                    "type": "integer",
+                    "required": false,
+                    "array": false,
+                    "min": 1,
+                    "max": 60,
+                    "default": null
                 }
             ],
             "indexes": []

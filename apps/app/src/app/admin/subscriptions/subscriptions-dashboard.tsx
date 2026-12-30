@@ -10,7 +10,8 @@ import {
   type AdminOffer, type Subscriber, type SubStatus, type BillingPeriod,
 } from './actions'
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
-import { PLAN_PRICE_CENTS, planLabel } from '@mbc/core/plans'
+import { PLAN_PRICE_CENTS, TRIAL_MONTHS, isOnTrial, planLabel, trialEndsAt } from '@mbc/core/plans'
+import { TRIAL_MONTHS_MAX, parseTrialMonths } from '@mbc/core/organisation-settings'
 import { formatDateFr } from '@mbc/core/format-date'
 import { CustomOfferModal } from './custom-offer-modal'
 import { InvoicesModal } from './invoices-modal'
@@ -34,15 +35,38 @@ const STATUS_CFG: Record<SubStatus, { label: string; color: string }> = {
   refunded: { label: 'Remboursé', color: '#a78bfa' },
 }
 
+/** Fin de l'essai d'une organisation ; null : pas à l'essai, ou fin d'essai pas encore appliquée. */
+function trialEndOf(s: Pick<Subscriber, 'plan' | 'status' | 'createdAt' | 'trialMonths'>, enforcedSince: string | null): Date | null {
+  return isOnTrial({ plan: s.plan, subscriptionStatus: s.status }) ? trialEndsAt(s.createdAt, enforcedSince ? new Date(enforcedSince) : null, s.trialMonths) : null
+}
+
+/** Ce que donnera la durée d'essai saisie : la date calculée, et si l'accès se ferme tout de suite. */
+function trialHint(sub: Subscriber, months: number | null | 'invalid', enforcedSince: string | null): { text: string; warn: boolean } {
+  if (months === 'invalid') return { text: `Un nombre entier de mois, de 1 à ${TRIAL_MONTHS_MAX}, ou vide pour ${TRIAL_MONTHS} mois.`, warn: true }
+  const created = `Organisation créée le ${formatDateFr(sub.createdAt)}.`
+  const end = trialEndsAt(sub.createdAt, enforcedSince ? new Date(enforcedSince) : null, months)
+  if (!end) return { text: `${created} Aucun essai ne se termine pour l'instant : TRIAL_END_ENFORCED_SINCE est vide ou invalide sur le serveur.`, warn: true }
+  return end <= new Date()
+    ? { text: `${created} Essai terminé le ${formatDateFr(end.toISOString())} : ses fonctions payantes sont fermées avec cette durée.`, warn: true }
+    : { text: `${created} Fin de l'essai : ${formatDateFr(end.toISOString())}.`, warn: false }
+}
 
 // ── Edit modal ──────────────────────────────────────────────────────
-function EditModal({ sub, onClose, onSaved }: { sub: Subscriber; onClose: () => void; onSaved: (s: Subscriber) => void }) {
+function EditModal({ sub, trialSettingEnabled, trialEnforcedSince, onClose, onSaved }: {
+  sub: Subscriber; trialSettingEnabled: boolean; trialEnforcedSince: string | null; onClose: () => void; onSaved: (s: Subscriber) => void
+}) {
   const [plan, setPlan] = useState<string>(sub.plan ?? '')
   const [status, setStatus] = useState<SubStatus | ''>(sub.status ?? '')
   const [period, setPeriod] = useState<BillingPeriod>(sub.period ?? 'monthly')
   const [amount, setAmount] = useState<string>(sub.amount != null ? String(sub.amount) : '')
+  const [trialText, setTrialText] = useState(sub.trialMonths !== null ? String(sub.trialMonths) : '')
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
+
+  // La durée ne compte que pour une organisation à l'essai (formule et statut choisis dans cette fenêtre).
+  const onTrial = trialSettingEnabled && isOnTrial({ plan: plan || null, subscriptionStatus: status || null })
+  const typedMonths = parseTrialMonths(trialText)
+  const hint = trialHint(sub, typedMonths, trialEnforcedSince)
 
   function applyPlanDefaults(p: string) {
     setPlan(p)
@@ -56,6 +80,8 @@ function EditModal({ sub, onClose, onSaved }: { sub: Subscriber; onClose: () => 
   }
 
   function save() {
+    if (onTrial && typedMonths === 'invalid') { setError(`Durée de l'essai invalide : ${hint.text}`); return }
+    const trialMonths = onTrial && typedMonths !== 'invalid' ? typedMonths : sub.trialMonths
     setError('')
     startTransition(async () => {
       const res = await updateSubscription(sub.tenantId, {
@@ -63,9 +89,10 @@ function EditModal({ sub, onClose, onSaved }: { sub: Subscriber; onClose: () => 
         status: status || null,
         period: plan ? period : null,
         amount: amount ? Number(amount) : null,
+        ...(onTrial ? { trialMonths } : {}),
       })
       if (res.error) { setError(res.error); return }
-      onSaved({ ...sub, plan: plan || null, status: status || null, period: plan ? period : null, amount: amount ? Number(amount) : null })
+      onSaved({ ...sub, plan: plan || null, status: status || null, period: plan ? period : null, amount: amount ? Number(amount) : null, trialMonths })
     })
   }
 
@@ -121,6 +148,15 @@ function EditModal({ sub, onClose, onSaved }: { sub: Subscriber; onClose: () => 
             <input type="number" value={amount} onChange={e => setAmount(e.target.value)} style={inputStyle} />
           </div>
 
+          {onTrial && (
+            <div>
+              <label htmlFor="trial-months" style={{ ...fieldLabel, display: 'block' }}>Durée de l&apos;essai (mois)</label>
+              <input id="trial-months" type="number" min={1} max={TRIAL_MONTHS_MAX} step={1} value={trialText} placeholder={`${TRIAL_MONTHS} (par défaut)`}
+                onChange={e => { setTrialText(e.target.value); setError('') }} aria-describedby="trial-months-hint" style={inputStyle} />
+              <p id="trial-months-hint" style={{ fontSize: 12, lineHeight: 1.5, margin: '6px 0 0', color: hint.warn ? '#fbbf24' : 'rgba(255,255,255,0.6)' }}>{hint.text}</p>
+            </div>
+          )}
+
           {error && (
             <div style={{ display: 'flex', gap: 8, padding: '10px 14px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
               <AlertCircle size={15} color="#f87171" />
@@ -146,7 +182,9 @@ function EditModal({ sub, onClose, onSaved }: { sub: Subscriber; onClose: () => 
 }
 
 // ── Main dashboard ─────────────────────────────────────────────────
-export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, loadError }: { initialSubscribers: Subscriber[]; offersEnabled: boolean; loadError?: string }) {
+export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, trialSettingEnabled, trialEnforcedSince, loadError }: {
+  initialSubscribers: Subscriber[]; offersEnabled: boolean; trialSettingEnabled: boolean; trialEnforcedSince: string | null; loadError?: string
+}) {
   const [subs, setSubs] = useState(initialSubscribers)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<SubStatus | 'all'>('all')
@@ -293,6 +331,7 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
               ) : filtered.map(s => {
                 const statusCfg = s.status ? STATUS_CFG[s.status] : null
                 const isPending = pendingIds.has(s.tenantId)
+                const trialEnd = trialEndOf(s, trialEnforcedSince)
                 return (
                   <tr key={s.tenantId} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <td className="px-6 py-4">
@@ -318,8 +357,10 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
                           {statusCfg.label}
                         </span>
                       ) : <span style={{ color: 'rgba(255,255,255,0.2)' }}>—</span>}
-                      {s.trialEndsAt && (
-                        <p className="text-xs mt-1 whitespace-nowrap" style={{ color: 'rgba(255,255,255,0.45)' }}>Fin de l&apos;essai : {formatDateFr(s.trialEndsAt)}</p>
+                      {trialEnd && (
+                        <p className="text-xs mt-1 whitespace-nowrap" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                          Fin de l&apos;essai : {formatDateFr(trialEnd.toISOString())}{s.trialMonths !== null && ` (${s.trialMonths} mois)`}
+                        </p>
                       )}
                     </td>
                     <td className="px-4 py-4" style={{ color: 'rgba(255,255,255,0.6)' }}>
@@ -364,6 +405,8 @@ export function SubscriptionsDashboard({ initialSubscribers, offersEnabled, load
       {editing && (
         <EditModal
           sub={editing}
+          trialSettingEnabled={trialSettingEnabled}
+          trialEnforcedSince={trialEnforcedSince}
           onClose={() => setEditing(null)}
           onSaved={updated => {
             setSubs(prev => prev.map(s => s.tenantId === updated.tenantId ? updated : s))

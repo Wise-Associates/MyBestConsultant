@@ -36,6 +36,11 @@ Mise en œuvre :
 - **`TRIAL_END_ENFORCED_SINCE`** date le début de l'application. Vide, aucun essai ne se termine : le code peut être déployé avant
   que l'équipe ait prévenu les organisations. Écarté : une date écrite dans le code, qu'un report de la mise en production
   aurait rendue fausse.
+- **Durée de l'essai réglable par organisation** (demande du 2026-12-30) : nombre de mois dans `/admin/subscriptions`,
+  « Modifier l'abonnement » ; vide, 6 mois. Enregistré dans `tenant_details.trialMonths` (`tenants` est pleine), noté au journal de
+  l'admin. Les 30 jours après la mise en production restent un minimum : prolonger une ancienne organisation ne la ferme pas
+  plus tôt. Écarté : une durée commune à toutes, qui aurait raccourci l'essai d'organisations inscrites avec la promesse de
+  6 mois et obligé la page publique à suivre le réglage.
 - **Rien de Stripe n'est copié en base.** `tenants` est à 16 attributs sur 16, et une copie des factures ou de l'adresse se
   désynchroniserait. En contrepartie, les pages Abonnement et Facturation dépendent de Stripe et le disent quand il ne répond pas.
 - **TVA par un taux fixe « compris »** posé sur chaque abonnement. Écarté : Stripe Tax, payant et utile pour plusieurs pays.
@@ -54,11 +59,12 @@ Mise en œuvre :
 
 ## Conséquences
 
-- Aucun `schema:push`. Une variable : `TRIAL_END_ENFORCED_SINCE`.
+- Un `schema:push` : l'attribut facultatif `tenant_details.trialMonths`. Sans lui tout fonctionne, sauf l'enregistrement d'une
+  durée d'essai. Une variable : `TRIAL_END_ENFORCED_SINCE`.
 - Un abonnement ouvert avant cette version n'a pas de TVA indiquée tant que sa formule ne change pas ;
   `npm run stripe:check` les compte.
-- « Offrir un mois » dans l'admin reste une note : cela ne prolonge pas l'essai. Pour garder ouverte une organisation, lui donner
-  une formule au statut « Actif » dans `/admin/subscriptions`.
+- « Offrir un mois » dans l'admin reste une note : cela ne prolonge pas l'essai. Pour garder ouverte une organisation, allonger la
+  durée de son essai ou lui donner une formule au statut « Actif » dans `/admin/subscriptions`.
 - Import et comparaison de CV dans les viviers, et comparaison d'une offre à la base de candidats, ne sont pas fermés : ils
   n'étaient pas dans la liste décidée.
 - Un changement pour une formule standard plus chère ouvre ses droits tout de suite ; la différence est sur la facture suivante.

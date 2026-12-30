@@ -718,10 +718,12 @@ commit (`git -C /opt/mybestconsultant/repo show <commit>:deploy/mbc-deploy.sh`, 
 
 ## 12. Mise en ligne du paiement et de la facturation (ADR 0092)
 
-Par un humain, dans cet ordre. Aucune structure Appwrite à pousser.
+Par un humain, dans cet ordre.
 
 ### Avant
 
+0. **Structure Appwrite** : `npm run schema:check -- prod`, sauvegarde de la base, puis `npm run schema:push -- prod` (attribut
+   facultatif `tenant_details.trialMonths`, durée de l'essai par organisation). Oublié, seul l'enregistrement d'une durée échoue.
 1. **Compte Stripe, mode réel** : activation terminée (encaissements autorisés) ; Paramètres → Facturation → Factures : nom, adresse,
    n° de TVA de l'entreprise et pied de page des factures (forme juridique, capital, RCS, pénalités de retard et indemnité
    de 40 €) ; e-mails aux clients : factures et échecs de paiement activés.
@@ -736,6 +738,7 @@ Par un humain, dans cet ordre. Aucune structure Appwrite à pousser.
    `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` dans les variables de l'environnement GitHub `production` (écrite dans l'image au build).
 4. **Fin de l'essai** : `TRIAL_END_ENFORCED_SINCE=<jour de la mise en production, AAAA-MM-JJ>` dans `app.env`. Les premières
    fermetures ont lieu 30 jours après. Prévenir les organisations avant ; laisser vide pour ne pas encore l'appliquer.
+   Un essai plus long ou plus court pour une organisation : `/admin/subscriptions`, « Modifier l'abonnement ».
 5. **Vérifier** depuis un poste qui a le fichier de production : `npm run stripe:check -- <fichier>`. Aucune ligne « ✗ ».
 6. Mentions légales et conditions générales de vente publiées sur le site.
 

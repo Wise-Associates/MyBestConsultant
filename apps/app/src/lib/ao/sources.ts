@@ -5,7 +5,9 @@ import { COLLECTIONS, DB_ID } from '@mbc/core/appwrite/config'
 import { batchByLength } from './repo'
 import { acceptedTerms, type PlanOffer } from '@/lib/plan-offers'
 import { loadOffers } from '@/lib/plan-offers-store'
-import { entitlementsOf } from '@mbc/core/plans'
+import { entitlementsOf, isOnTrial } from '@mbc/core/plans'
+import { listOrganisationSettings } from '@mbc/core/appwrite/tenant-details'
+import type { OrganisationSettings } from '@mbc/core/organisation-settings'
 import { accessClock } from '@/lib/trial-policy'
 import { aoRefusal, PLATFORM_NAME, PLATFORM_TENANT_ID } from './tenancy'
 
@@ -145,6 +147,16 @@ export interface AoOrganization {
 export async function loadOrganizations(tenantIds: string[]): Promise<Map<string, AoOrganization>> {
   const { databases } = createAdminClient()
   const orgs = new Map<string, AoOrganization>()
+  const clock = accessClock()
+  // Durées d'essai choisies par l'admin (ADR 0092) : illisibles, les organisations à l'essai sont tenues pour non abonnées
+  // pendant ce passage, comme les offres sur mesure plus bas ; les autres sont lues normalement.
+  let settings: Map<string, OrganisationSettings> | null = new Map()
+  if (clock.trialEnforcedSince) {
+    settings = await listOrganisationSettings().catch(err => {
+      console.error('AO: durées d\'essai illisibles, boîtes des organisations à l\'essai non lues', err instanceof Error ? err.message : String(err))
+      return null
+    })
+  }
   if (tenantIds.includes(PLATFORM_TENANT_ID)) orgs.set(PLATFORM_TENANT_ID, { tenantId: PLATFORM_TENANT_ID, name: PLATFORM_NAME, entitled: true })
   for (const batch of batchByLength([...new Set(tenantIds.filter(id => id && id !== PLATFORM_TENANT_ID))])) {
     const res = await databases.listDocuments(DB_ID, COLLECTIONS.TENANTS, [Query.equal('$id', batch), Query.limit(batch.length)])
@@ -159,10 +171,9 @@ export async function loadOrganizations(tenantIds: string[]): Promise<Map<string
       console.error('AO: offres sur mesure illisibles, boîtes des organisations « custom » non lues', err instanceof Error ? err.message : String(err))
       offers = null
     }
-    const clock = accessClock()
     for (const doc of res.documents) {
-      const unreadable = doc.plan === 'custom' && offers === null
-      const entitlements = entitlementsOf(doc, acceptedTerms(offers?.get(doc.$id) ?? null), clock)
+      const unreadable = (doc.plan === 'custom' && offers === null) || (settings === null && isOnTrial(doc))
+      const entitlements = entitlementsOf({ ...doc, trialMonths: settings?.get(doc.$id)?.trialMonths ?? null }, acceptedTerms(offers?.get(doc.$id) ?? null), clock)
       orgs.set(doc.$id, { tenantId: doc.$id, name: str(doc.name), entitled: !unreadable && aoRefusal(doc.$id, str(doc.subscriptionStatus), entitlements) === null })
     }
   }

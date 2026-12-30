@@ -164,7 +164,7 @@ const PAYING = new Set(['active', 'trialing'])
 /** États posés par l'équipe (/admin/subscriptions, fiche de l'organisation) : elle seule les lève. */
 const HELD = new Set(['suspended', 'refunded'])
 
-/** Durée de l'essai gratuit annoncée par la page des formules. */
+/** Durée de l'essai gratuit annoncée par la page des formules ; l'admin peut en choisir une autre pour une organisation. */
 export const TRIAL_MONTHS = 6
 /** Délai laissé, à partir de la mise en production de la fin d'essai, aux organisations déjà au-delà des 6 mois. */
 export const TRIAL_GRACE_DAYS = 30
@@ -181,23 +181,30 @@ function addMonths(date: Date, months: number): Date {
 }
 
 /**
- * Fin de l'essai gratuit : 6 mois après la création de l'organisation, jamais avant 30 jours après la mise en production
- * de cette règle. null tant qu'elle n'est pas appliquée. Date de création illisible : ce délai de 30 jours seulement.
+ * Fin de l'essai gratuit : `trialMonths` mois (null : 6) après la création de l'organisation, jamais avant 30 jours après la
+ * mise en production de cette règle, même pour une durée choisie par l'admin : prolonger une ancienne organisation ne la
+ * ferme donc pas plus tôt. null tant que la règle n'est pas appliquée. Date de création illisible : ces 30 jours seulement.
  */
-export function trialEndsAt(createdAt: unknown, enforcedSince: Date | null): Date | null {
+export function trialEndsAt(createdAt: unknown, enforcedSince: Date | null, trialMonths: number | null): Date | null {
   if (!enforcedSince) return null
   const grace = new Date(enforcedSince.getTime() + TRIAL_GRACE_DAYS * 86_400_000)
   const created = typeof createdAt === 'string' ? new Date(createdAt) : null
   if (!created || Number.isNaN(created.getTime())) return grace
-  const end = addMonths(created, TRIAL_MONTHS)
+  const end = addMonths(created, trialMonths ?? TRIAL_MONTHS)
   return end > grace ? end : grace
 }
 
-/** Organisation telle que les droits la lisent (document `tenants`). */
-export interface TenantPlan { plan?: unknown; subscriptionStatus?: unknown; $createdAt?: unknown }
+/** Organisation telle que les droits la lisent (document `tenants`, durée de son essai dans `tenant_details`). */
+export interface TenantPlan {
+  plan?: unknown
+  subscriptionStatus?: unknown
+  $createdAt?: unknown
+  /** Durée de l'essai choisie par l'admin, null sinon. Obligatoire : un appelant qui l'oublierait fermerait un essai prolongé. */
+  trialMonths: number | null
+}
 
 /** L'organisation est à l'essai : formule gratuite (ou inconnue) en cours, ou jamais abonnée. */
-export function isOnTrial(tenant: TenantPlan): boolean {
+export function isOnTrial(tenant: Omit<TenantPlan, 'trialMonths'>): boolean {
   const status = tenant.subscriptionStatus
   if (!status) return true
   return PAYING.has(String(status)) && planEntitlements(tenant.plan) === UNPAID_ENTITLEMENTS
@@ -206,7 +213,7 @@ export function isOnTrial(tenant: TenantPlan): boolean {
 /** Pourquoi les fonctions payantes de l'organisation sont fermées ; null si elles sont ouvertes. */
 export function accessClosure(tenant: TenantPlan, clock: AccessClock): Closure | null {
   if (isOnTrial(tenant)) {
-    const end = trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince)
+    const end = trialEndsAt(tenant.$createdAt, clock.trialEnforcedSince, tenant.trialMonths)
     return end && clock.now >= end ? 'trial_ended' : null
   }
   const status = String(tenant.subscriptionStatus)

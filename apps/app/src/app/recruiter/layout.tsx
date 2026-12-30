@@ -18,6 +18,7 @@ import { RecruiterTrailRecorder } from '@/components/recruiter/back-link'
 import { AccessNoticeBanner } from '@/components/recruiter/access-notice-banner'
 import { accessNotice, type AccessNotice } from '@/lib/access-notice'
 import { roleOf } from '@/lib/team-roles'
+import { withTrialMonths } from '@/lib/trial-months'
 import { accessClock } from '@/lib/trial-policy'
 
 // « Modèle CV » s'ouvre depuis le menu de l'organisation sur n'importe quelle page de l'espace (2026-12-10) : son dépôt
@@ -39,7 +40,8 @@ export default async function RecruiterLayout({ children }: { children: React.Re
       const { databases } = createAdminClient()
       const tenant = await databases.getDocument(DB_ID, COLLECTIONS.TENANTS, user.tenantId)
       company = (tenant.name as string) ?? ''
-      notice = accessNotice(tenant, roleOf(user.userId, tenant as unknown as Record<string, unknown>), accessClock())
+      const clock = accessClock()
+      notice = accessNotice(await withTrialMonths(tenant, clock), roleOf(user.userId, tenant as unknown as Record<string, unknown>), clock)
     } catch (err) {
       // Nom d'entreprise vide (les modèles s'adaptent) et pas de bandeau : chaque action revérifie les droits elle-même.
       console.error('[espace recruteur] organisation illisible', user.tenantId, err instanceof Error ? err.message : String(err))

@@ -2,14 +2,14 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   FEATURES, FULL_ENTITLEMENTS, PAID_PLAN_ENTITLEMENTS, UNPAID_ENTITLEMENTS, accessClosure, activeJobsDenial, entitlementsOf as entitlementsAt, featureDenial,
-  lowerOf, planEntitlements, planLabel, trialEndsAt, usersDenial, type AccessClock, type Entitlements,
+  lowerOf, planEntitlements, planLabel, trialEndsAt, usersDenial, type AccessClock, type Entitlements, type TenantPlan,
 } from './plans'
 
 const custom = (patch: Partial<Entitlements>): Entitlements => ({ ...FULL_ENTITLEMENTS, ...patch })
 
 /** Fin de l'essai pas encore appliquée (variable absente) : droits d'une formule sans tenir compte de sa date. */
 const NOT_ENFORCED: AccessClock = { now: new Date('2027-01-10T10:00:00.000Z'), trialEnforcedSince: null }
-const entitlementsOf = (tenant: Parameters<typeof entitlementsAt>[0], terms?: Entitlements | null) => entitlementsAt(tenant, terms, NOT_ENFORCED)
+const entitlementsOf = (tenant: Omit<TenantPlan, 'trialMonths'>, terms?: Entitlements | null) => entitlementsAt({ ...tenant, trialMonths: null }, terms, NOT_ENFORCED)
 
 describe('formules et droits des organisations', () => {
   it('donne à Essentiel et Pro les droits promis par la page des formules', () => {
@@ -119,24 +119,39 @@ describe('formules et droits des organisations', () => {
 describe('fin de l\'essai gratuit (décision du 2026-12-30)', () => {
   const since = new Date('2027-01-15T00:00:00.000Z')
   const at = (iso: string): AccessClock => ({ now: new Date(iso), trialEnforcedSince: since })
-  const trial = (createdAt: string) => ({ plan: 'free', subscriptionStatus: 'active', $createdAt: createdAt })
+  const trial = (createdAt: string, trialMonths: number | null = null) => ({ plan: 'free', subscriptionStatus: 'active', $createdAt: createdAt, trialMonths })
 
   it('dure 6 mois à partir de l\'inscription, dernier jour du mois compris', () => {
-    assert.equal(trialEndsAt('2027-03-10T08:00:00.000Z', since)?.toISOString(), '2027-09-10T08:00:00.000Z')
-    assert.equal(trialEndsAt('2027-08-31T08:00:00.000Z', since)?.toISOString(), '2028-02-29T08:00:00.000Z')
+    assert.equal(trialEndsAt('2027-03-10T08:00:00.000Z', since, null)?.toISOString(), '2027-09-10T08:00:00.000Z')
+    assert.equal(trialEndsAt('2027-08-31T08:00:00.000Z', since, null)?.toISOString(), '2028-02-29T08:00:00.000Z')
   })
 
   it('laisse 30 jours après la mise en production aux organisations déjà au-delà de 6 mois', () => {
-    assert.equal(trialEndsAt('2026-01-01T00:00:00.000Z', since)?.toISOString(), '2027-02-14T00:00:00.000Z')
+    assert.equal(trialEndsAt('2026-01-01T00:00:00.000Z', since, null)?.toISOString(), '2027-02-14T00:00:00.000Z')
     // Date de création illisible : jamais fermée avant ce délai.
-    assert.equal(trialEndsAt(undefined, since)?.toISOString(), '2027-02-14T00:00:00.000Z')
+    assert.equal(trialEndsAt(undefined, since, null)?.toISOString(), '2027-02-14T00:00:00.000Z')
     assert.equal(accessClosure(trial('2026-01-01T00:00:00.000Z'), at('2027-02-13T23:59:59.000Z')), null)
     assert.equal(accessClosure(trial('2026-01-01T00:00:00.000Z'), at('2027-02-14T00:00:00.000Z')), 'trial_ended')
   })
 
   it('n\'est pas appliquée sans date de mise en production', () => {
-    assert.equal(trialEndsAt('2020-01-01T00:00:00.000Z', null), null)
+    assert.equal(trialEndsAt('2020-01-01T00:00:00.000Z', null, 1), null)
     assert.equal(accessClosure(trial('2020-01-01T00:00:00.000Z'), NOT_ENFORCED), null)
+  })
+
+  it('suit la durée choisie par l\'admin, plus courte ou plus longue', () => {
+    const created = '2027-03-10T08:00:00.000Z'
+    assert.equal(trialEndsAt(created, since, 1)?.toISOString(), '2027-04-10T08:00:00.000Z')
+    assert.equal(trialEndsAt(created, since, 12)?.toISOString(), '2028-03-10T08:00:00.000Z')
+    const clock = at('2027-10-01T00:00:00.000Z')
+    assert.equal(accessClosure(trial(created), clock), 'trial_ended')
+    assert.equal(accessClosure(trial(created, 12), clock), null)
+    assert.equal(entitlementsAt(trial(created, 1), null, at('2027-04-11T00:00:00.000Z')).closure, 'trial_ended')
+  })
+
+  it('garde les 30 jours après la mise en production, même pour une durée choisie par l\'admin', () => {
+    // Prolongée à 8 mois, une organisation de 12 mois ne se ferme pas plus tôt que sans réglage.
+    for (const months of [null, 1, 8]) assert.equal(trialEndsAt('2026-01-01T00:00:00.000Z', since, months)?.toISOString(), '2027-02-14T00:00:00.000Z', String(months))
   })
 
   it('ferme les fonctions payantes de l\'essai terminé, et dit quoi faire', () => {
@@ -150,7 +165,7 @@ describe('fin de l\'essai gratuit (décision du 2026-12-30)', () => {
   it('ne ferme jamais une formule payée en cours, même ancienne', () => {
     for (const plan of ['essentiel', 'pro', 'custom', 'gold', 'max']) {
       for (const subscriptionStatus of ['active', 'trialing']) {
-        const tenant = { plan, subscriptionStatus, $createdAt: '2020-01-01T00:00:00.000Z' }
+        const tenant = { plan, subscriptionStatus, $createdAt: '2020-01-01T00:00:00.000Z', trialMonths: 1 }
         assert.equal(accessClosure(tenant, at('2030-01-01T00:00:00.000Z')), null, plan)
       }
     }
@@ -158,15 +173,15 @@ describe('fin de l\'essai gratuit (décision du 2026-12-30)', () => {
 
   it('distingue l\'abonnement impayé, la suspension par l\'équipe et l\'essai terminé', () => {
     const clock = at('2030-01-01T00:00:00.000Z')
-    const of = (subscriptionStatus: string | null, plan = 'pro') => accessClosure({ plan, subscriptionStatus, $createdAt: '2026-01-01T00:00:00.000Z' }, clock)
+    const of = (subscriptionStatus: string | null, plan = 'pro') => accessClosure({ plan, subscriptionStatus, $createdAt: '2026-01-01T00:00:00.000Z', trialMonths: null }, clock)
     assert.equal(of('past_due'), 'unpaid')
     assert.equal(of('cancelled'), 'unpaid')
     assert.equal(of('suspended'), 'suspended')
     assert.equal(of('refunded'), 'suspended')
     // Jamais abonnée (organisation créée sans statut) : suit l'essai.
     assert.equal(of(null, 'free'), 'trial_ended')
-    assert.match(featureDenial(entitlementsAt({ plan: 'pro', subscriptionStatus: 'past_due' }, null, clock), 'aiInterviews') ?? '', /plus en cours.*Abonnement/)
-    assert.match(featureDenial(entitlementsAt({ plan: 'pro', subscriptionStatus: 'suspended' }, null, clock), 'aiInterviews') ?? '', /suspendu.*contactez-nous/)
+    assert.match(featureDenial(entitlementsAt({ plan: 'pro', subscriptionStatus: 'past_due', trialMonths: null }, null, clock), 'aiInterviews') ?? '', /plus en cours.*Abonnement/)
+    assert.match(featureDenial(entitlementsAt({ plan: 'pro', subscriptionStatus: 'suspended', trialMonths: null }, null, clock), 'aiInterviews') ?? '', /suspendu.*contactez-nous/)
   })
 })
 
