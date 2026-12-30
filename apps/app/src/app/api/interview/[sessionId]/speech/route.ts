@@ -60,7 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
         'Content-Type': 'audio/mpeg',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
-        // Service qui a lu la phrase (outils du navigateur) : vérifier que la voix de Google est bien utilisée.
+        // Service qui a lu la phrase (outils du navigateur) : vérifier que la voix attendue est bien utilisée.
         'X-Voice-Provider': voice.provider,
       },
     })

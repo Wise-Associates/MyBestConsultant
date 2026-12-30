@@ -981,7 +981,7 @@ export function VoiceInterviewRoom({ sessionId, candidateName, jobTitle, organis
               <span>
                 J’accepte que l’entretien soit enregistré ({mediaMode === 'video' ? 'audio et vidéo' : 'audio'}) et transmis au recruteur.
                 Mes réponses orales sont envoyées à notre sous-traitant OpenAI pour être transcrites, et la voix de {avatar.name} est
-                produite par un service de synthèse vocale (Google ou OpenAI). Le fond de caméra est calculé sur mon appareil.
+                produite par un service de synthèse vocale (ElevenLabs, Google ou OpenAI). Le fond de caméra est calculé sur mon appareil.
               </span>
             </label>
 

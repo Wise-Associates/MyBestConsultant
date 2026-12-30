@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isAvatarId, resolveAvatar, avatarSampleLine } from '@/lib/interview-avatars'
 import { aiInterviewRecruiter } from '@/lib/interview-access'
 import { takeRecruiterSpeechSlot } from '@/lib/interview-room-access'
-import { synthesizeInterviewVoice } from '@/lib/interview-voice'
+import { synthesizeInterviewVoice, type VoiceProvider } from '@/lib/interview-voice'
 import { TtlCache } from '@/lib/ttl-cache'
 
 // « Écouter » du choix de l'avatar d'un entretien IA (ADR 0075) : la phrase d'exemple de l'avatar, lue par sa voix. Le
@@ -11,7 +11,7 @@ import { TtlCache } from '@/lib/ttl-cache'
 // l'organisation ; la phrase étant toujours la même, son MP3 est gardé 6 h par avatar et réécouté sans quota.
 
 const SAMPLE_CACHE_MS = 6 * 3600_000
-const samples = new TtlCache<Buffer>(SAMPLE_CACHE_MS, 20)
+const samples = new TtlCache<{ audio: Buffer; provider: VoiceProvider }>(SAMPLE_CACHE_MS, 20)
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ avatarId: string }> }) {
   const site = req.headers.get('sec-fetch-site')
@@ -27,8 +27,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ avat
   const avatar = resolveAvatar(avatarId)
 
   try {
-    let audio = samples.get(avatar.id, Date.now())
-    if (!audio) {
+    let sample = samples.get(avatar.id, Date.now())
+    if (!sample) {
       if (!(await takeRecruiterSpeechSlot(me.tenantId))) {
         return NextResponse.json({ error: 'Limite du jour des voix atteinte pour votre organisation : réessayez demain.' }, { status: 429 })
       }
@@ -37,11 +37,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ avat
         console.error('[entretiens] exemple de voix indisponible', avatar.id, voice.error)
         return NextResponse.json({ error: 'Voix indisponible pour le moment' }, { status: 502 })
       }
-      audio = voice.audio
-      samples.set(avatar.id, audio, Date.now())
+      sample = voice
+      samples.set(avatar.id, sample, Date.now())
     }
-    return new NextResponse(new Uint8Array(audio), {
-      headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' },
+    return new NextResponse(new Uint8Array(sample.audio), {
+      headers: {
+        'Content-Type': 'audio/mpeg',
+        // Pas gardé par le navigateur : une voix changée dans les réglages s'entend dès le redémarrage de l'application.
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        // Service qui a lu la phrase, comme la route de l'entretien : vérifier que la voix attendue est bien utilisée.
+        'X-Voice-Provider': sample.provider,
+      },
     })
   } catch (err) {
     console.error('[entretiens] exemple de voix en échec', avatar.id, err instanceof Error ? err.message : String(err))

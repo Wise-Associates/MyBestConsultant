@@ -1,7 +1,8 @@
 // Avatars de l'entretien vocal (/interview/<id>/v2, ADR 0075) : le recruteur choisit à la création de l'entretien qui
 // pose les questions. Chaque avatar a son portrait et sa voix Google (gamme Chirp 3 HD, la plus naturelle) ; Alex,
 // l'avatar d'origine, garde sa photo et la voix réglée par GOOGLE_TTS_VOICE. Liste fermée : le nom de la voix vient
-// toujours d'ici, jamais d'une demande. Règles pures, testées dans interview-avatars.test.ts.
+// toujours d'ici, jamais d'une demande. Voix ElevenLabs, essayée avant celle de Google : une par avatar, dans
+// ELEVENLABS_VOICES (elevenlabs-voice.ts, ADR 0094). Règles pures, testées dans interview-avatars.test.ts.
 
 import { DEFAULT_GOOGLE_VOICE } from '@/lib/interview-voice-rules'
 
