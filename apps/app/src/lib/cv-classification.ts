@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { maskContacts } from './contact-mask'
 import { JOB_FAMILIES, type JobFamily } from '@mbc/core/job-families'
+import { SECTORS, type Sector } from './cv-sectors'
 
 // Classification d'un CV (ADR 0044, phase 1) : champs normalisés tirés une fois par version de CV, pour le préfiltre
 // avant l'IA (phase 2, index de recherche) et les statistiques (phase 3). Listes fermées pour la famille de métiers, les
@@ -20,13 +21,8 @@ export const CLASSIFICATION_VERSION = 3
 // Liste des familles dans job-families.ts, lue aussi dans le navigateur (filtre « Métier » de la CV Thèque).
 export { JOB_FAMILIES, type JobFamily }
 
-export const SECTORS = {
-  banque: 'Banque', assurance: 'Assurance', marches_financiers: 'Marchés financiers', energie: 'Énergie',
-  industrie: 'Industrie', telecom: 'Télécoms', sante_pharma: 'Santé, pharmacie', secteur_public: 'Secteur public',
-  distribution: 'Distribution, retail', transport_logistique: 'Transport, logistique', medias: 'Médias',
-  conseil_services: 'Conseil, services', immobilier: 'Immobilier', autre: 'Autre',
-} as const
-export type Sector = keyof typeof SECTORS
+// Liste des secteurs dans cv-sectors.ts, lue aussi dans le navigateur (critères de MBC Search).
+export { SECTORS, type Sector }
 
 export const LANGUAGE_LEVELS = ['notions', 'intermediaire', 'courant', 'bilingue', 'natif', 'non_precise'] as const
 export const EDUCATION_LEVELS = ['bac', 'bac+2', 'bac+3', 'bac+5', 'doctorat', 'non_precise'] as const

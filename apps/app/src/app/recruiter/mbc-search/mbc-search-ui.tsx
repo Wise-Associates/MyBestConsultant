@@ -9,6 +9,10 @@ import type { MbcEvaluation } from '@/lib/mbc-search/evaluation'
 
 export const surface = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' } as const
 export const orangeTint = (pct: number) => `color-mix(in srgb, var(--color-brand-orange) ${pct}%, transparent)`
+/** Orange de marque lisible en petit texte sur fond clair (contraste de 4,5 au moins ; l'orange pur : 2,8). */
+export const orangeInk = 'color-mix(in srgb, var(--color-brand-orange) 72%, black)'
+/** Bordure d'un champ ou d'un bouton, plus marquée qu'un filet. */
+export const lineStrong = 'color-mix(in srgb, var(--color-text) 45%, var(--color-surface))'
 
 /** État du profil complet d'une ligne : en cours, révélé, ou introuvable chez Apollo. */
 export type Reveal = { state: 'loading' } | { state: 'done'; profile: MbcRevealed } | { state: 'missing' }
@@ -130,5 +134,37 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
         <span className="absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-all" style={{ left: checked ? 16 : 2 }} />
       </span>
     </label>
+  )
+}
+
+/** Onglets « recherche » et « Sélection (N) » de MBC Search ; `count` null : personnes enregistrées illisibles. */
+export function ViewTabs({ searchLabel, active, count, onSelect }: {
+  searchLabel: string; active: 'search' | 'selection'; count: number | null; onSelect: (tab: 'search' | 'selection') => void
+}) {
+  return (
+    <div role="tablist" aria-label="MBC Search" className="flex gap-6">
+      {([['search', searchLabel], ['selection', `Sélection${count === null ? '' : ` (${count})`}`]] as const).map(([key, label]) => (
+        <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => onSelect(key)}
+          className="relative py-2.5 text-sm whitespace-nowrap" style={{ color: active === key ? 'var(--color-text)' : 'var(--color-text-muted)', fontWeight: active === key ? 600 : 500 }}>
+          {label}
+          {active === key && <span aria-hidden className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full" style={{ background: 'var(--color-brand-orange)' }} />}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Profils complets révélés aujourd'hui, sur la limite de l'organisation ; sur mobile, les nombres seuls. */
+export function RevealGauge({ used, limit }: { used: number; limit: number }) {
+  return (
+    <p className="inline-flex items-center gap-2.5 text-sm whitespace-nowrap" style={{ color: 'var(--color-text-muted)' }}
+      title="Chaque profil complet coûte un crédit Apollo à la plateforme. Le compteur repart à zéro chaque jour (minuit UTC).">
+      <span className="sr-only md:not-sr-only">Profils complets aujourd&apos;hui</span>
+      <span aria-hidden className="hidden md:block w-[4.5rem] h-[5px] rounded-full overflow-hidden" style={{ background: 'var(--color-border)' }}>
+        <span className="block h-full" style={{ width: `${Math.min(100, (used / limit) * 100)}%`, background: 'var(--color-brand-orange)' }} />
+      </span>
+      <strong className="tabular-nums" style={{ color: 'var(--color-text)', fontWeight: 600 }}>{used} / {limit}</strong>
+      <span aria-hidden className="md:hidden -ml-1">profils</span>
+    </p>
   )
 }

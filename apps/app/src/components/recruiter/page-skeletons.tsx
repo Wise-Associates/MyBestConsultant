@@ -1256,3 +1256,52 @@ export function AlertsSkeleton() {
     </SkeletonRegion>
   )
 }
+
+/** Accueil de MBC Search : onglets, salutation, carte du besoin et de ses critères, recherches précédentes. */
+export function MbcSearchSkeleton() {
+  return (
+    <SkeletonRegion className="min-h-[calc(100vh-68px)]" style={{ background: 'var(--color-surface)' }}>
+      <div className={`${PAGE_WIDTH} pt-3 md:pt-5 pb-14`}>
+        <div className="flex items-center justify-between gap-4 h-10">
+          <div className="flex gap-6"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-20" /></div>
+          <Skeleton className="h-4 w-20 md:w-72" />
+        </div>
+        <Skeleton className="h-16 sm:h-8 md:h-10 w-72 sm:w-[28rem] max-w-full mt-3 md:mt-5 mb-4 md:mb-5" />
+        <div className="grid rounded-2xl overflow-hidden min-[77.5rem]:grid-cols-[minmax(0,1fr)_20.5rem] min-[93.75rem]:grid-cols-[minmax(0,1fr)_23.75rem]" style={card}>
+          <div className="@container flex flex-col min-w-0 min-h-64 min-[77.5rem]:min-h-[22.5rem]">
+            <div className="flex-1 px-4 md:px-6 pt-4 md:pt-6 min-h-36"><Skeleton className="h-5 w-80 max-w-full" /></div>
+            <div className="px-4 md:px-6 pb-4 space-y-3">
+              <Skeleton className="h-3.5 w-40" />
+              {['w-96', 'w-80', 'w-80'].map((w, i) => <Skeleton key={i} className={`h-10 md:h-3.5 ${w} max-w-full`} />)}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3.5 px-4 md:px-6 py-3.5" style={{ borderTop: '1px solid var(--color-border)' }}>
+              <Skeleton className="h-10 w-full md:w-72 rounded-lg" />
+              <Skeleton className="h-16 md:h-4 @min-[49.75rem]:@max-[59.5rem]:h-14 w-72 @min-[49.75rem]:@max-[59.5rem]:w-44 max-w-full" />
+              <Skeleton className="h-12 w-full md:w-52 md:ml-auto rounded-lg" />
+            </div>
+          </div>
+          <div className="px-4 md:px-6 pt-4 pb-2 border-t min-[77.5rem]:border-t-0 min-[77.5rem]:border-l" style={{ background: 'var(--color-background)', borderColor: 'var(--color-border)' }}>
+            <div className="min-h-10 mb-1.5 space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-3 w-56" /></div>
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 min-h-14" style={i > 0 ? { borderTop: '1px solid var(--color-border)' } : undefined}>
+                <Skeleton className="h-5 w-5 rounded shrink-0" />
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3.5 w-14 ml-auto" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 mb-3"><Skeleton className="h-5 w-52" /><Skeleton className="h-4 w-72 max-w-full" /></div>
+        <Skeleton className="hidden lg:block h-3.5 w-20 my-3" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 h-28 lg:h-[3.25rem]" style={{ borderTop: '1px solid var(--color-border)' }}>
+            <Skeleton className="h-5 w-5 rounded shrink-0" />
+            <Skeleton className="h-4 w-40 lg:w-64" />
+            <Skeleton className="hidden lg:block h-4 flex-1 max-w-sm" />
+            <Skeleton className="h-9 w-28 rounded-lg ml-auto" />
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
+  )
+}

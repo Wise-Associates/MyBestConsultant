@@ -3,6 +3,7 @@
 - Statut : accepté
 - Date : 2026-11-13
 - Complète : 0018 (MBC Search)
+- Accueil (point 6) remplacé par l'ADR 0093 le 2026-12-30
 
 ## Contexte
 

@@ -17,9 +17,9 @@ import type { MbcSearchEntry } from '@/lib/mbc-search/history'
 import type { DiscussionMessage, DiscussionPerson, MbcDiscussion } from '@/lib/mbc-search/discussion'
 import type { MbcSavedPerson } from '@/lib/mbc-search/saved'
 import { ProfilePanel, type Added } from './mbc-profile-panel'
-import { ErrorNote, surface, type Evaluation, type PhoneControl, type Reveal, type SaveButton } from './mbc-search-ui'
+import { ErrorNote, RevealGauge, ViewTabs, surface, type Evaluation, type PhoneControl, type Reveal, type SaveButton } from './mbc-search-ui'
 import type { MbcPhone } from '@/lib/mbc-search/phone'
-import { MbcSearchHome } from './mbc-search-home'
+import { EMPTY_DRAFT, MbcSearchHome, type HomeDraft } from './mbc-search-home'
 import { AssistantMessage, ProgressSteps, PromptBox, QuestionCard, UserBubble } from './mbc-search-thread'
 import { CriteriaEditor, ResultRow, ResultsBlock } from './mbc-search-results'
 import { CompareDialog } from './mbc-compare-dialog'
@@ -97,6 +97,8 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
 }) {
   const [view, setView] = useState<'home' | 'chat'>('home')
   const [tab, setTab] = useState<Tab>('search')
+  // Besoin en cours d'écriture sur l'accueil : gardé pendant un détour par « Sélection », vidé quand la recherche part.
+  const [draft, setDraft] = useState<HomeDraft>(EMPTY_DRAFT)
   const [direct, setDirect] = useState(false)
   const [filters, setFilters] = useState({ emailOnly: false, recentOnly: false })
   const [brief, setBrief] = useState('')
@@ -409,6 +411,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
   const start = (text: string) => {
     const b = text.trim()
     resetConversation()
+    setDraft(EMPTY_DRAFT)
     setBrief(b)
     // Filtres de l'accueil gardés même si l'IA échoue et que le recruteur saisit ses critères à la main.
     setCriteria({ ...EMPTY_CRITERIA, ...filters })
@@ -486,16 +489,6 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
     else setEditing(true)
   }
 
-  const startManual = () => {
-    resetConversation()
-    setBrief('')
-    setCriteria({ ...EMPTY_CRITERIA, ...filters })
-    setView('chat')
-    setTab('search')
-    push({ kind: 'assistant', text: 'Renseignez vos critères ci-dessous, puis lancez la recherche.' })
-    setEditing(true)
-  }
-
   /** Personnes révélées pendant la conversation : gardées avec sa discussion si la recherche est enregistrée. */
   const noteRevealed = (ids: string[]) => {
     const rows = ids.flatMap(id => {
@@ -519,22 +512,27 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
     setTab('search')
   }
 
-  /** Recherche de l'historique : une recherche enregistrée rouvre sa discussion ; sinon (ou rien de gardé), elle est relancée. */
-  const openEntry = (e: MbcSearchEntry) => {
+  /**
+   * Recherche de l'historique : une recherche enregistrée rouvre sa discussion ; sinon (ou rien de gardé), elle est
+   * relancée. `edit` : ses critères s'ouvrent, sans la relancer (aucun profil, ou beaucoup trop : previous-searches.ts).
+   */
+  const openEntry = (e: MbcSearchEntry, edit: boolean) => {
     if (!e.pinned) {
-      relaunchEntry(e)
+      relaunchEntry(e, edit)
       return
     }
     setHistoryBusy(true)
     setHistoryNote(null)
     openMbcDiscussion(e.id).then(res => {
       if (res.error) setHistoryNote(res.error)
-      else if (res.discussion) restoreDiscussion(e, res.discussion, res.people ?? [])
-      else relaunchEntry(e)
+      else if (res.discussion) {
+        restoreDiscussion(e, res.discussion, res.people ?? [])
+        setEditing(edit)
+      } else relaunchEntry(e, edit)
     }, () => setHistoryNote(OFFLINE)).finally(() => setHistoryBusy(false))
   }
 
-  const relaunchEntry = (e: MbcSearchEntry) => {
+  const relaunchEntry = (e: MbcSearchEntry, edit: boolean) => {
     resetConversation()
     // Recherche enregistrée sans discussion gardée (enregistrée avant le 2026-11-17) : cette conversation devient la sienne.
     if (e.pinned) setKeptId(e.id)
@@ -543,8 +541,8 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
     setView('chat')
     setTab('search')
     push({ kind: 'user', text: e.brief || e.name })
-    if (criteriaProblem(e.criteria)) {
-      push({ kind: 'assistant', text: 'Complétez les critères de cette recherche, puis relancez-la.' })
+    if (edit || criteriaProblem(e.criteria)) {
+      push({ kind: 'assistant', text: edit ? 'Modifiez les critères de cette recherche, puis relancez-la.' : 'Complétez les critères de cette recherche, puis relancez-la.' })
       setEditing(true)
       return
     }
@@ -721,6 +719,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
       await pin(e.id, false)
       return
     }
+    if (!window.confirm(`Supprimer « ${e.name} » de l’historique ?`)) return
     setHistoryBusy(true)
     setHistoryNote(null)
     try {
@@ -916,35 +915,20 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
   )
 
   // Jauge du jour : dès 1280 px (en dessous, l'en-tête n'a pas la place ; le coût est rappelé sur chaque bouton « Révéler »).
-  const gauge = revealUsage && revealUsed !== null && (
-    <span className="hidden xl:inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs whitespace-nowrap" style={{ ...surface, color: 'var(--color-text-muted)' }}
-      title="Chaque profil complet coûte un crédit Apollo à la plateforme. Le compteur repart à zéro chaque jour (minuit UTC).">
-      Profils complets aujourd&apos;hui
-      <span className="w-14 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-border)' }} aria-hidden>
-        <span className="block h-full" style={{ width: `${Math.min(100, (revealUsed / revealUsage.limit) * 100)}%`, background: 'var(--color-brand-orange)' }} />
-      </span>
-      <strong style={{ color: 'var(--color-text)' }}>{revealUsed} / {revealUsage.limit}</strong>
-    </span>
-  )
+  const gauge = revealUsage && revealUsed !== null && <RevealGauge used={revealUsed} limit={revealUsage.limit} />
+  const savedCount = savedPeople === null ? null : savedPersons.length
 
   if (view === 'home') {
     return (
       <div className="min-h-[calc(100vh-68px)]" style={{ background: 'var(--color-surface)' }}>
-        <header className="flex items-center gap-3 px-4 sm:px-6 h-16">
-          <Radar className="h-5 w-5" style={{ color: 'var(--color-brand-orange)' }} aria-hidden />
-          <span className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>MBC Search</span>
-          <span className="flex-1" />
+        <header className={`${PAGE_WIDTH} pt-3 md:pt-5 flex items-center justify-between gap-4`}>
+          <ViewTabs searchLabel="MBC Search" active="search" count={savedCount} onSelect={key => { if (key === 'selection') { setView('chat'); setTab('selection') } }} />
           {gauge}
-          <button type="button" onClick={() => { setView('chat'); setTab('selection') }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold" style={{ ...surface, color: 'var(--color-text)' }}>
-            <Bookmark className="h-4 w-4" fill="currentColor" style={{ color: 'var(--color-brand-orange)' }} aria-hidden />
-            Sélection{savedPeople === null ? '' : ` · ${savedPersons.length}`}
-          </button>
         </header>
-        <MbcSearchHome firstName={firstName} configured={configured} direct={direct} onDirect={setDirect} filters={filters} onFilters={setFilters}
+        <MbcSearchHome firstName={firstName} configured={configured} draft={draft} onDraft={setDraft} direct={direct} onDirect={setDirect} filters={filters} onFilters={setFilters}
           entries={entries} historyAvailable={history !== null} historyBusy={historyBusy} historyNote={historyNote}
           resumeTitle={messages.some(m => m.kind === 'user') ? conversationTitle ?? 'Recherche en cours' : null}
-          onStart={start} onManual={startManual} onOpenEntry={openEntry} onRemoveEntry={e => { void removeEntry(e) }} onResume={() => { setView('chat'); setTab('search') }} />
+          onStart={start} onOpenEntry={openEntry} onRemoveEntry={e => { void removeEntry(e) }} onResume={() => { setView('chat'); setTab('search') }} />
       </div>
     )
   }
@@ -972,7 +956,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
             </button>
           )}
           <span className="flex-1" />
-          {gauge}
+          <span className="hidden xl:block">{gauge}</span>
           <button type="button" onClick={() => setView('home')} disabled={busy}
             className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-sm font-bold shrink-0 disabled:opacity-40"
             style={{ background: 'var(--color-brand-orange)', color: 'white' }}>
@@ -992,14 +976,9 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
           </form>
         )}
         {historyNote && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>{historyNote}</p>}
-        <div role="tablist" aria-label="MBC Search" className="flex gap-6 mt-2">
-          {([['search', 'Recherche'], ['selection', `Sélection${savedPeople === null ? '' : ` · ${savedPersons.length}`}`]] as [Tab, string][]).map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-              className="relative py-2.5 text-sm" style={{ color: tab === key ? 'var(--color-text)' : 'var(--color-text-muted)', fontWeight: tab === key ? 600 : 500 }}>
-              {label}
-              {tab === key && <span aria-hidden className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full" style={{ background: 'var(--color-brand-orange)' }} />}
-            </button>
-          ))}
+        <div className="mt-2">
+          {/* « Sélection » ouverte depuis l'accueil, sans conversation : la recherche est l'accueil. */}
+          <ViewTabs searchLabel="Recherche" active={tab} count={savedCount} onSelect={key => (key === 'search' && messages.length === 0 ? setView('home') : setTab(key))} />
         </div>
       </header>
 
@@ -1017,15 +996,6 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
           {tab === 'search' ? (
             <>
               <div className={`flex-1 ${PAGE_WIDTH} py-6 space-y-6`}>
-                {messages.length === 0 && (
-                  <div className="py-16 text-center space-y-3">
-                    <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Aucune recherche en cours.</p>
-                    <button type="button" onClick={() => setView('home')} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold"
-                      style={{ background: 'var(--color-brand-orange)', color: 'white' }}>
-                      <Plus className="h-4 w-4" /> Nouvelle recherche
-                    </button>
-                  </div>
-                )}
                 {messages.map(m => {
                   if (m.kind === 'user') return <UserBubble key={m.id}>{m.text}</UserBubble>
                   if (m.kind === 'assistant') return <AssistantMessage key={m.id} text={m.text} />
@@ -1077,7 +1047,7 @@ export function MbcSearchClient({ firstName, configured, revealUsage, phoneInclu
                         <ul>{keptPeople.map(p => row(p))}</ul>
                       </section>
                     )}
-                    {!busy && !questions && !problem && (
+                    {!busy && !questions && !problem && !editing && (
                       <button type="button" onClick={() => { void guarded(() => runSearch(criteria, brief)) }} disabled={!configured}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40"
                         style={{ background: 'var(--color-brand-orange)', color: 'white' }}>
