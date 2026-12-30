@@ -4,16 +4,21 @@ import {
   type GoogleVoiceSettings,
 } from '@/lib/interview-voice-rules'
 import { avatarGoogleVoice, openAiVoiceFor, type InterviewAvatar } from '@/lib/interview-avatars'
+import { elevenLabsConfig, synthesizeWithElevenLabs } from '@/lib/elevenlabs-voice'
 
-// Voix de l'avatar dans l'entretien vocal (/interview/<id>/v2, ADR 0052, 0075) : Google Cloud Text-to-Speech avec la voix
-// de l'avatar si GOOGLE_TTS_API_KEY est définie, sinon ou en cas d'échec une voix d'OpenAI du même genre ; tout en échec,
-// le navigateur lit avec sa propre voix (du même genre si possible). La voix gratuite de Microsoft Edge (salle actuelle)
-// n'est plus essayée ici : son service refuse les connexions (403), ce qui ajoutait environ une seconde avant chaque question.
+// Voix de l'avatar dans l'entretien vocal (/interview/<id>/v2, ADR 0052, 0075, 0094) : ElevenLabs si ELEVENLABS_API_KEY est
+// définie et que l'avatar a une voix dans ELEVENLABS_VOICES ; sinon ou en cas d'échec Google Cloud Text-to-Speech avec la
+// voix de l'avatar si GOOGLE_TTS_API_KEY est définie, puis une voix d'OpenAI du même genre ; tout en échec, le navigateur
+// lit avec sa propre voix (du même genre si possible). La voix gratuite de Microsoft Edge (salle actuelle) n'est plus
+// essayée ici : son service refuse les connexions (403), ce qui ajoutait environ une seconde avant chaque question.
 
 const GOOGLE_TIMEOUT_MS = 10_000
 const OPENAI_TIMEOUT_MS = 15_000
 
-export type VoiceProvider = 'google' | 'openai'
+export type VoiceProvider = 'elevenlabs' | 'google' | 'openai'
+
+// Réglages ElevenLabs incomplets : signalés une fois par démarrage, pas à chaque phrase.
+let elevenLabsProblemsLogged = false
 
 /** Refus de Google, avec son code HTTP (null : pas de réponse, délai ou réseau). */
 class GoogleVoiceError extends Error {
@@ -27,8 +32,26 @@ export async function synthesizeInterviewVoice(
   text: string,
   avatar: InterviewAvatar,
 ): Promise<{ audio: Buffer; provider: VoiceProvider } | { error: string }> {
+  const tried: string[] = []
+  const elevenLabs = elevenLabsConfig(process.env)
+  if (elevenLabs && elevenLabs.problems.length > 0 && !elevenLabsProblemsLogged) {
+    elevenLabsProblemsLogged = true
+    console.error('[entretien] ELEVENLABS_VOICES à compléter :', elevenLabs.problems.join(' ; '))
+  }
+  const voiceId = elevenLabs?.voices[avatar.id]
+  if (elevenLabs && voiceId) {
+    try {
+      return { audio: await synthesizeWithElevenLabs(text, { apiKey: elevenLabs.apiKey, model: elevenLabs.model, voiceId }), provider: 'elevenlabs' }
+    } catch (err) {
+      // Relais aussi quand les crédits du mois sont épuisés : cas ordinaire d'une formule prépayée, qui ne doit pas donner
+      // la voix du navigateur au candidat. La dépense reste bornée par les quotas des voix (takeSpeechSlot).
+      tried.push('ElevenLabs')
+      console.error('[entretien] voix ElevenLabs indisponible, autre voix à la place :', avatar.id, err instanceof Error ? err.message : String(err))
+    }
+  }
   const google = googleVoiceSettings(process.env, avatarGoogleVoice(avatar, process.env))
   if (google) {
+    tried.push('Google')
     try {
       return { audio: await synthesizeWithGoogle(text, google), provider: 'google' }
     } catch (err) {
@@ -41,7 +64,7 @@ export async function synthesizeInterviewVoice(
   try {
     return { audio: await synthesizeWithOpenAI(text, openAiVoiceFor(avatar.gender)), provider: 'openai' }
   } catch (err) {
-    return { error: `${google ? 'Google puis ' : ''}OpenAI : ${err instanceof Error ? err.message : String(err)}` }
+    return { error: `${[...tried, 'OpenAI'].join(' puis ')} : ${err instanceof Error ? err.message : String(err)}` }
   }
 }
 

@@ -2,6 +2,7 @@
 
 - Statut : accepté (2026-11-20, à valider avec une clé Google sur la preview)
 - Date : 2026-11-20
+- Modifié par : [ADR 0094](0094-voix-elevenlabs-de-l-entretien-vocal.md) (ElevenLabs avant Google)
 - Modifie : [ADR 0035](0035-entretien-vocal-sans-clic.md) (voix d'Alex de `/interview/<session>/v2`)
 
 ## Contexte

@@ -2,6 +2,7 @@
 
 - Statut : accepté
 - Date : 2026-12-15
+- Modifié par : [ADR 0094](0094-voix-elevenlabs-de-l-entretien-vocal.md) (voix ElevenLabs des avatars)
 
 ## Contexte
 
